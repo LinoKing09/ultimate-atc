@@ -288,13 +288,13 @@ function reactionS(sim: Simulation, ac: Aircraft): number {
 const DESCENT_SLOW_DECEL_FPM = 1000;
 const DESCENT_DECEL_FACTOR = 0.35;
 
-/** Voice-only mode: share of heading and level instructions that are read back wrong. */
+/** Voice-only mode: share of heading and level instructions that are read back wrong (unless switched off in the settings). */
 export const READBACK_SLIP_CHANCE = 0.05;
 /** A wrong read-back not corrected within this time (s) counts as missed. */
 export const READBACK_CATCH_S = 40;
 
 function readbackSlip(sim: Simulation, ac: Aircraft): boolean {
-  return sim.voiceOnly && !ac.radar!.rbError && sim.variation(`${ac.callsign}:rb:${Math.floor(sim.time)}`) < READBACK_SLIP_CHANCE;
+  return sim.voiceOnly && sim.config.wrongReadbacks !== false && !ac.radar!.rbError && sim.variation(`${ac.callsign}:rb:${Math.floor(sim.time)}`) < READBACK_SLIP_CHANCE;
 }
 
 /** The instruction repeated with the right value after a wrong read-back: caught. */

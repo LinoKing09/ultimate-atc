@@ -6,6 +6,7 @@ import { destinationBearing, destinationName, resolveDestination } from '../data
 import type { Altitude, Command } from './phraseology/commands';
 import { formatAltitude, formatClearanceClimb, formatDepartureRoute } from './phraseology/format';
 import { inSector, runwayUseWords, runwayWords } from './runways';
+import { slotShare } from './options';
 import type { Simulation } from './simulation';
 
 /**
@@ -27,8 +28,11 @@ export const CLEARANCE_LEAD_S = 10 * 60;
 const DEFAULT_INITIAL_CLIMB_FT = 5000;
 /** Chance that a crew reads back the squawk wrongly (two digits swapped) - the controller must catch it. */
 const READBACK_ERROR_CHANCE = 0.04;
-/** Share of departures with a CTOT (ATFM regulation). */
-const CTOT_CHANCE = 0.12;
+/** Share of departures with a CTOT (ATFM regulation) with the normal option of the settings ('Some'). */
+const CTOT_CHANCE = slotShare('normal');
+/** A CTOT is this long after the ready time and the taxi time (s). */
+const CTOT_DELAY_MIN_S = 5 * 60;
+const CTOT_DELAY_MAX_S = 25 * 60;
 /** CTOT tolerance: take-off allowed from CTOT -5 to CTOT +10 minutes. */
 export const CTOT_EARLY_S = 5 * 60;
 export const CTOT_LATE_S = 10 * 60;
@@ -224,9 +228,27 @@ function assignSidRunway(ac: Aircraft, sidRunway: string): void {
   ac.flightPlan.runway = sidRunway;
 }
 
+/**
+ * The delay of a new departure's slot (s after its ready time and taxi time), if it gets one - by the option of the
+ * settings: none, some (CTOT_CHANCE) or many. The draws of the normal share are made with every option, so that a
+ * seed brings the same traffic; the extra slots of 'many' come from `variation`.
+ */
+function slotDelay(sim: Simulation, ac: Aircraft): number | undefined {
+  const normal = sim.rng.chance(CTOT_CHANCE) ? sim.rng.range(CTOT_DELAY_MIN_S, CTOT_DELAY_MAX_S) : undefined;
+  const share = slotShare(sim.config.slots);
+  if (share <= 0) return undefined;
+  if (normal !== undefined) return normal;
+  // The departures without a slot of the normal share: enough of them get one to make up the share of the option.
+  if (share > CTOT_CHANCE && sim.variation(`${ac.callsign}:${ac.readyAt}:slot`) < (share - CTOT_CHANCE) / (1 - CTOT_CHANCE)) {
+    return CTOT_DELAY_MIN_S + (CTOT_DELAY_MAX_S - CTOT_DELAY_MIN_S) * sim.variation(`${ac.callsign}:${ac.readyAt}:slotDelay`);
+  }
+  return undefined;
+}
+
 /** Called for every new departure: CTOT, DCL equipment, and the clearance if Delivery is run by the AI. */
 export function prepareDeparture(sim: Simulation, ac: Aircraft): void {
-  if (sim.rng.chance(CTOT_CHANCE)) ac.ctot = Math.round((ac.readyAt + EXOT_S + sim.rng.range(5 * 60, 25 * 60)) / 60) * 60;
+  const slot = slotDelay(sim, ac);
+  if (slot !== undefined) ac.ctot = Math.round((ac.readyAt + EXOT_S + slot) / 60) * 60;
   ac.dcl = sim.rng.chance(DCL_SHARE) && ac.callsign.length > 0 && !/^D[A-Z]{4}$/.test(ac.callsign);
   const delivery = sim.stationFor('delivery');
   if (sim.airport.station(delivery) && sim.userControls(delivery)) {
@@ -276,7 +298,9 @@ export function execClearance(sim: Simulation, ac: Aircraft, c: Extract<Command,
   // Tutorials switch the random readback errors off, or force one for the next clearance.
   const mode = sim.readbackErrors;
   if (mode === 'next') sim.readbackErrors = 'off';
-  if (mode === 'next' || (mode === 'random' && sim.rng.chance(READBACK_ERROR_CHANCE))) {
+  // The chance is drawn even with the wrong read-backs switched off (settings), so that a seed keeps its traffic.
+  const slip = mode === 'random' && sim.rng.chance(READBACK_ERROR_CHANCE);
+  if (mode === 'next' || (slip && sim.config.wrongReadbacks !== false)) {
     // Two digits swapped - the classic readback error the controller has to catch.
     const d = squawk.split('');
     const i = d[1] !== d[2] ? 1 : d[2] !== d[3] ? 2 : 0;

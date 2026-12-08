@@ -190,6 +190,7 @@ Wishes collected for the 1.x releases (from the [release report](release-1.0-rep
 - planned - More special events (bird strike, a taxiway blocked during the session - closed taxiways for a whole session are done since 0.9; follow-me and tows are done since 0.6.1), de-icing, pilots who make mistakes (missed hold short; squawk read-back errors are done since 0.6, wrong holding points in read-backs and wrong turns are done)
 - **done** - **Engine start problems** after the pushback (special event): a delay where the pushback ended, or the tow back onto the stand
 - **done** - **Radio mishaps** (option): blocked transmissions with the squeal (`blocked, say again`), crews asking for a long instruction again
+- **done** - **More of the game in the settings**: pilot reminders (patient / normal / impatient), wrong read-backs, slot regulations, wind changes, pause on incidents, and the traffic mix and wide-bodies of a running session
 - **done** - Weather that changes during the session: half-hourly METAR, drifting QNH and thunderstorm SPECIs (1.4); the surface wind changes with every METAR, with a runway change hint on tailwind (1.5)
 - planned - Scenario files (fixed traffic for training); more tutorial lessons (combined positions, conflicts, runway change; Approach / radar: **done**)
 

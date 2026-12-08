@@ -170,6 +170,8 @@ export class App {
   private eventsSetting: number;
   private crewMistakesSetting: boolean;
   private radioMishapsSetting: boolean;
+  /** The options of the settings as last passed on to the session (only a change is passed on: a saved session keeps its own). */
+  private readonly optionsApplied: Pick<Settings, 'pilotReminders' | 'wrongReadbacks' | 'slots' | 'windChanges'>;
   private readonly voices = new PilotVoices();
   /** The browser's speech recognition and the own one (Vosk); `voiceIn` is the one in use. */
   private readonly browserVoice: VoiceInput;
@@ -212,6 +214,7 @@ export class App {
     this.eventsSetting = settings.eventLevel;
     this.crewMistakesSetting = settings.crewMistakes;
     this.radioMishapsSetting = settings.radioMishaps;
+    this.optionsApplied = { pilotReminders: settings.pilotReminders, wrongReadbacks: settings.wrongReadbacks, slots: settings.slots, windChanges: settings.windChanges };
 
     // ---------------------------------------------------------------- toolbar
     const field = (key: string, title: string) => (this.fields[key] = h('span.field', { title }));
@@ -559,7 +562,15 @@ export class App {
 
     // ---------------------------------------------------------------- events
     sim.on('message', (m) => this.addMessage(m));
-    sim.on('incident', (i) => this.toast(i.text));
+    sim.on('incident', (i) => {
+      this.toast(i.text);
+      // Settings: the simulation pauses by itself on a collision or runway incursion (or also on a go-around).
+      const on = this.settings.pauseOn;
+      if (!this.paused && (on === 'all' || (on === 'serious' && i.type !== 'goAround'))) {
+        this.togglePause();
+        this.hint('Paused after the incident (Settings: Pause on incidents) - press Space (or >) to continue.');
+      }
+    });
     sim.on('aircraftRemoved', (a) => {
       if (a.callsign === this.selected) this.select(undefined);
     });
@@ -788,7 +799,20 @@ export class App {
           for (const k of Object.keys(this.corrections)) delete this.corrections[k];
           saveCorrections(this.corrections);
         },
-      }, test: () => this.voices.test('Stuttgart Ground, radio check, readability five'), realisticBlocked: this.realisticBlocked(), performance: () => this.openPerformance() });
+      }, test: () => this.voices.test('Stuttgart Ground, radio check, readability five'), realisticBlocked: this.realisticBlocked(), performance: () => this.openPerformance(),
+      // This session's traffic mix and share of wide-bodies (a scenario's): not in a tutorial (its traffic is fixed).
+      session: this.tutorial
+        ? undefined
+        : {
+          mix: () => this.sim.config.scenario?.mix ?? 'balanced',
+          heavyLevel: () => this.sim.config.scenario?.heavyLevel ?? 0,
+          setMix: (mix) => {
+            if (mix !== (this.sim.config.scenario?.mix ?? 'balanced')) this.act({ k: 'mix', mix });
+          },
+          setHeavyLevel: (level) => {
+            if (level !== (this.sim.config.scenario?.heavyLevel ?? 0)) this.act({ k: 'heavyLevel', level });
+          },
+        } });
   }
 
   /** The performance window (SETTINGS -> Performance, F6). */
@@ -843,6 +867,14 @@ export class App {
     if (s.eventLevel !== this.eventsSetting) this.act({ k: 'eventLevel', level: (this.eventsSetting = s.eventLevel) });
     if (s.crewMistakes !== this.crewMistakesSetting) this.act({ k: 'crewMistakes', on: (this.crewMistakesSetting = s.crewMistakes) });
     if (s.radioMishaps !== this.radioMishapsSetting) this.act({ k: 'radioMishaps', on: (this.radioMishapsSetting = s.radioMishaps) });
+    // Crews, slots and weather (core/options.ts) - a tutorial keeps its own.
+    const o = this.optionsApplied;
+    if (!this.tutorial) {
+      if (s.pilotReminders !== o.pilotReminders) this.act({ k: 'pilotReminders', value: (o.pilotReminders = s.pilotReminders) });
+      if (s.wrongReadbacks !== o.wrongReadbacks) this.act({ k: 'wrongReadbacks', on: (o.wrongReadbacks = s.wrongReadbacks) });
+      if (s.slots !== o.slots) this.act({ k: 'slots', value: (o.slots = s.slots) });
+      if (s.windChanges !== o.windChanges) this.act({ k: 'windChanges', on: (o.windChanges = s.windChanges) });
+    }
     // Stop bars (LVP): switched by your clearances or by hand.
     if (this.sim.stopBarsWithClearance !== (s.stopBars !== 'manual')) this.act({ k: 'stopBarsWithClearance', on: s.stopBars !== 'manual' });
     // Realistic control mode: instructions only by voice, the lists kept by hand.

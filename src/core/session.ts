@@ -14,7 +14,9 @@ import type { ScenarioSetup } from './scenario';
 import { HANDOVER_S, Simulation, type AtisChange, type SimConfig, type TransmitResult } from './simulation';
 import type { SystemId } from './systems';
 import type { StationType } from './airport/types';
-import type { Density } from './levels';
+import { clampLevel, type Density, type TrafficMix } from './levels';
+import { setWindChanges } from './met';
+import type { PilotReminders, SlotLevel } from './options';
 import { setStopBar } from './stopbars';
 
 /** Everything the controller can do to the simulation (the UI only changes it through these). */
@@ -49,7 +51,15 @@ export type SessionAction =
   | { k: 'density'; density: Density }
   | { k: 'eventLevel'; level: number }
   | { k: 'crewMistakes'; on: boolean }
-  | { k: 'radioMishaps'; on: boolean };
+  | { k: 'radioMishaps'; on: boolean }
+  /** The options of the settings (options.ts): crew reminders, wrong read-backs, slot regulations, wind changes. */
+  | { k: 'pilotReminders'; value: PilotReminders }
+  | { k: 'wrongReadbacks'; on: boolean }
+  | { k: 'slots'; value: SlotLevel }
+  | { k: 'windChanges'; on: boolean }
+  /** Traffic mix and share of wide-bodies of the session (a scenario's, or changed in the settings). */
+  | { k: 'mix'; mix: TrafficMix }
+  | { k: 'heavyLevel'; level: number };
 
 /** What an action returns to the UI: a transmission's result, or an error text. */
 export type ActionResult = TransmitResult | string | undefined;
@@ -135,6 +145,25 @@ function apply(sim: Simulation, a: SessionAction): ActionResult {
     case 'radioMishaps':
       sim.config.radioMishaps = a.on;
       return undefined;
+    case 'pilotReminders':
+      sim.config.pilotReminders = a.value;
+      return undefined;
+    case 'wrongReadbacks':
+      sim.config.wrongReadbacks = a.on;
+      return undefined;
+    case 'slots':
+      sim.config.slots = a.value;
+      return undefined;
+    case 'windChanges':
+      setWindChanges(sim, a.on);
+      return undefined;
+    // A new object: the start configuration (what a saved session starts from) keeps the scenario it started with.
+    case 'mix':
+      sim.config.scenario = { ...sim.config.scenario, mix: a.mix };
+      return undefined;
+    case 'heavyLevel':
+      sim.config.scenario = { ...sim.config.scenario, heavyLevel: clampLevel(a.level) };
+      return undefined;
   }
 }
 
@@ -159,6 +188,10 @@ export interface SavedSession {
     eventLevel?: number;
     crewMistakes?: boolean;
     radioMishaps?: boolean;
+    pilotReminders?: PilotReminders;
+    wrongReadbacks?: boolean;
+    slots?: SlotLevel;
+    windChanges?: boolean;
     start?: 'empty' | 'handover';
     seed: number;
     /** Start of the session (Unix ms) as passed to the simulation. */
@@ -218,6 +251,10 @@ export function saveSession(sim: Simulation, name: string, controlSeconds: numbe
       eventLevel: c.eventLevel,
       crewMistakes: c.crewMistakes,
       radioMishaps: c.radioMishaps,
+      pilotReminders: c.pilotReminders,
+      wrongReadbacks: c.wrongReadbacks,
+      slots: c.slots,
+      windChanges: c.windChanges,
       start: c.start,
       seed: sim.seed,
       // The simulation shifts its clock back for a 'handover' start: undo that to get what was passed in.

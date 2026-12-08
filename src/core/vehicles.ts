@@ -410,10 +410,10 @@ function vehiclePosition(sim: Simulation, v: Vehicle): string {
   return `${where}${doing}`;
 }
 
-/** Reminders like a pilot's: every 60-89 s, up to five calls. */
+/** Reminders like a pilot's: every 60-89 s (times the option of the settings), up to five calls. */
 function remind(sim: Simulation, v: Vehicle): void {
   if (!v.request || aiGround(sim)) return;
-  const interval = 60 + (v.callsign.charCodeAt(v.callsign.length - 1) % 30);
+  const interval = sim.reminderInterval(v.callsign);
   if (sim.time - v.lastCallAt < interval || v.callCount >= 5 || sim.frequency.hasQueued(v.callsign)) return;
   const ac = sim.find(v.aircraft);
   const text =

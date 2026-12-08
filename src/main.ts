@@ -84,6 +84,11 @@ async function start(): Promise<void> {
     eventLevel: login.eventLevel,
     crewMistakes: login.crewMistakes,
     radioMishaps: login.radioMishaps,
+    // The options of the settings (a tutorial and a saved session bring their own).
+    pilotReminders: settings.pilotReminders,
+    wrongReadbacks: settings.wrongReadbacks,
+    slots: settings.slots,
+    windChanges: settings.windChanges,
     start: login.start,
     seed: login.seed,
     runway: login.scenario?.runway,

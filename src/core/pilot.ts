@@ -64,6 +64,8 @@ function compassOf(heading: number): Compass {
 /** Queues a spontaneous pilot call that represents a request. */
 /** A crew holding short of a runway on its way that has not asked for the crossing asks after this long (s). */
 const RUNWAY_STOP_CALL_S = 20;
+/** A crew told to hold short of a taxiway asks to continue after this long (s; times the option of the settings). */
+const HOLD_SHORT_RECALL_S = 120;
 /**
  * Head start (s) of an arrival's calls to Tower (initial call, short final) on a busy frequency: they go ahead of the
  * calls made up to this long before them (start-up, pushback, taxi can wait - an aircraft on final cannot), but not
@@ -794,7 +796,10 @@ function execCancelTakeoff(sim: Simulation, ac: Aircraft): ExecResult {
  * first contact on final, short final without landing clearance, request
  * frequency change after take-off, runway vacated after a crossing.
  */
-/** A departure waiting at the holding point without an open request calls Tower again after this time (s). */
+/**
+ * A departure waiting at the holding point without an open request calls Tower again after this time (s). This and
+ * the waiting times below are for the normal crews: the option of the settings (patient, impatient) multiplies them.
+ */
 const DEPARTURE_RECALL_S = 150;
 /** A departure lined up without a take-off clearance says so after this long on the runway (s; each crew differently). */
 const LINED_UP_CALL_MIN_S = 120;
@@ -816,13 +821,14 @@ function towerCall(sim: Simulation, ac: Aircraft, stationName: string, tel: stri
   }
   // Still waiting at the holding point without an open request (e.g. a take-off refused in a thunderstorm,
   // or a "roger" that has run out): the crew reminds Tower that it is ready.
-  if (ac.phase === 'holding' && ac.category === 'departure' && !ac.lineUpCleared && ac.towerContact && ac.request === null && now > ac.standbyUntil && now - ac.lastCallAt > DEPARTURE_RECALL_S && !inDepartureSequence(sim, ac)) {
+  if (ac.phase === 'holding' && ac.category === 'departure' && !ac.lineUpCleared && ac.towerContact && ac.request === null && now > ac.standbyUntil && now - ac.lastCallAt > DEPARTURE_RECALL_S * sim.reminderFactor && !inDepartureSequence(sim, ac)) {
     call(sim, ac, 'departure', `${stationName}, ${tel}, holding point ${ac.stoppedAt?.holdingPoint ?? ''}, ready for departure${backtrackWords(sim, ac, ac.stoppedAt?.holdingPoint)}`);
     return true;
   }
   // Lined up and forgotten (e.g. lined up by the simulator before you took over): after 2-3 minutes on the
-  // runway (each crew differently) the crew reminds Tower - not sooner, and then again only after as long.
-  const linedUpWait = LINED_UP_CALL_MIN_S + (LINED_UP_CALL_MAX_S - LINED_UP_CALL_MIN_S) * sim.variation(`${ac.callsign}:linedUp`);
+  // runway (each crew differently, times the option of the settings) the crew reminds Tower - not sooner, and then
+  // again only after as long.
+  const linedUpWait = (LINED_UP_CALL_MIN_S + (LINED_UP_CALL_MAX_S - LINED_UP_CALL_MIN_S) * sim.variation(`${ac.callsign}:linedUp`)) * sim.reminderFactor;
   if (ac.phase === 'lineup' && ac.category === 'departure' && !ac.takeoffCleared && ac.linedUpAt !== undefined && ac.request === null && now > ac.standbyUntil && now - ac.linedUpAt >= linedUpWait && now - ac.lastCallAt >= linedUpWait) {
     call(sim, ac, 'departure', `${stationName}, ${tel}, lined up runway ${ac.runway ?? sim.runway}, ready for departure`);
     return true;
@@ -1970,7 +1976,7 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
       call(sim, ac, 'crossing', `${stationName}, ${tel}, holding short runway ${runwayEndsText(sim, ac.stoppedAt.target)} at ${ac.stoppedAt.holdingPoint ?? ''}, request crossing`);
       return;
     }
-    if (ac.stoppedAt?.kind === 'holdShort' && ac.phase === 'taxi' && now - ac.lastCallAt > 120 && ac.speed === 0) {
+    if (ac.stoppedAt?.kind === 'holdShort' && ac.phase === 'taxi' && now - ac.lastCallAt > HOLD_SHORT_RECALL_S * sim.reminderFactor && ac.speed === 0) {
       call(sim, ac, 'route', `${tel}, holding short of ${ac.stoppedAt.target}, request to continue`);
       return;
     }
@@ -2004,7 +2010,7 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
   // Reminders when nobody answers - not from a departure that was heard and sees it is in the departure
   // sequence (traffic ahead of it for the runway, or its slot window not open yet): it waits for its turn.
   if (ac.requestAck && ac.request === 'departure' && inDepartureSequence(sim, ac)) return;
-  const interval = 60 + (ac.callsign.charCodeAt(ac.callsign.length - 1) % 30);
+  const interval = sim.reminderInterval(ac.callsign);
   if (now > ac.standbyUntil && now - ac.lastCallAt > interval && ac.callCount < 5 && !sim.frequency.hasQueued(ac.callsign)) {
     const reminder: Partial<Record<PilotRequest, string>> = {
       pushback: `${stationName}, ${tel}, stand ${ac.stand ?? ''}, request pushback${ctotWords(sim, ac)}`,

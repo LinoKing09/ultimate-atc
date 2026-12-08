@@ -1,6 +1,7 @@
 import type { Simulation } from '../core/simulation';
 import { h } from './dom';
-import { DENSITIES, EVENT_LEVELS, densityIndex } from '../core/levels';
+import { DENSITIES, EVENT_LEVELS, HEAVY_SHARES, MIXES, densityIndex, mixIndex, type TrafficMix } from '../core/levels';
+import { PILOT_REMINDERS, SLOT_LEVELS } from '../core/options';
 import { levelSlider } from './levelSlider';
 import { dropdown, segmented } from './pickers';
 import { UI_THEMES, defaultSettings, saveSettings, type Settings } from './settings';
@@ -27,7 +28,8 @@ export function showSettings(
   sim: Simulation,
   settings: Settings,
   apply: () => void,
-  voice: {
+  opts: {
+    /** Whether the pilot voices and the speech recognition work here (their rows are greyed out otherwise). */
     tts: boolean;
     mic: boolean;
     hidden?: boolean;
@@ -40,6 +42,8 @@ export function showSettings(
     realisticBlocked?: string;
     /** Opens the performance window. */
     performance?: () => void;
+    /** This session's traffic mix and share of wide-bodies (a scenario's): changed right away, not stored. None in a tutorial. */
+    session?: { mix: () => TrafficMix; heavyLevel: () => number; setMix: (mix: TrafficMix) => void; setHeavyLevel: (level: number) => void };
   },
 ): void {
   if (document.querySelector('.overlay')) return;
@@ -49,7 +53,7 @@ export function showSettings(
   };
 
   // ---------------------------------------------------------------- controls
-  const check = (key: 'tts' | 'radioNoise' | 'voiceAutoSend' | 'showRoutes' | 'crewMistakes' | 'radioMishaps', disabled = false) => {
+  const check = (key: 'tts' | 'radioNoise' | 'voiceAutoSend' | 'showRoutes' | 'crewMistakes' | 'radioMishaps' | 'wrongReadbacks' | 'windChanges', disabled = false) => {
     const el = h('input', { type: 'checkbox', disabled });
     el.checked = settings[key];
     el.addEventListener('change', () => {
@@ -59,13 +63,13 @@ export function showSettings(
     return el;
   };
   const ttsRow = () => {
-    const test = h('button', { type: 'button', text: 'Test', disabled: !voice.tts, title: 'Speak a test phrase' });
+    const test = h('button', { type: 'button', text: 'Test', disabled: !opts.tts, title: 'Speak a test phrase' });
     const result = h('div.test-result');
     test.addEventListener('click', () => {
       result.textContent = 'Speaking ...';
-      void Promise.resolve(voice.test?.()).then((r) => (result.textContent = r ?? ''));
+      void Promise.resolve(opts.test?.()).then((r) => (result.textContent = r ?? ''));
     });
-    return h('div', {}, h('span', {}, check('tts', !voice.tts), ' ', test), result);
+    return h('div', {}, h('span', {}, check('tts', !opts.tts), ' ', test), result);
   };
   const range = (key: 'uiScale' | 'tagScale' | 'ttsRate' | 'ttsVolume', min: number, max: number, step: number, fmt: (v: number) => string) => {
     const el = h('input', { type: 'range', min: String(min), max: String(max), step: String(step) });
@@ -95,8 +99,8 @@ export function showSettings(
         {
           value: 'realistic',
           label: 'Realistic (Beta)',
-          disabled: !!voice.realisticBlocked && settings.controlMode !== 'realistic',
-          title: voice.realisticBlocked ?? 'Only by voice; you keep the lists by hand; no routes on the scopes',
+          disabled: !!opts.realisticBlocked && settings.controlMode !== 'realistic',
+          title: opts.realisticBlocked ?? 'Only by voice; you keep the lists by hand; no routes on the scopes',
         },
       ],
       settings.controlMode,
@@ -146,7 +150,7 @@ export function showSettings(
   };
   // What the speech recogniser learnt from your corrections.
   const correctionsRow = () => {
-    const c = voice.corrections!;
+    const c = opts.corrections!;
     const out = h('span.val');
     const forget = h('button', { type: 'button', text: 'Forget' });
     const show = () => {
@@ -195,10 +199,10 @@ export function showSettings(
   const close = h('button.primary', { type: 'button', text: 'Close' });
   const reset = h('button', { type: 'button', text: 'Reset to defaults' });
   const perfButton = () => {
-    const b = h('button', { type: 'button', text: 'Open performance window', disabled: !voice.performance });
+    const b = h('button', { type: 'button', text: 'Open performance window', disabled: !opts.performance });
     b.addEventListener('click', () => {
       document.querySelector('.overlay')?.remove();
-      voice.performance?.();
+      opts.performance?.();
     });
     return b;
   };
@@ -258,7 +262,7 @@ export function showSettings(
         ],
         ['Show cleared routes', check('showRoutes')],
       ),
-      ...(voice.hidden
+      ...(opts.hidden
         ? []
         : [
           section(
@@ -266,11 +270,11 @@ export function showSettings(
             ['Pilot voices (TTS)', ttsRow()],
             ['Voice volume', range('ttsVolume', 0, 1, 0.05, pct)],
             ['Voice speed', range('ttsRate', 0.7, 1.5, 0.05, pct)],
-            ['Radio noise', check('radioNoise', !voice.tts), 'A quiet hiss under the pilot voices, with a short squelch at the end of each transmission'],
-            ...(voice.micHidden
+            ['Radio noise', check('radioNoise', !opts.tts), 'A quiet hiss under the pilot voices, with a short squelch at the end of each transmission'],
+            ...(opts.micHidden
               ? []
               : ([
-                ['Send voice automatically', check('voiceAutoSend', !voice.mic), 'Transmit the recognised instruction as soon as you release push-to-talk'],
+                ['Send voice automatically', check('voiceAutoSend', !opts.mic), 'Transmit the recognised instruction as soon as you release push-to-talk'],
                 [
                   'Speech recognition',
                   select(settings.voiceEngine, [
@@ -280,7 +284,7 @@ export function showSettings(
                   'Own: a speech recogniser in the app (Vosk), limited to the radio vocabulary - it hears only radio words; the model (about 40 MB) loads at the first transmission and then works offline. Browser: the speech recognition of Chrome, Edge or Safari (online, any English).',
                 ],
                 ['Speech model', modelRow(), 'For the own speech recogniser'],
-                ...(voice.corrections
+                ...(opts.corrections
                   ? [['Learnt corrections', correctionsRow(), 'Words the speech recogniser keeps getting wrong for you: learnt when you correct a recognised instruction (edited before sending, or sent again corrected within 30 s), used after 3 corrections'] as [string, HTMLElement, string?]]
                   : []),
                 ['Recognition accent', select(settings.voiceLang, VOICE_LANGS, (v) => (settings.voiceLang = v)), 'For the browser\'s speech recognition'],
@@ -294,6 +298,15 @@ export function showSettings(
           modeRow(),
           'Both: type, speak, or use the menus and the quick-action bar; the lists fill in from the radio. Realistic (Beta): instructions only by voice (MIC or a push-to-talk key) - no command line, no quick-action bar, the menus give no instructions (except a DCL / PDC on Delivery), and you keep the lists by hand like on a real strip board: request, ground state, clearance flag, cleared-to and landing clearance. Only text: coming later.',
         ],
+        [
+          'Pause on incidents',
+          select(settings.pauseOn, [
+            ['off', 'Never'],
+            ['serious', 'Collision, incursion'],
+            ['all', 'Also go-arounds'],
+          ], (v) => (settings.pauseOn = v)),
+          'The simulation pauses by itself when something goes wrong, so that you can look at what happened: never (default), on a collision or a runway incursion, or also on a go-around you did not instruct. Space (or >) continues',
+        ],
       ),
       section(
         'Traffic',
@@ -305,6 +318,25 @@ export function showSettings(
           }).el,
           'Applies to new traffic from now on',
         ],
+        ...(opts.session
+          ? ([
+            [
+              'Traffic mix',
+              levelSlider(MIXES.map((m) => m.label), mixIndex(opts.session.mix()), (i) => opts.session!.setMix(MIXES[i].value)).el,
+              'This session only (a scenario code brings its own): more departures or more arrivals - a departure rush has 1.6 times the departures of the density and half its arrivals, an arrival rush the other way round. Applies to new traffic from now on',
+            ],
+            [
+              'Wide-bodies',
+              levelSlider(HEAVY_SHARES.map((x, i) => (i ? `${Math.round(x.share * 100)} %` : 'Normal')), opts.session.heavyLevel(), (i) => opts.session!.setHeavyLevel(i)).el,
+              'This session only (a scenario code brings its own): the share of new flights that are wide-bodies (heavy wake turbulence category) - Normal: the fleets of the operators; 10-50 %: that share on top of them, while a stand for one is free. Applies to new traffic from now on',
+            ],
+          ] as [string, HTMLElement, string?][])
+          : []),
+        [
+          'Slot regulations',
+          select(settings.slots, SLOT_LEVELS.map((l) => [l.value, l.label] as [typeof l.value, string]), (v) => (settings.slots = v)),
+          'ATFM slots of the Network Manager: how many departures have a CTOT (take-off from 5 minutes before to 10 minutes after it) - None, Some (about 1 in 8, default) or Many (about 1 in 3, a busy summer day). Applies to new departures',
+        ],
         [
           'Special events',
           levelSlider(EVENT_LEVELS.map((e) => e.label), settings.eventLevel, (i) => {
@@ -312,6 +344,19 @@ export function showSettings(
             changed();
           }).el,
           'Medical emergencies, rejected take-offs and engine start problems: never, very rare ... often',
+        ],
+      ),
+      section(
+        'Crews and radio',
+        [
+          'Pilot reminders',
+          select(settings.pilotReminders, PILOT_REMINDERS.map((p) => [p.value, p.label] as [typeof p.value, string]), (v) => (settings.pilotReminders = v)),
+          'How soon a crew (or a vehicle driver) calls again when you do not answer: Patient after 2-3 minutes, Normal after 60-90 s (default), Impatient after 30-45 s - up to five calls. The waiting times before a reminder at the holding point, lined up or holding short change the same way',
+        ],
+        [
+          'Wrong read-backs',
+          check('wrongReadbacks'),
+          'On (default): now and then a crew reads back the squawk of its clearance wrongly (two digits swapped) - in the Realistic mode also a heading or a level on the radar; listen and correct it. Off: every read-back is right. (A wrong holding point is one of the crew mistakes below.)',
         ],
         [
           'Crew mistakes on the ground',
@@ -322,6 +367,14 @@ export function showSettings(
           'Radio mishaps',
           check('radioMishaps'),
           'Off unless you switch it on: now and then two pilots call at the same moment and block each other (a squeal - answer "blocked, say again"; unanswered they call again after a few seconds), and a crew asks you to say a long instruction again',
+        ],
+      ),
+      section(
+        'Weather and procedures',
+        [
+          'Wind changes',
+          check('windChanges'),
+          'On (default): the wind turns and freshens slowly during a session, towards each new weather report (every 30 minutes) - the ATIS and the runway in use may need a change. Off: the wind stays as it is (you can still set it in the ATIS). Switched on again, it changes from the next weather report on',
         ],
         [
           'Stop bars',
@@ -363,7 +416,7 @@ export function showSettings(
     Object.assign(settings, defaultSettings(), keep);
     changed();
     overlay.remove();
-    showSettings(sim, settings, apply, voice);
+    showSettings(sim, settings, apply, opts);
   });
   document.body.append(overlay);
   close.focus();

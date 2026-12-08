@@ -62,7 +62,7 @@ export interface MetState {
 }
 
 export interface WindDrift {
-  /** Off: the wind stays as it is (tutorials). */
+  /** Off: the wind stays as it is (tutorials, wind changes switched off in the settings). */
   enabled: boolean;
   /** The prevailing wind of the session the changes return to. */
   base: Wind;
@@ -255,6 +255,21 @@ function planWind(sim: Simulation, state: MetState, n: number, from: Wind): void
   d.to = { direction, speedKt, ...(gustKt ? { gustKt } : {}) };
   d.end = state.nextAt;
   d.start = Math.max(sim.time, state.nextAt - WIND_CHANGE_S);
+}
+
+/**
+ * Wind changes on or off (settings). Switched on again, the wind holds where it is until the next routine
+ * observation, which plans the next change from it - no jump to where it would have turned meanwhile.
+ */
+export function setWindChanges(sim: Simulation, on: boolean): void {
+  sim.config.windChanges = on;
+  const d = sim.met.drift;
+  if (d.enabled === on) return;
+  d.enabled = on;
+  if (!on) return;
+  d.from = { ...sim.observedWind };
+  d.to = { ...sim.observedWind };
+  d.set = { ...sim.observedWind };
 }
 
 /** Turns the actual wind towards the next observed wind (every step). */

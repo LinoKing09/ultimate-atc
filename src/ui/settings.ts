@@ -1,5 +1,6 @@
 import type { CorrectionStore } from '../core/phraseology/corrections';
 import { DEFAULT_EVENT_LEVEL, clampLevel, type Density } from '../core/levels';
+import { PILOT_REMINDERS, SLOT_LEVELS, type PilotReminders, type SlotLevel } from '../core/options';
 
 /**
  * Per-browser user preferences. Stored in localStorage when available; every
@@ -18,6 +19,16 @@ export interface Settings {
   crewMistakes: boolean;
   /** Radio mishaps (blocked transmissions, crews asking for a long instruction again): only when chosen. */
   radioMishaps: boolean;
+  /** How soon crews and vehicle drivers call again when you do not answer (core/options.ts). */
+  pilotReminders: PilotReminders;
+  /** Crews now and then read back a squawk wrongly (and in the realistic mode a heading or level on the radar). */
+  wrongReadbacks: boolean;
+  /** Slot regulations: how many departures have a CTOT (core/options.ts). */
+  slots: SlotLevel;
+  /** The wind turns and freshens during a session. */
+  windChanges: boolean;
+  /** Pause the simulation by itself when something goes wrong: never, on a collision or runway incursion, or also on a go-around. */
+  pauseOn: PauseOn;
   /** Session start: an empty airport, or taking over traffic in progress from the controller before you. */
   start: 'empty' | 'handover';
   tts: boolean;
@@ -72,6 +83,8 @@ export interface Settings {
 
 export type ControlMode = 'text' | 'both' | 'realistic';
 
+export type PauseOn = 'off' | 'serious' | 'all';
+
 export type UiTheme = 'euroscope' | 'glass' | 'midnight' | 'light' | 'amber' | 'phosphor' | 'contrast';
 
 /** The interface themes offered in the settings; the colours are in src/style.css. */
@@ -94,6 +107,11 @@ const DEFAULTS: Settings = {
   eventLevel: DEFAULT_EVENT_LEVEL,
   crewMistakes: false,
   radioMishaps: false,
+  pilotReminders: 'normal',
+  wrongReadbacks: true,
+  slots: 'normal',
+  windChanges: true,
+  pauseOn: 'off',
   start: 'empty',
   tts: true,
   radioNoise: true,
@@ -144,6 +162,11 @@ export function loadSettings(): Settings {
       // 'text' is not available yet.
       if (s.controlMode !== 'realistic') s.controlMode = 'both';
       if (s.menuStyle !== 'real') s.menuStyle = 'simple';
+      if (!PILOT_REMINDERS.some((p) => p.value === s.pilotReminders)) s.pilotReminders = DEFAULTS.pilotReminders;
+      if (!SLOT_LEVELS.some((l) => l.value === s.slots)) s.slots = DEFAULTS.slots;
+      if (s.pauseOn !== 'serious' && s.pauseOn !== 'all') s.pauseOn = 'off';
+      s.wrongReadbacks = s.wrongReadbacks !== false;
+      s.windChanges = s.windChanges !== false;
       return s;
     }
   } catch {

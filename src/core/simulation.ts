@@ -26,6 +26,7 @@ import type { PilotRequest } from './aircraft';
 import { call, inform } from './pilot';
 import { TrafficGenerator } from './traffic';
 import { EVENT_LEVELS, clampLevel, type Density } from './levels';
+import { reminderFactor, reminderInterval, type PilotReminders, type SlotLevel } from './options';
 import { updateNight } from './night';
 import { deicingActive } from './deicing';
 import { utcOffsetMinutes } from './time';
@@ -78,6 +79,17 @@ export interface SimConfig {
   crewMistakes?: boolean;
   /** Radio mishaps (blocked transmissions, crews asking for a long instruction again, see radioMishaps.ts): only when chosen. Default: off. */
   radioMishaps?: boolean;
+  /** How soon crews and vehicle drivers call again when you do not answer (see options.ts). Default: 'normal'. */
+  pilotReminders?: PilotReminders;
+  /**
+   * Crews now and then read back a squawk wrongly (two digits swapped) - and, in the voice-only mode, a heading or a
+   * level on the radar. Default: on. (A wrong holding point is one of the crew mistakes, `crewMistakes`.)
+   */
+  wrongReadbacks?: boolean;
+  /** ATFM slot regulations: the share of departures with a CTOT (see options.ts). Default: 'normal'. */
+  slots?: SlotLevel;
+  /** The wind turns and freshens during the session (towards each new routine observation). Default: on. */
+  windChanges?: boolean;
   /** Training scenario: traffic mix, more heavies, scheduled events (see scenario.ts). */
   scenario?: ScenarioSetup;
   /**
@@ -231,7 +243,7 @@ export class Simulation {
   steps = 0;
   /** What the controller did, with the step it happened at (see session.ts). */
   readonly actionLog: [number, SessionAction][] = [];
-  /** The configuration the session was started with (density and event level may change during it). */
+  /** The configuration the session was started with (the options of the settings - density, events, mix ... - may change during it). */
   readonly startConfig: Readonly<SimConfig>;
   readonly airport: Airport;
   readonly rng: Rng;
@@ -252,6 +264,16 @@ export class Simulation {
     x = Math.imul(x, 2246822507);
     x ^= x >>> 13;
     return (x >>> 0) / 2 ** 32;
+  }
+
+  /** How long a crew or a vehicle driver waits for an answer before calling again (s), with the option of the session. */
+  reminderInterval(callsign: string): number {
+    return reminderInterval(this.config.pilotReminders, callsign);
+  }
+
+  /** Factor of the option on the other waiting times of the crews before a reminder (e.g. lined up and forgotten). */
+  get reminderFactor(): number {
+    return reminderFactor(this.config.pilotReminders);
   }
   readonly frequency: Frequency;
   readonly tower: TowerAI;
@@ -421,6 +443,8 @@ export class Simulation {
     const qnh = this.rng.int(1003, 1028);
     this.observedWind = { ...wind };
     this.met = initialMet(this, qnh);
+    // Wind changes switched off (settings): the wind stays as it is unless you or a scenario event change it.
+    if (config.windChanges === false) this.met.drift.enabled = false;
     this.atis = { letter, runway, wind, qnh, updatedAt: 0, metar: this.met.metar, use: this.config.parallelUse };
     this.atisHistory.push({ letter, at: -Infinity });
     this.scenarioPending = (config.scenario?.events ?? []).map((e) => ({ ...e })).sort((a, b) => a.atMin - b.atMin);

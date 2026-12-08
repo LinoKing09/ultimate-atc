@@ -70,12 +70,12 @@ function isTaxiingTraffic(ac: Aircraft): boolean {
   return ac.onGround && ['taxi', 'pushback', 'startup', 'vacating', 'holding'].includes(ac.phase);
 }
 
-/** Finds the first point where a planned route (polyline) meets other traffic head-on. */
-export function routeHeadOn(sim: Simulation, ac: Aircraft, points: Vec2[]): HeadOnConflict | undefined {
+/** Finds the first point where a planned route (polyline) meets other traffic head-on (not counting the aircraft `ignore` leaves out). */
+export function routeHeadOn(sim: Simulation, ac: Aircraft, points: Vec2[], ignore?: (other: Aircraft) => boolean): HeadOnConflict | undefined {
   const own = samplePolyline(points);
   if (!own.length) return undefined;
   for (const other of sim.aircraft) {
-    if (other === ac || !isTaxiingTraffic(other)) continue;
+    if (other === ac || !isTaxiingTraffic(other) || ignore?.(other)) continue;
     const found = firstHeadOn(own, futureOf(other), (ac.type.wingspanM + other.type.wingspanM) * 0.38 + 6);
     if (found) return { other, at: found, taxiway: sim.airport.nearestEdge(found)?.edge.name ?? '' };
   }

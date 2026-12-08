@@ -628,11 +628,22 @@ export class TowerAI {
   }
 
   /**
+   * True if the taxi from the end of this exit to the stand can follow the standard taxi flows of the runway in use
+   * (always where there are none).
+   */
+  private followsFlows(path: string[], ac: Aircraft): boolean {
+    const runway = this.sim.isRunwayInUse(ac.runway) ? ac.runway! : this.sim.runway;
+    if (!this.sim.airport.flowVectors(runway).size) return true;
+    return this.onwardLength(path, ac, runway) < Infinity;
+  }
+
+  /**
    * Length of the taxi route from the end of this exit to the stand without turning around (Infinity: none; 0: no
    * stand fits at all). Without an assigned stand: to the nearest of the free stands that fit - or, with none free,
-   * of all stands that fit (it waits for one of them).
+   * of all stands that fit (it waits for one of them). With `flowRunway`: only along the standard taxi flows of
+   * that runway.
    */
-  private onwardLength(path: string[], ac: Aircraft): number {
+  private onwardLength(path: string[], ac: Aircraft, flowRunway?: string): number {
     const sim = this.sim;
     const assigned = ac.assignedStand ? sim.airport.stand(ac.assignedStand) : undefined;
     const end = sim.airport.node(path[path.length - 1]).pos;
@@ -642,12 +653,13 @@ export class TowerAI {
     stands = [...stands].sort((a, b) => distance(a.pos, end) - distance(b.pos, end)).slice(0, ONWARD_STANDS);
     let best = Infinity;
     for (const stand of stands) {
-      const key = `${path.join('>')}|${stand.id}|${ac.type.wingspanM}`;
+      const key = `${path.join('>')}|${stand.id}|${ac.type.wingspanM}|${flowRunway ?? ''}`;
       let ok = this.onwardCache.get(key);
       if (ok === undefined) {
         const before = sim.airport.node(path[path.length - 2]).pos;
         const heading = (Math.atan2(end.x - before.x, end.y - before.y) * 180) / Math.PI;
-        const r = findRoute(sim.airport, { position: end, heading: (heading + 360) % 360 }, stand.node, [], { wingspanM: ac.type.wingspanM, allowUTurn: ac.type.wingspanM <= 25 });
+        const flows = flowRunway ? { flows: sim.airport.flowVectors(flowRunway), strictFlows: true } : {};
+        const r = findRoute(sim.airport, { position: end, heading: (heading + 360) % 360 }, stand.node, [], { wingspanM: ac.type.wingspanM, allowUTurn: ac.type.wingspanM <= 25, ...flows });
         ok = isRouteError(r) || r.requiresUTurn ? Infinity : r.length;
         this.onwardCache.set(key, ok);
       }
@@ -693,6 +705,10 @@ export class TowerAI {
     // Crews take an exit from which they can taxi on to their stand without turning around (some lead only
     // to taxiways too narrow for them).
     const onward = usable.filter((c) => this.leadsToStand(c.ex.path, ac));
+    // Where the airport has standard taxi flows, they plan an exit from which they taxi on with the flows, if they
+    // can make one (San Diego, runway 27: Terminal 2 arrivals roll on to B9 or B10 instead of turning off early and
+    // taxiing back west on B against the departures).
+    const withFlow = onward.filter((c) => this.followsFlows(c.ex.path, ac));
     // Backtrack: to an exit behind the stopping point (exits marked for it) when the requested exit is
     // behind, when no exit ahead can be made, or when none ahead leads on to the stand.
     if (!requested && !brakeNow) {
@@ -719,8 +735,11 @@ export class TowerAI {
     // cannot turn out of, e.g. a holding area at the runway end): the crew brakes harder for the first one that does.
     const pocket = (c: (typeof usable)[number]) => this.onwardLength(c.ex.path, { ...ac, assignedStand: undefined }) === Infinity;
     const brakeHarder = ac.type.wingspanM > HARD_BRAKING_MIN_WINGSPAN_M || (ac.type.wingspanM > HARD_BRAKING_POCKET_WINGSPAN_M && usable.length > 0 && usable.every(pocket));
-    const hard = onward.length || brakeNow || !brakeHarder ? [] : candidates.filter((c) => c.along - here >= (v0 * v0 - c.vExit * c.vExit) / (2 * HARD_BRAKING_DECEL) && this.leadsToStand(c.ex.path, ac)).slice(0, 1);
-    const pool0 = onward.length ? onward : hard.length ? hard : usable.length ? usable : [...last.filter((c) => this.leadsToStand(c.ex.path, ac)), ...last].slice(0, 1);
+    // (The first of them from which it taxis on with the flows, if one is.)
+    const reachHard = onward.length || brakeNow || !brakeHarder ? [] : candidates.filter((c) => c.along - here >= (v0 * v0 - c.vExit * c.vExit) / (2 * HARD_BRAKING_DECEL) && this.leadsToStand(c.ex.path, ac));
+    const hard = reachHard.filter((c) => this.followsFlows(c.ex.path, ac)).slice(0, 1);
+    if (!hard.length) hard.push(...reachHard.slice(0, 1));
+    const pool0 = withFlow.length ? withFlow : onward.length ? onward : hard.length ? hard : usable.length ? usable : [...last.filter((c) => this.leadsToStand(c.ex.path, ac)), ...last].slice(0, 1);
     const pool = pool0.filter((c) => !pool0.some((d) => d !== c && d.node === c.node && this.onwardLength(d.ex.path, ac) < this.onwardLength(c.ex.path, ac)));
     // Parallel runways: vacate on the side of the stand (not back across the runway).
     const stand = ac.assignedStand ? sim.airport.stand(ac.assignedStand) : undefined;

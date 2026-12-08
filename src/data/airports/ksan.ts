@@ -268,7 +268,7 @@ export const KSAN: AirportData = {
         'One runway **9/27** (9401 ft / 2865 m, 200 ft wide), both thresholds displaced (9: 1000 ft, 27: 1810 ft). **West traffic (27) is preferred**; east traffic (9) only with more than 10 kt tailwind on 27. Runway 27 has no ILS: LOC and RNAV approaches over downtown.',
         'Taxiways: **B** along the south side of the runway (terminals), **C** along the north side, **A** in front of Terminal 1. Connectors B1-B10 and C1-C6 carry the names of the holding positions: `hold short of runway 27 at B4`; B4 / C4 and B6 / C6 are crossings.',
         'Departures 27 from **B1** (south) or **C1** (north) - full length - or the intersections C2, C3, B2, C4 / B4; departures 9 from **B10** / **B9**, intersections B8, B7, B6, B5 / C5. West traffic: departures east on B and C (simulator convention); A both ways.',
-        'Arrivals 27 vacate to the south at B5-B10 (Terminal 2 at the west end, Terminal 1 via A), to the north at C5 / C6 (north apron).',
+        'Arrivals 27 vacate to the south at B5-B10 (Terminal 2 at the west end - its arrivals roll on to B9 or B10 and taxi on with the flow; Terminal 1 via A), to the north at C5 / C6 (north apron).',
         'SIDs: runway 27 **PADRZ2** (north, west) or **ZZOOO4** (east, south); runway 9 **ECHHO2** (north-west), **MMOTO2** (oceanic) or **SAYOW2** (east). All "climb via SID"; SoCal Departure 119.6 (PADRZ), 125.15 (ZZOOO) or 124.35 (east traffic).',
       ],
     },

@@ -62,6 +62,20 @@ describe('San Diego (KSAN) after the FAA airport diagram', () => {
     expect(sim.atisDifferences.filter((d) => d.startsWith('altimeter'))).toEqual([]);
   });
 
+  it('arrivals on runway 27 for Terminal 2 roll on to B9 or B10 instead of taxiing back west on B against the departures', () => {
+    const exitOf = (callsign: string, type: string, stand: string, seed: number) => {
+      const sim = new Simulation({ airport: KSAN, position: 'GND', runway: '27', density: 'medium', seed, events: false, generateTraffic: false });
+      const ac = sim.traffic.spawnArrival(6, { callsign, type, stand })!;
+      for (let t = 0; t < 1200 && ac.phase !== 'taxi'; t++) sim.tick(1);
+      expect(ac.phase, callsign).toBe('taxi');
+      return ac.exitName;
+    };
+    // These used to turn off at B7 (the wide-body, braking hard for the first exit leading on to its stand) or B8.
+    expect(exitOf('JAL378', 'B788', '51', 3)).toBe('B10');
+    expect(exitOf('QXE2001', 'DH8D', '45', 4)).toBe('B10');
+    expect(['B9', 'B10']).toContain(exitOf('QXE2002', 'DH8D', '33', 5));
+  });
+
   it('runs an hour of traffic on each runway (scripted Ground, AI Tower) without collisions', () => {
     for (const runway of ['27', '09']) {
       const sim = new Simulation({ airport: KSAN, position: 'GND', runway, density: 'medium', seed: 1, events: false });

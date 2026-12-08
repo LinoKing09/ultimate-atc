@@ -30,7 +30,7 @@ The first airport outside Europe. The simulator shows a condensed version of thi
 - the cargo ramp and the general aviation (FBO) aprons on the north side are drawn but have no parking positions; cargo flights and business jets park on the north apron (N1-N10),
 - Terminal 2 East gates 28 and 32 lie one behind the other on fanned OpenStreetMap lead-in lines: a parked aircraft on one blocks the way into the other,
 - departures 9 from B10 and B9 are both treated as full length (TORA 2524 m, Chart Supplement 8280 ft),
-- **taxi flows** (a simulator convention, not published): west traffic - departures east on B and C; east traffic west on both; A is used both ways,
+- **taxi flows** (a simulator convention, not published): west traffic - departures east on B and C; east traffic west on both; A is used both ways. Arrivals plan an exit from which they taxi on with the flow: with west traffic the arrivals for Terminal 2 and the west remote positions roll on to B9 or B10 instead of taxiing back west on B,
 - no noise curfew (in reality no take-offs between 23:30 and 06:30 local), no departure clearance times (EDCT) beyond the random slots of the simulator, no SoCal TRACON coordination,
 - traffic: estimated operator shares (Southwest about 38 %).
 

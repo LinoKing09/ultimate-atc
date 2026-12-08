@@ -3,7 +3,7 @@ import { allocateSquawk, initialClimb, sendDcl, suggestedSid } from '../src/core
 import { routeHeadOn } from '../src/core/conflicts';
 import { conflictResolution, pushInWay, reachableFreeStand } from '../src/core/groundAI';
 import { autoRoute, previewTaxi } from '../src/core/pilot';
-import { distance, projectOnSegment } from '../src/core/geo';
+import { distance, dot, headingVector, projectOnSegment, sub } from '../src/core/geo';
 import type { Aircraft } from '../src/core/aircraft';
 import type { TaxiDestination } from '../src/core/phraseology/commands';
 import type { Simulation } from '../src/core/simulation';
@@ -29,6 +29,16 @@ const QUEUE_MAX = 4;
 /** Under gate hold, pushbacks are approved one at a time, this far apart (s). */
 const GATE_HOLD_SPACING_S = 30;
 
+/**
+ * Head-on traffic on a planned route - every aircraft, not only the first one met. Traffic that waits because of us
+ * (blocked by us, e.g. by our tail at the vacate point) is no reason to wait: we have to move first - unless it stands
+ * in front of us, facing us: then our way leads into it (nose to nose).
+ */
+function headOnTraffic(sim: Simulation, ac: Aircraft, pts: { x: number; y: number }[]): Aircraft | undefined {
+  const behindUs = (o: Aircraft) => o.blockedBy === ac.callsign && dot(sub(o.pos, ac.pos), headingVector(ac.heading)) < 0;
+  return routeHeadOn(sim, ac, pts, behindUs)?.other;
+}
+
 export function createBot(sim: Simulation): () => void {
   /** Last crossing clearance per runway: no take-off on it for 90 s after. */
   const crossed = new Map<string, number>();
@@ -53,10 +63,7 @@ export function createBot(sim: Simulation): () => void {
       const pts = sim.airport.polyline(r.route.nodes).points;
       // An aircraft pushing back or starting up on the way: it will taxi towards us.
       const pushing = sim.aircraft.some((o) => (o.phase === 'pushback' || o.phase === 'startup') && pts.some((p) => distance(p, o.pos) < (o.type.wingspanM + ac.type.wingspanM) * 0.38 + 6));
-      // Opposite traffic that waits because of us (blocked by us, e.g. by our tail at the vacate point) is no
-      // reason to wait for it: we have to move first.
-      const c = routeHeadOn(sim, ac, pts);
-      return !pushing && (!c || c.other.blockedBy === ac.callsign);
+      return !pushing && !headOnTraffic(sim, ac, pts);
     };
     if (!own || clear(own)) return own;
     const others = sim.freeStands(ac.type.wingspanM, (s) => s.id !== own, ac).sort((a, b) => distance(a.pos, ac.pos) - distance(b.pos, ac.pos)).slice(0, 5);
@@ -85,8 +92,7 @@ export function createBot(sim: Simulation): () => void {
     if (!ac.path) return false;
     const pts = [];
     for (let s = ac.s; s <= Math.min(ac.path.length, ac.s + CROSSING_LOOK_M); s += 10) pts.push(ac.path.pointAt(s));
-    const c = routeHeadOn(sim, ac, pts);
-    if (!c || c.other.blockedBy === ac.callsign) return false;
+    if (!headOnTraffic(sim, ac, pts)) return false;
     const key = `${ac.callsign}:cross:${ac.requestSince}`;
     held.set(key, held.get(key) ?? sim.time);
     return sim.time - held.get(key)! < HEAD_ON_WAIT_S;
@@ -145,7 +151,6 @@ export function createBot(sim: Simulation): () => void {
         const r = previewTaxi(sim, ac, { type: 'taxi', destination, via: [], holdShort: [], cross: [] });
         if ('error' in r) return false;
         const pts = sim.airport.polyline(r.route.nodes).points;
-        const c = routeHeadOn(sim, ac, pts);
         // Also waits for an aircraft pushing back or starting up on its way (it has no route yet) - where it stands, or
         // where its pushback ends.
         const near = (o: Aircraft, q: { x: number; y: number }) => pts.some((p, i) => i > 0 && projectOnSegment(q, pts[i - 1], p).dist < (o.type.wingspanM + ac.type.wingspanM) * 0.38 + 6);
@@ -154,8 +159,7 @@ export function createBot(sim: Simulation): () => void {
         const returning =
           destination.kind !== 'stand' &&
           sim.aircraft.some((o) => o !== ac && o.onGround && o.category === 'departure' && o.request === 'taxiIn' && pts.some((p, i) => i > 0 && projectOnSegment(o.pos, pts[i - 1], p).dist < (o.type.wingspanM + ac.type.wingspanM) * 0.38 + 6));
-        // Traffic that waits behind us (blocked by us) is no reason to wait: we have to move first.
-        if (!pushing && !returning && (!c || c.other.blockedBy === cs)) return false;
+        if (!pushing && !returning && !headOnTraffic(sim, ac, pts)) return false;
         // Per request: a new call (after a cancelled pushback, say) waits again.
         const key = `${cs}:${ac.request}:${ac.requestSince}`;
         held.set(key, held.get(key) ?? t);
@@ -193,7 +197,8 @@ export function createBot(sim: Simulation): () => void {
           }
           break;
         case 'tow':
-          if (!nearTaxi()) say(`${cs} tow approved`);
+          // Not into traffic coming the other way on the tow's route (at most HEAD_ON_WAIT_S).
+          if (!nearTaxi() && !(ac.tow && headOn({ kind: 'stand', stand: ac.tow.to }))) say(`${cs} tow approved`);
           break;
         case 'taxi':
           // A slot flight is held on its stand - not once it has pushed back (its slot changed meanwhile): it would

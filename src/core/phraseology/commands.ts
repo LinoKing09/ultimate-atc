@@ -22,8 +22,8 @@ export type Command =
   | { type: 'cancelPushback' }
   | { type: 'stopPushback' }
   | { type: 'startup' }
-  /** Taxi instruction; `tow` for a tow ("tow approved via N, W"). */
-  | { type: 'taxi'; destination?: TaxiDestination; via: string[]; holdShort: HoldShortTarget[]; cross: string[]; tow?: boolean; turnAround?: boolean }
+  /** Taxi instruction; `tow` for a tow ("tow approved via N, W"); `back` for "tow back (onto stand 14) approved" (an engine that will not start). */
+  | { type: 'taxi'; destination?: TaxiDestination; via: string[]; holdShort: HoldShortTarget[]; cross: string[]; tow?: boolean; back?: boolean; turnAround?: boolean }
   | { type: 'holdShort'; target: HoldShortTarget }
   | { type: 'cross'; runway: string }
   | { type: 'holdPosition' }

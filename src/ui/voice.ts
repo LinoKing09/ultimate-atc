@@ -102,6 +102,57 @@ class RadioNoise {
   }
 
   /**
+   * Two stations transmitting at the same time (a blocked transmission): the whistle of the two carriers beating
+   * against each other (a warbling tone) over loud, garbled noise, for `seconds`.
+   */
+  heterodyne(volume: number, seconds: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.noise || volume <= 0) return;
+    const t0 = ctx.currentTime;
+    const t1 = t0 + Math.max(0.6, seconds);
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0, t0);
+    out.gain.linearRampToValueAtTime(volume, t0 + 0.03);
+    out.gain.setValueAtTime(volume, t1);
+    out.gain.linearRampToValueAtTime(0, t1 + 0.15);
+    out.connect(ctx.destination);
+    // The beat note of the two carriers, wandering as the two transmitters drift.
+    const tone = ctx.createOscillator();
+    tone.type = 'sine';
+    tone.frequency.setValueAtTime(1150, t0);
+    tone.frequency.linearRampToValueAtTime(1350, t1);
+    const wobble = ctx.createOscillator();
+    wobble.frequency.value = 6;
+    const depth = ctx.createGain();
+    depth.gain.value = 90;
+    wobble.connect(depth).connect(tone.frequency);
+    const toneGain = ctx.createGain();
+    toneGain.gain.value = 0.03;
+    tone.connect(toneGain).connect(out);
+    // Two voices on top of each other: noise in the voice band, chopped like syllables.
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = 1200;
+    band.Q.value = 0.9;
+    const garble = ctx.createGain();
+    garble.gain.value = 0.05;
+    const syllables = ctx.createOscillator();
+    syllables.type = 'square';
+    syllables.frequency.value = 4.5;
+    const chop = ctx.createGain();
+    chop.gain.value = 0.03;
+    syllables.connect(chop).connect(garble.gain);
+    src.connect(band).connect(garble).connect(out);
+    for (const n of [tone, wobble, src, syllables]) {
+      n.start(t0);
+      n.stop(t1 + 0.2);
+    }
+  }
+
+  /**
    * Ends the hiss; `tail`: the short squelch burst of a transmission that ends normally. With a handle only that
    * transmission's hiss (a cancelled utterance may report its end after the next one has started).
    */
@@ -310,6 +361,12 @@ export class PilotVoices {
     };
     u.addEventListener('end', end);
     u.addEventListener('error', end);
+  }
+
+  /** A blocked transmission (two stations at once): the squeal, for `seconds` - not while you transmit yourself. */
+  blocked(seconds: number): void {
+    if (!this.enabled || this.held) return;
+    this.noise.heterodyne(this.volume, seconds);
   }
 
   speak(callsign: string, text: string, rate = 1): void {

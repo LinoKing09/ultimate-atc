@@ -187,7 +187,9 @@ Wishes collected for the 1.x releases (from the [release report](release-1.0-rep
 - planned - EDDS details: GA apron and GAT exits, Apron South stands 300-303 and the new 105-107, S closed next to a de-icing pad in use (A-stands 9A, 24A, 26A, 28A, de-icing pads and P1/P2: done, see 1.x above)
 - planned - Real `follow` behaviour (follow-the-leader)
 - planned - Stand allocation per airline and terminal (Schengen / non-Schengen), contact/remote stands
-- planned - More special events (bird strike, a taxiway blocked during the session - closed taxiways for a whole session are done since 0.9; follow-me and tows are done since 0.6.1), de-icing, engine-start delays, pilots who make mistakes (wrong turn, missed hold short; squawk read-back errors are done since 0.6)
+- planned - More special events (bird strike, a taxiway blocked during the session - closed taxiways for a whole session are done since 0.9; follow-me and tows are done since 0.6.1), de-icing, pilots who make mistakes (missed hold short; squawk read-back errors are done since 0.6, wrong holding points in read-backs and wrong turns are done)
+- **done** - **Engine start problems** after the pushback (special event): a delay where the pushback ended, or the tow back onto the stand
+- **done** - **Radio mishaps** (option): blocked transmissions with the squeal (`blocked, say again`), crews asking for a long instruction again
 - **done** - Weather that changes during the session: half-hourly METAR, drifting QNH and thunderstorm SPECIs (1.4); the surface wind changes with every METAR, with a runway change hint on tailwind (1.5)
 - planned - Scenario files (fixed traffic for training); more tutorial lessons (combined positions, conflicts, runway change; Approach / radar: **done**)
 
@@ -221,7 +223,7 @@ Wishes collected for the 1.x releases (from the [release report](release-1.0-rep
 - planned - EuroScope-like configurable tag items and colour profiles
 - planned - Scope rotation (runway horizontal), saved views
 - planned - Flight strip / flight plan window, ATIS editor
-- planned - Sound effects (radio clicks, frequency congestion)
+- planned - Sound effects (radio clicks; the squeal of a blocked transmission is done)
 - planned - Mobile and tablet layout improvements
 
 ### Multiplayer

@@ -40,6 +40,8 @@ export interface LoginResult {
   eventLevel: number;
   /** Crew mistakes on the ground (only when chosen; not in tutorials, a saved session keeps its own). */
   crewMistakes?: boolean;
+  /** Radio mishaps: blocked transmissions, crews asking for a long instruction again (only when chosen, not in tutorials). */
+  radioMishaps?: boolean;
   /** An empty airport, or taking over traffic in progress. */
   start: 'empty' | 'handover';
   seed?: number;
@@ -119,6 +121,8 @@ export function showLogin(airports: AirportData[], settings: Settings, initialSc
     const eventsSlider = levelSlider(EVENT_LEVELS.map((e) => e.label), eventLevel, (i) => (eventLevel = i));
     const mistakesBox = h('input', { type: 'checkbox' });
     mistakesBox.checked = settings.crewMistakes;
+    const mishapsBox = h('input', { type: 'checkbox' });
+    mishapsBox.checked = settings.radioMishaps;
     // Start: an empty airport, or traffic in progress taken over from the controller before you.
     let start = settings.start;
     const startButtons = (
@@ -286,6 +290,8 @@ export function showLogin(airports: AirportData[], settings: Settings, initialSc
           eventsSlider.el,
           h('label', { text: 'Crew mistakes' }),
           h('label', { title: 'Off unless chosen: now and then a crew reads back the wrong holding point in a taxi clearance (correct it within 40 s), and with special events a crew takes a wrong turn and reports it' }, mistakesBox, ' wrong holding points in read-backs, wrong turns on the ground'),
+          h('label', { text: 'Radio mishaps' }),
+          h('label', { title: 'Off unless chosen: now and then two pilots call at the same moment and block each other (you hear a squeal - answer \"blocked, say again\"), and a crew asks you to say a long instruction again' }, mishapsBox, ' blocked transmissions, crews asking to say it again'),
           h('label', { text: 'Start' }),
           h('div.positions.start', {}, ...startButtons),
           h('label', { text: 'Scenario' }),
@@ -329,6 +335,7 @@ export function showLogin(airports: AirportData[], settings: Settings, initialSc
         density: r.scenario?.density ?? density,
         eventLevel: r.scenario?.eventLevel ?? eventLevel,
         crewMistakes: mistakesBox.checked,
+        radioMishaps: mishapsBox.checked,
         start,
         seed: r.seed,
         scenario: r.scenario,
@@ -434,6 +441,7 @@ const REFERENCE: [string, string][] = [
   ['push and start approved [facing ...]', 'Pushback and engine start in one go.'],
   ['start-up approved', 'Approve engine start on the stand.'],
   ['cancel pushback / stop pushback / continue pushback', 'Cancel a pushback (a moving aircraft is towed back onto the stand), stop a moving pushback, resume it.'],
+  ['tow back onto stand 14 approved', 'Special event: after the pushback an engine will not start ("unable to start engine number 1, ... request tow back onto stand 14", REQ TOW). A tug comes within 2-5 min and tows the aircraft back; the flight gets a new TOBT after maintenance. A start problem the crew can fix ("we need about 5 minutes", status TECH) needs no answer: it calls "engines running, ready for taxi" (a taxi instruction given meanwhile is kept for then).'],
   ['taxi to N3 (München apron entries N1-N4, S1-S8)', 'To the holding position line at the apron entry; there the crew asks for further taxi. Also in the taxi menu under Apron entry.'],
   ['taxi to A6 (entry A6 / intersection B10 runway 08R)', 'Short form: taxi to the runway holding point (entry) of that name, with the automatic route or via taxiways - the crew reads back "taxi to holding point A6".'],
   ['taxi to holding point A [runway 25] via L2, S', 'Taxi to a runway holding point along the given taxiways. Two-letter taxiways (Gatwick AN, NA) typed as they are or spoken letter by letter ("november alpha"); München B12WEST typed in one word or spoken "bravo one two west".'],
@@ -462,6 +470,8 @@ const REFERENCE: [string, string][] = [
   ['expedite taxi', 'Taxi a bit faster.'],
   ['information K is current, QNH 1018', 'To a crew that reported an old ATIS letter (aircraft menu). After a new ATIS, "all stations, information K is now current" (ALL STN) reaches everybody on your frequency.'],
   ['SAY AGAIN (sidebar) / say again', 'The selected aircraft (or the last caller) repeats its last transmission.'],
+  ['blocked, say again', 'After a blocked transmission (two stations at once: a squeal, "(blocked ...)" in the messages; option radio mishaps): the two call again, one after the other. Also "station calling, say again", "last station, say again", or "say again" without a callsign right after it; the button in the message window and ALL STN send it. Unanswered, each calls again after 6-12 s.'],
+  ['(crew asks "say again the taxi instructions")', 'The crew did not get all of a long instruction (option radio mishaps): nothing was executed - say it again.'],
   ['Aircraft menu: Acknowledge CATC alert', 'You have checked the head-on alert and the aircraft will not meet (e.g. one stops or turns off before): the flashing stops until that conflict is over.'],
   ['Aircraft menu: Resolve conflict with ...', 'Two aircraft face each other on a taxiway (A-SMGCS CATC alert: flashing red while both roll towards each other): turn one off via a junction, send it to another entry (departure) or a free stand nearby (arrival), or turn it around (a tug for an airliner, several minutes).'],
 ];
@@ -616,7 +626,7 @@ export function showHelp(sim: Simulation, tab: HelpTab = lastHelpTab): void {
             text: 'Tag: callsign + runway (departures) or stand (arrivals); type, wake category and ground state; SID and where the aircraft is cleared to, speed. Click the items: callsign / type = flight plan, SID = clearance (Delivery) or flight plan, cleared-to = taxi menu, ground state = aircraft menu. Zoomed out, tags show only the callsign (* = request); select or tap an aircraft for its full tag (Settings: Data tags). List cells with a function (C/S, ATYP, SID, ASSR, C, TAXI / STND, STS, REQ) open it with a click, like in EuroScope.',
           }),
           h('p', {
-            text: 'Ground states (PHX / EuroScope): SUG / ST-UP start-up given, PBG / PUSH pushback, TXG / TAXI taxi out, TX / TAXI taxi in, H/P at the holding point, ALU / L/U lined up, DEP / DEPA departing, ONB / PARK on blocks; also RQST, CLRD, DEICE, HOLD, HS-R, VAC, VACD, APP, LAND, G/A.',
+            text: 'Ground states (PHX / EuroScope): SUG / ST-UP start-up given, PBG / PUSH pushback, TXG / TAXI taxi out, TX / TAXI taxi in, H/P at the holding point, ALU / L/U lined up, DEP / DEPA departing, ONB / PARK on blocks; also RQST, CLRD, DEICE, HOLD, HS-R, VAC, VACD, APP, LAND, G/A, TECH (engine start problem).',
           }),
           h('p', {}, 'Full documentation: ', h('a', { href: REPO_URL, target: '_blank', rel: 'noopener', text: REPO_URL })),
         ),

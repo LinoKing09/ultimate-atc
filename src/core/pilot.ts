@@ -21,6 +21,9 @@ import { holdShortS } from './holdShort';
 import { checkInText, checkTransfer, execRadar, radarActive } from './radar';
 import { deicingMinutesLeft, freePads, needsDeicing, onPad, padUser, startDeicing, updateDeicing } from './deicing';
 import { clearStopBarsFor } from './stopbars';
+import { askToRepeat } from './radioMishaps';
+import { execTowBack, onStartupDone, onTowedBack, planStartProblem, startProblemUnable } from './startProblems';
+import { toSpoken } from './phraseology/speech';
 
 /**
  * AI pilots: execute controller instructions, read them back, and make their
@@ -179,6 +182,13 @@ export function executeTransmission(sim: Simulation, parsedIn: ParsedTransmissio
       readback(sim, ac, `Negative contact with ${what}, say again, ${sim.tel(ac)}`);
       return { ok: false, callsign: ac.callsign, hint: 'The pilot cannot identify the traffic of the conditional clearance.' };
     }
+  }
+
+  // Radio mishaps: now and then a crew does not get all of a long instruction and asks for it again.
+  const repeat = askToRepeat(sim, ac, parsed, toSpoken(`${condText}${parsed.commands.map(formatCommand).join(', ')}`));
+  if (repeat) {
+    readback(sim, ac, repeat);
+    return { ok: true, callsign: ac.callsign };
   }
 
   byController = true;
@@ -524,6 +534,8 @@ function conditionPassed(sim: Simulation, ac: Aircraft, o: Aircraft, d: number):
 }
 
 function execCancelPushback(sim: Simulation, ac: Aircraft): ExecResult {
+  const back = execTowBack(sim, ac);
+  if (back) return back;
   if (ac.phase === 'pushback' && ac.s < 1) {
     // Tug not moving yet: back to the stand, the pilot will call again later.
     ac.phase = 'parked';
@@ -1186,6 +1198,13 @@ const LIGHTNING_UNABLE = 'unable, ground handling has stopped, lightning alert';
 
 function execTaxi(sim: Simulation, ac: Aircraft, c: TaxiCommand): ExecResult {
   if (!ac.onGround || ['lineup', 'takeoff', 'climb', 'landing'].includes(ac.phase)) return { unable: 'say again' };
+  // An engine that will not start: "tow back approved" brings the tug, a taxi instruction cannot be followed.
+  if (c.tow) {
+    const back = execTowBack(sim, ac);
+    if (back) return back;
+  }
+  const noEngine = startProblemUnable(ac);
+  if (noEngine) return { unable: noEngine };
   if (ac.phase === 'parked') {
     const stand = sim.airport.stand(ac.stand ?? '');
     if (stand?.pushback) return { unable: 'negative, we need pushback first' };
@@ -1314,7 +1333,8 @@ function planTaxiMistakes(sim: Simulation, ac: Aircraft, dest: TaxiDestination, 
   const names = ops?.departureEntries.map((e) => e.holdingPoint) ?? [];
   const i = names.findIndex((n) => n.toUpperCase() === dest.name.toUpperCase());
   // The neighbouring entry the crew mixes up: one it passes on its way (the route there is the cleared one up to a
-  // short spur at the end, no turning around) and could depart from (enough take-off run).
+  // short spur at the end, no turning around), on this side of the runway (a spur across it would need a crossing
+  // clearance - no crew takes that for its holding point) and could depart from (enough take-off run).
   const onTheWay = (n: string): boolean => {
     if (isIntersection(sim, n)) {
       const run = takeoffRunAvailable(sim, n);
@@ -1324,6 +1344,7 @@ function planTaxiMistakes(sim: Simulation, ac: Aircraft, dest: TaxiDestination, 
     if ('error' in r || r.route.requiresUTurn) return false;
     let common = 0;
     while (common < r.route.nodes.length && common < route.nodes.length && r.route.nodes[common] === route.nodes[common]) common++;
+    if (r.route.nodes.slice(common).some((node) => node.edges.some((e) => e.kind === 'runway'))) return false;
     return common >= 2 && r.route.nodes.length - common <= WRONG_HP_SPUR_NODES;
   };
   const alt = [names[i + 1], names[i - 1]].find((n) => n && n !== names[i] && onTheWay(n));
@@ -1695,13 +1716,17 @@ export function onStopReached(sim: Simulation, ac: Aircraft, stop: PathStop): vo
     }
     ac.request = null;
     ac.readyAt = sim.time + sim.rng.range(60, 150);
+    // Towed back after an engine that would not start: maintenance first.
+    onTowedBack(sim, ac);
     return;
   }
   if (ac.phase === 'pushback') {
+    const from = ac.stand;
     ac.phase = 'startup';
     ac.reverse = false;
     ac.speed = 0;
     ac.stand = undefined;
+    planStartProblem(sim, ac, from);
     // A tow: the tug repositions from pushing to towing; otherwise engine start.
     ac.timerUntil = sim.time + (ac.category === 'tow' ? sim.rng.range(10, 20) : ac.startupApproved ? sim.rng.range(15, 35) : sim.rng.range(40, 80));
     return;
@@ -1793,8 +1818,8 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
     return;
   }
 
-  // Engines started after pushback
-  if (ac.phase === 'startup' && now >= ac.timerUntil) {
+  // Engines started after pushback (or a start problem instead, see startProblems.ts)
+  if (ac.phase === 'startup' && now >= ac.timerUntil && !onStartupDone(sim, ac)) {
     if (ac.pendingTaxi) {
       const c = ac.pendingTaxi;
       ac.pendingTaxi = undefined;
@@ -1809,7 +1834,7 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
         takeWrongTurn(sim, ac);
       }
     } else if (ac.request !== 'taxi' && ac.request !== 'route' && sim.isOnMyFrequency(ac)) {
-      call(sim, ac, 'taxi', `${sim.tel(ac)}, ready for taxi${deiceWords(sim, ac)}`);
+      call(sim, ac, 'taxi', `${sim.tel(ac)}, ${ac.startProblem?.stage === 'fixed' ? 'engines running, ' : ''}ready for taxi${deiceWords(sim, ac)}`);
     }
   }
 
@@ -1988,7 +2013,7 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
       handoff: `${stationName}, ${tel}, ${hpWords(ac)}, ready for departure${backtrackWords(sim, ac, ac.stoppedAt?.holdingPoint ?? (ac.routeDestination?.kind === 'holdingPoint' ? ac.routeDestination.name : undefined))}`,
       crossing: `${stationName}, ${tel}, holding short runway, request crossing`,
       blocked: `${stationName}, ${tel}, still blocked by traffic, request instructions`,
-      route: `${stationName}, ${tel}, request further taxi instructions`,
+      route: ac.startProblem?.stage === 'towRequested' ? `${stationName}, ${tel}, request tow back onto stand ${ac.startProblem.stand}` : `${stationName}, ${tel}, request further taxi instructions`,
       clearance: `${stationName}, ${tel}, request clearance to ${destinationName(ac.flightPlan.destination)}`,
       startup: `${stationName}, ${tel}, stand ${ac.stand ?? ''}, ready for start-up`,
       frequency: `${stationName}, ${tel}, request frequency for pushback`,

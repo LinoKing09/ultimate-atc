@@ -51,6 +51,7 @@ export function formatCommand(c: Command): string {
     case 'expect':
       return `expect ${c.what} in ${c.minutes} minute${c.minutes === 1 ? '' : 's'}`;
     case 'taxi': {
+      if (c.back) return `tow back${c.destination?.kind === 'stand' ? ` onto ${formatDestination(c.destination)}` : ''} approved`;
       const verb = c.tow ? 'tow approved' : 'taxi';
       let s = c.destination && c.destination.kind !== 'holdShort' ? `${verb} to ${formatDestination(c.destination)}` : verb;
       if (c.via.length) s += ` via ${c.via.join(', ')}`;

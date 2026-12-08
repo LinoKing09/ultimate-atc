@@ -29,6 +29,7 @@ sid slot south speed squawk stand standby start startup state station stop take 
 thank thanks the then thousand time to too tow tower delivery approach departure turn until up vacate variable
 vector vectoring vectors via wait way west when wilco wind with you your all stations information current
 holding readback correct pan mayday emergency ambulance tug turnaround around reason say again unable disregard
+blocked transmitting calling last together callsign
 `;
 
 const PHONETIC = 'alpha bravo charlie delta echo foxtrot golf hotel india juliett juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray x-ray yankee zulu';
@@ -213,7 +214,7 @@ export function recognitionPhrases(ctx: VocabularyContext = {}): string[] {
     'cross runway', 'line up and wait', 'cleared for take-off', 'cleared to land', 'contact ground', 'contact tower',
     'contact radar', 'hold position', 'continue taxi', 'give way to', 'follow the follow-me', 'readback correct',
     'start-up approved', 'cleared to', 'squawk', 'information', 'QNH', 'vacate via', 'go around', 'stop immediately',
-    'expedite', 'standby', 'roger', 'say again', 'say reason', 'break break', 'behind', 'via', 'facing east',
+    'expedite', 'standby', 'roger', 'say again', 'blocked', 'station calling', 'say reason', 'break break', 'behind', 'via', 'facing east',
     'facing west', 'facing north', 'facing south', 'request', 'tow approved', 'report position', 'turn around',
     ...PHONETIC.split(' '),
   ];

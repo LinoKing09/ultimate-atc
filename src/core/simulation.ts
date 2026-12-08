@@ -10,6 +10,7 @@ import { createVehicles, executeVehicleTransmission, updateVehicles, type Vehicl
 import { parseTransmission } from './phraseology/parser';
 import { faaStyle } from './phraseology/faa';
 import { earliestIntersection, executeTransmission, updatePilot } from './pilot';
+import { answerBlocked, contention, isBlockedReply } from './radioMishaps';
 import { Frequency, type MessageKind, type RadioMessage } from './radio';
 import { updateConflictAlerts, updateRunwayAlerts } from './conflicts';
 import { updateOppositeTraffic } from './opposite';
@@ -75,6 +76,8 @@ export interface SimConfig {
   eventLevel?: number;
   /** Crew mistakes on the ground (a wrong holding point in the taxi read-back, a wrong turn): only when chosen. Default: off. */
   crewMistakes?: boolean;
+  /** Radio mishaps (blocked transmissions, crews asking for a long instruction again, see radioMishaps.ts): only when chosen. Default: off. */
+  radioMishaps?: boolean;
   /** Training scenario: traffic mix, more heavies, scheduled events (see scenario.ts). */
   scenario?: ScenarioSetup;
   /**
@@ -131,6 +134,10 @@ export interface Stats {
   readbackErrorsCaught: number;
   /** Crews that took a wrong turn while taxiing (they report it and ask for instructions). */
   wrongTurns: number;
+  /** Radio mishaps: transmissions two stations blocked, how many of them you asked for again, and crews that asked for an instruction again. */
+  blockedTransmissions: number;
+  blockedAnswered: number;
+  repeatRequests: number;
   /** Departures that missed their CTOT window (-5/+10 min) or took off before it. */
   slotsMissed: number;
   /** Tows brought to their stand. */
@@ -308,6 +315,9 @@ export class Simulation {
     readbackErrorsMissed: 0,
     readbackErrorsCaught: 0,
     wrongTurns: 0,
+    blockedTransmissions: 0,
+    blockedAnswered: 0,
+    repeatRequests: 0,
     towsCompleted: 0,
     departuresToRadar: 0,
     arrivalsToGround: 0,
@@ -350,6 +360,10 @@ export class Simulation {
   readbackErrors: 'random' | 'off' | 'next' = 'random';
   /** Tests and lessons: the next taxi clearance you give gets this crew mistake (then it is cleared). */
   forceCrewMistake?: 'taxiReadback' | 'wrongTurn';
+  /** Tests: the next two calls that start together block each other, or the next long instruction is asked for again. */
+  forceRadioMishap?: 'block' | 'repeat';
+  /** Tests: the next departure to complete its pushback has this engine start problem. */
+  forceStartProblem?: 'delay' | 'return';
   /** Voice-only (realistic) control mode: the crews make read-back errors on the radar frequency (see radar.ts). */
   voiceOnly = false;
   /** Stop bars switched off (LVP), by bar node id: when, and for which aircraft (stopbars.ts). */
@@ -384,6 +398,7 @@ export class Simulation {
       if (this.airport.taxiwayNames.has(t.toUpperCase())) this.airport.closedTaxiways.add(t.toUpperCase());
     }
     this.frequency = new Frequency(station.frequency, (m) => this.pushMessage(m), config.airport.phraseology === 'faa' ? faaStyle : undefined, config.airport.phraseology === 'faa');
+    this.frequency.contention = (a, b, waiting, now) => contention(this, a, b, waiting, now);
     this.tower = new TowerAI(this);
     if (config.airport.airspace) this.airspace = new Airspace(config.airport.airspace, this.airport.proj);
     this.traffic = new TrafficGenerator(this);
@@ -526,6 +541,7 @@ export class Simulation {
   }
 
   private pushMessage(m: RadioMessage): void {
+    if (m.blocked) this.stats.blockedTransmissions++;
     this.messages.push(m);
     if (this.messages.length > 500) this.messages.shift();
     this.emit('message', m);
@@ -647,6 +663,8 @@ export class Simulation {
     const callsigns = this.radioCallsigns;
     const fixes = this.airspace?.fixNames;
     let parsed = parseTransmission(trimmed, { callsigns, taxiways: this.airport.taxiwayNames, selected, sids: this.sidNames, fixes, holdingPoints: this.holdingPointNames, apronEntries: this.apronEntryNames });
+    // "Blocked", "station calling, say again" (or "say again" without a callsign right after a blocked transmission).
+    if (isBlockedReply(this, trimmed, parsed)) return answerBlocked(this, trimmed);
     // Voice-only operation: without callsign and selection, address the pilot who called last.
     if (!parsed.callsign && opts.fallbackToLastCaller) {
       const last = this.lastCaller();

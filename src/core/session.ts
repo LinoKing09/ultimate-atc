@@ -48,7 +48,8 @@ export type SessionAction =
   | { k: 'strip'; callsign: string; field: StripField; value?: string | boolean }
   | { k: 'density'; density: Density }
   | { k: 'eventLevel'; level: number }
-  | { k: 'crewMistakes'; on: boolean };
+  | { k: 'crewMistakes'; on: boolean }
+  | { k: 'radioMishaps'; on: boolean };
 
 /** What an action returns to the UI: a transmission's result, or an error text. */
 export type ActionResult = TransmitResult | string | undefined;
@@ -131,6 +132,9 @@ function apply(sim: Simulation, a: SessionAction): ActionResult {
     case 'crewMistakes':
       sim.config.crewMistakes = a.on;
       return undefined;
+    case 'radioMishaps':
+      sim.config.radioMishaps = a.on;
+      return undefined;
   }
 }
 
@@ -154,6 +158,7 @@ export interface SavedSession {
     events?: boolean;
     eventLevel?: number;
     crewMistakes?: boolean;
+    radioMishaps?: boolean;
     start?: 'empty' | 'handover';
     seed: number;
     /** Start of the session (Unix ms) as passed to the simulation. */
@@ -212,6 +217,7 @@ export function saveSession(sim: Simulation, name: string, controlSeconds: numbe
       events: c.events,
       eventLevel: c.eventLevel,
       crewMistakes: c.crewMistakes,
+      radioMishaps: c.radioMishaps,
       start: c.start,
       seed: sim.seed,
       // The simulation shifts its clock back for a 'handover' start: undo that to get what was passed in.

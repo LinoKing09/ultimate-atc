@@ -68,6 +68,7 @@ async function start(): Promise<void> {
     settings.eventLevel = login.eventLevel;
   }
   if (login.crewMistakes !== undefined) settings.crewMistakes = login.crewMistakes;
+  if (login.radioMishaps !== undefined) settings.radioMishaps = login.radioMishaps;
   settings.start = login.start;
   saveSettings(settings);
 
@@ -82,6 +83,7 @@ async function start(): Promise<void> {
     density: login.density,
     eventLevel: login.eventLevel,
     crewMistakes: login.crewMistakes,
+    radioMishaps: login.radioMishaps,
     start: login.start,
     seed: login.seed,
     runway: login.scenario?.runway,

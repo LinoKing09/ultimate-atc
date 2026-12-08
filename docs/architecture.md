@@ -49,7 +49,9 @@ ultimate-atc/
 │   │   ├── systems.ts         # airport/ATC systems (A-SMGCS services, A-CDM, DCL, ILS) and their states
 │   │   ├── vehicles.ts        # follow-me cars, tug positions, tow creation
 │   │   ├── traffic.ts         # traffic generator: departures, arrivals (Approach spacing, runway per arrival), callsigns, stands
-│   │   ├── radio.ts           # single-frequency radio with queued pilot transmissions
+│   │   ├── radio.ts           # single-frequency radio with queued pilot transmissions, blocked transmissions
+│   │   ├── radioMishaps.ts    # option radio mishaps: when two calls block each other, "blocked, say again", crews asking for an instruction again
+│   │   ├── startProblems.ts   # special event: engine start problems after the pushback (delay, tow back onto the stand)
 │   │   ├── simulation.ts      # the world: owns everything above, fixed-step loop, stats
 │   │   └── phraseology/
 │   │       ├── commands.ts    # Command types (the parser's output)
@@ -196,7 +198,7 @@ A `Path` (`core/path.ts`) is the route's polyline with corners replaced by curve
 
 ### Radio
 
-`Frequency` (`core/radio.ts`) models a shared channel. Controller transmissions are immediate. Pilot transmissions are queued with a priority, an earliest start and an expiry, and an `onTransmit` callback runs at the moment the pilot actually speaks. This is how a frequency change happens only after the read-back, and how a request "starts" when it is actually heard.
+`Frequency` (`core/radio.ts`) models a shared channel. Controller transmissions are immediate. Pilot transmissions are queued with a priority, an earliest start and an expiry, and an `onTransmit` callback runs at the moment the pilot actually speaks. This is how a frequency change happens only after the read-back, and how a request "starts" when it is actually heard. When two new calls are ready at the same moment, the frequency asks its `contention` rule (`radioMishaps.ts`, option radio mishaps) whether they block each other: then neither is heard, a `blocked` message is logged, and both stay queued to call again (sooner after the controller's `blocked, say again`, see `repeatBlocked`).
 
 ## Extending
 

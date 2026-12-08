@@ -130,6 +130,7 @@ Notation: `[optional]`, `a | b` = alternatives, `X` = taxiway, `HP` = holding po
 | `cancel pushback` / `pushback cancelled`                     | Before the tug moves: the pushback is cancelled, the aircraft stays on the stand. Already moving: the tug **tows the aircraft back onto the stand**. Either way it calls again in 1-2.5 minutes. |
 | `stop pushback` / `stop the push`                            | The push stops immediately (read-back `stopping pushback`)                                   |
 | `continue pushback` / `continue push`                        | Resumes a stopped pushback                                                                   |
+| `tow back onto stand 14 approved` / `tow back approved` / `tow approved` | To a crew whose engine will not start (special event, it asks `request tow back onto stand 14`): a tug comes (2-5 minutes) and tows the aircraft back onto its stand. Back there the flight goes to maintenance and gets a new TOBT 20-40 minutes later. `cancel pushback` does the same. |
 
 Notes:
 
@@ -363,6 +364,7 @@ A wrong frequency gets `confirm frequency 118.700 for Tower`. Departures that ar
 | `number 2 [for pushback\|start-up\|taxi\|departure]` | Queue position in busy periods. The pilot reads it back (`Number 2 for pushback`) and waits 60 s + 45 s per position before reminding you. The number is shown in the tag (`#2`) and in the list. |
 | `expect pushback\|start-up\|taxi\|departure in 5 minutes` | Expected delay. The pilot waits that long (plus 20 s) before reminding you. |
 | `say again`      | The pilot repeats their last transmission                                      |
+| `blocked, say again` / `station calling, say again` / `last station, say again` | After a **blocked transmission** (option *radio mishaps*: two stations called at the same time, you heard a squeal): both stations call again at once, one after the other. Within 30 s of the squeal a plain `say again` without a callsign does the same. Unanswered, they call again on their own after 6-12 s. With no blocked call waiting: `No blocked transmission to repeat`. |
 | `information K is current[, QNH 1018]` | To a crew that reported an old ATIS letter: they read back `Information K, QNH 1018`. A letter that is not broadcast gets `confirm information J, the ATIS is broadcasting information K`. `QNH 1018` alone is read back too. |
 | `report position` / `say position` (aircraft on the ground) | The pilot reports where it is: `Taxiing on taxiway N`, `At holding point A`, `On stand 14` |
 | `all stations, ...` | Broadcast to everybody on your frequencies, no read-back: `all stations, information B is now current, QNH 1013`, `all stations, runway 25 in use`, `all stations, expect delays`. `all stations, standby` puts every open request on hold for 2 minutes. Sent as `All stations, Stuttgart Ground, ...` |
@@ -371,6 +373,8 @@ A wrong frequency gets `confirm frequency 118.700 for Tower`. Departures that ar
 ## Radio discipline
 
 After an instruction the frequency belongs to the station you addressed: **nobody else calls until it has read back** (at most 5 s after your transmission has ended; then waiting calls may go ahead). Until then **SEND is locked**; start a transmission with `break break` to cut in anyway (`break break DLH5AB hold position`). If you address a second station before the first one has answered, the frequency is kept for the second one, and the first answers afterwards. After a pilot's call the others leave you **5 s** to answer before they call, and **2 s** after your transmission - so requests do not come in right after each other.
+
+With the option **radio mishaps** (start dialog or settings, off by default) the frequency is less tidy: when two crews are waiting to call, now and then both press the button at once (2% of such calls, 3% on a crowded frequency, at most one every 30 s; never a read-back or an urgent call). You hear a squeal and the message window shows `(blocked - two stations transmitting at the same time)`. Answer `blocked, say again` (the button in the message window, or ALL STN): both call again one after the other. Now and then a crew also misses a long instruction and asks `Say again the taxi instructions, Lufthansa 5AB` (`Say again the clearance`, `Say again your last transmission`): repeat it. Neither happens in tutorials.
 
 ## Combining instructions
 
@@ -409,6 +413,9 @@ Read-backs repeat the safety-relevant parts and end with the callsign:
 | `hold position, cancel take-off`                    | `Holding position, take-off cancelled, Lufthansa 5AB`               |
 | `contact radar 125.050`                             | `Radar 125.050, goodbye, Lufthansa 5AB`                             |
 | `tow approved` (to a tug)                           | `Tow approved to stand 45, Tug 5`                                   |
+| `tow back onto stand 14 approved` (engine will not start) | `Tow back onto stand 14, Lufthansa 5AB`                       |
+| `taxi to runway 25` while the engine will not start | `Unable, engine number 2 will not start, request tow back onto stand 14, Lufthansa 5AB` |
+| a long instruction (option radio mishaps, now and then) | `Say again the taxi instructions, Lufthansa 5AB` (`Say again the clearance`, `Say again your last transmission`) - repeat it |
 | `follow the follow-me` (just vacated)               | `Follow the follow-me to stand 14, DCEEO`                           |
 | `cleared to Frankfurt, ETASA4B departure, flight planned route, climb via SID to altitude 5000 feet, squawk 2312` | `Cleared to Frankfurt, ETASA4B departure, flight planned route, climb via SID to altitude 5000 feet, squawk 2312[, CTOT 1435], Lufthansa 5AB` - now and then with a **wrong squawk**: correct it |
 | IFR clearance with a missing or wrong part          | `Confirm ETASA2H departure, information R says runway 25 in use, ...` / `Confirm clearance limit, our destination is Frankfurt` / `Request squawk` / `Confirm initial climb` |
@@ -440,6 +447,9 @@ Pilots on your frequency call on their own:
 | After start-up approval (Delivery)                      | `Stuttgart Delivery, Lufthansa 5AB, start-up approved, request frequency for pushback`  |
 | Departure ready (first contact)                         | `Stuttgart Ground, Lufthansa 5AB, stand 14, information E, request pushback` (sometimes `request push and start`). The letter is the one the crew listened to 2-8 minutes earlier - after a new ATIS it can be the old one |
 | Pushback and start-up complete                          | `Lufthansa 5AB, ready for taxi` (with de-icing: `ready for taxi, request de-icing`)    |
+| Engine start problem after the pushback (special event) | `Stuttgart Ground, Lufthansa 5AB, we have a problem with the start of engine number 2, we need about 5 minutes, we will call you back` (with a taxi instruction already given: `..., unable to taxi yet, ...`); once fixed `Lufthansa 5AB, engines running, ready for taxi`. A taxi instruction given while it waits is kept for then. |
+| Engine will not start at all (special event)            | `Stuttgart Ground, Lufthansa 5AB, unable to start engine number 1, we have to return to the stand, request tow back onto stand 14` - answer `tow back onto stand 14 approved` |
+| Blocked transmission (option radio mishaps)             | A squeal and `(blocked - two stations transmitting at the same time)` - answer `blocked, say again` |
 | (De-icing) De-icing on the pad finished                 | `Stuttgart Ground, Lufthansa 5AB, de-icing complete on DP2, ready for taxi`            |
 | Arrival has vacated the runway (first contact)          | `Stuttgart Ground, Eurowings 7TK, vacated runway 25 via E` (crews unfamiliar with the airport add `, request follow-me to the stand`) |
 | (Tower) Departure handed over on the way to the holding point | `Stuttgart Tower, Lufthansa 5AB, approaching holding point A, ready for departure` |

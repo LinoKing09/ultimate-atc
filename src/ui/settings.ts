@@ -16,6 +16,8 @@ export interface Settings {
   eventLevel: number;
   /** Crew mistakes on the ground (wrong holding point in the read-back, wrong turns): only when chosen. */
   crewMistakes: boolean;
+  /** Radio mishaps (blocked transmissions, crews asking for a long instruction again): only when chosen. */
+  radioMishaps: boolean;
   /** Session start: an empty airport, or taking over traffic in progress from the controller before you. */
   start: 'empty' | 'handover';
   tts: boolean;
@@ -91,6 +93,7 @@ const DEFAULTS: Settings = {
   density: 'medium',
   eventLevel: DEFAULT_EVENT_LEVEL,
   crewMistakes: false,
+  radioMishaps: false,
   start: 'empty',
   tts: true,
   radioNoise: true,

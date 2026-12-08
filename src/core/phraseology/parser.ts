@@ -1158,6 +1158,22 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       // the destination follows directly: parse it like a taxi instruction
       c.t[--c.i] = 'taxi';
     }
+    // "tow back [onto|to] [the] [stand 14] approved": an aircraft whose engine will not start goes back onto its stand.
+    if (w === 'tow' && c.peek(1) === 'back') {
+      c.i += 2;
+      const back: Command = { type: 'taxi', via: [], holdShort: [], cross: [], tow: true, back: true };
+      if (c.accept('onto', 'to', 'on')) {
+        c.accept('the');
+        if (c.peek() === 'stand' && c.peek(1) !== 'approved' && c.peek(1) !== undefined) {
+          const d = readTaxiDestination();
+          if (d) back.destination = d;
+        } else c.accept('stand', 'gate', 'parking');
+      }
+      c.accept('is');
+      c.accept('approved');
+      result.commands.push(back);
+      continue;
+    }
     const tow = w === 'tow' && c.peek(1) === 'approved';
     if (c.peek() === 'taxi' || tow || (w === 'continue' && c.peek(1) === 'taxi' && ['to', 'via'].includes(c.peek(2) ?? ''))) {
       if (c.peek() === 'continue' || tow) c.next();

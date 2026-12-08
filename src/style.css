@@ -786,6 +786,18 @@ body.realistic .cmdline .cmd {
 .messages .msg[data-callsign] {
   cursor: pointer;
 }
+.messages .msg.blocked {
+  font-style: italic;
+}
+.messages .msg button.inline {
+  font: inherit;
+  font-style: normal;
+  font-size: 10px;
+  padding: 0 5px;
+  margin-left: 4px;
+  line-height: 14px;
+  vertical-align: baseline;
+}
 .cmdline {
   display: flex;
   align-items: center;

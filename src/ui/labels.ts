@@ -33,7 +33,8 @@ function euroscopeStatus(ac: Aircraft): string {
     case 'pushback':
       return 'PUSH';
     case 'startup':
-      return 'ST-UP';
+      // An engine start problem (special event): the crew works on it or waits for the tow back.
+      return ac.startProblem && ac.startProblem.stage !== 'fixed' ? 'TECH' : 'ST-UP';
     case 'taxi':
       if (ac.deicing === 'inProgress') return 'DEICE';
       if (ac.stoppedAt?.kind === 'runway') return 'HS-R';
@@ -101,7 +102,7 @@ export function requestLabel(ac: Aircraft): string {
     case 'blocked':
       return 'BLKD';
     case 'route':
-      return 'RTE?';
+      return ac.startProblem?.stage === 'towRequested' ? 'TOW' : 'RTE?';
     case 'clearance':
       return ac.dcl ? 'DCL' : 'CLR';
     case 'startup':

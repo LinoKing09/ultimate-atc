@@ -1,3 +1,4 @@
+import { startProblemActive } from './startProblems';
 import type { Aircraft } from './aircraft';
 import { blockCycle, headOnPartner, resolveOptions } from './conflicts';
 import { CTOT_EARLY_S, offBlockDue } from './delivery';
@@ -153,7 +154,7 @@ function departure(sim: Simulation, ac: Aircraft): void {
     else aiInstruct(sim, ac, { type: 'pushback', startup: true });
     return;
   }
-  if (ac.phase === 'startup' && sim.time >= ac.timerUntil && !ac.pendingTaxi) {
+  if (ac.phase === 'startup' && sim.time >= ac.timerUntil && !ac.pendingTaxi && !startProblemActive(ac)) {
     if (headOnAhead(sim, ac) && sim.time - ac.timerUntil < HEAD_ON_WAIT_MAX_S) return;
     // Night curfew missed during the pushback: back onto a stand instead of to the runway.
     const destination: TaxiDestination = ac.returnToStand && ac.assignedStand ? { kind: 'stand', stand: ac.assignedStand } : outbound(sim, ac);

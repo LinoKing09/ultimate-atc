@@ -19,6 +19,7 @@ import type { SystemId } from '../core/systems';
 import { needsDeicing, padUser } from '../core/deicing';
 import { destinationName } from '../data/destinations';
 import { READBACK_WAIT_S, type RadioMessage } from '../core/radio';
+import { isBlockedReply } from '../core/radioMishaps';
 import { perform, saveSession, type SessionAction } from '../core/session';
 import { addControlTime, AUTOSAVE_ID, countSession, downloadSession, formatDuration, loadStats, storeSession } from './sessionStore';
 import type { Simulation, TransmitResult } from '../core/simulation';
@@ -168,6 +169,7 @@ export class App {
   private densitySetting: Settings['density'];
   private eventsSetting: number;
   private crewMistakesSetting: boolean;
+  private radioMishapsSetting: boolean;
   private readonly voices = new PilotVoices();
   /** The browser's speech recognition and the own one (Vosk); `voiceIn` is the one in use. */
   private readonly browserVoice: VoiceInput;
@@ -209,6 +211,7 @@ export class App {
     this.densitySetting = settings.density;
     this.eventsSetting = settings.eventLevel;
     this.crewMistakesSetting = settings.crewMistakes;
+    this.radioMishapsSetting = settings.radioMishaps;
 
     // ---------------------------------------------------------------- toolbar
     const field = (key: string, title: string) => (this.fields[key] = h('span.field', { title }));
@@ -839,6 +842,7 @@ export class App {
     if (s.density !== this.densitySetting) this.act({ k: 'density', density: (this.densitySetting = s.density) });
     if (s.eventLevel !== this.eventsSetting) this.act({ k: 'eventLevel', level: (this.eventsSetting = s.eventLevel) });
     if (s.crewMistakes !== this.crewMistakesSetting) this.act({ k: 'crewMistakes', on: (this.crewMistakesSetting = s.crewMistakes) });
+    if (s.radioMishaps !== this.radioMishapsSetting) this.act({ k: 'radioMishaps', on: (this.radioMishapsSetting = s.radioMishaps) });
     // Stop bars (LVP): switched by your clearances or by hand.
     if (this.sim.stopBarsWithClearance !== (s.stopBars !== 'manual')) this.act({ k: 'stopBarsWithClearance', on: s.stopBars !== 'manual' });
     // Realistic control mode: instructions only by voice, the lists kept by hand.
@@ -1204,6 +1208,21 @@ export class App {
   // ------------------------------------------------------------------ messages
 
   private addMessage(m: RadioMessage): void {
+    if (m.blocked) {
+      // Two stations at once: nobody knows who it was. A button answers it (by voice: "blocked, say again").
+      const row = h('div.msg.pilot.blocked', {}, h('span.time', { text: formatTime(new Date(this.sim.startEpochMs + m.time * 1000)) }), h('span.from', { text: '' }), m.text);
+      if (!this.realistic) {
+        const b = h('button.inline', { type: 'button', text: 'BLOCKED, SAY AGAIN', title: 'Ask the two stations to call again ("blocked, say again")' });
+        b.addEventListener('click', () => {
+          b.disabled = true;
+          this.transmit('blocked, say again');
+        });
+        row.append(' ', b);
+      }
+      this.appendRow(row);
+      this.voices.blocked(m.blocked.seconds / Math.max(1, this.speed));
+      return;
+    }
     // Realistic (voice-only) mode: a pilot's transmission without the sender - you know who called only from what was
     // said, as on a real frequency (and a click on it does not select anybody).
     const hidden = m.kind === 'pilot' && this.realistic;
@@ -1430,6 +1449,12 @@ export class App {
       sids: this.sim.sidNames,
       selected: this.selected,
     });
+    if (isBlockedReply(this.sim, text, parsed)) {
+      const waiting = this.sim.frequency.hasBlockedWaiting(this.sim.time);
+      this.previewEl.textContent = waiting ? '-> the two stations of the blocked transmission call again' : '-> no blocked transmission to repeat';
+      this.previewEl.classList.add(waiting ? 'ok' : 'warn');
+      return;
+    }
     const ac = this.sim.find(parsed.callsign);
     if (!parsed.commands.length) {
       this.previewEl.textContent = parsed.unparsed.length ? `? ${parsed.unparsed.slice(0, 4).join(' ')}` : '';
@@ -1774,9 +1799,11 @@ export class App {
       return;
     }
     const r = anchor.getBoundingClientRect();
+    // Right after a blocked transmission: ask the two stations to call again.
+    const blocked = this.sim.frequency.hasBlockedWaiting(this.sim.time) ? [{ label: 'Blocked, say again', action: () => void this.transmit('blocked, say again') }] : [];
     this.menu.open(
       'ALL STATIONS',
-      this.allStationsPhrases().map((p) => ({ label: p.label, action: () => this.transmit(`all stations, ${p.phrase}`) })),
+      [...blocked, ...this.allStationsPhrases().map((p) => ({ label: p.label, action: () => this.transmit(`all stations, ${p.phrase}`) }))],
       r.left - 220,
       r.top,
     );
@@ -2221,6 +2248,8 @@ export class App {
       items.push({ label: 'Stop pushback', action: () => this.say(ac, 'stop pushback') });
       items.push({ label: 'Cancel pushback', action: () => this.say(ac, 'cancel pushback') });
     }
+    // An engine that will not start: the crew asks to be towed back onto its stand.
+    if (ac.startProblem?.stage === 'towRequested') items.push({ label: `Tow back onto stand ${ac.startProblem.stand} approved`, action: () => this.say(ac, `tow back onto stand ${ac.startProblem?.stand} approved`) });
     if (ac.request) {
       const what = ac.request === 'pushback' ? 'pushback' : ac.request === 'handoff' ? 'departure' : ac.request === 'tow' ? 'tow' : 'taxi';
       items.push({

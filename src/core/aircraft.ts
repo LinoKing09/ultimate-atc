@@ -135,6 +135,14 @@ export interface Aircraft {
   taxiReadbackError?: { correct: string; said: string; runway?: string; at: number };
   /** The crew will take a wrong turn on its next taxi route / has taken one onto `taxiway`. */
   wrongTurn?: { planned?: boolean; taxiway?: string };
+  /** Radio mishaps: when the crew last asked for a long instruction again. */
+  repeatAskedAt?: number;
+  /**
+   * Engine start problem after the pushback (special event, see startProblems.ts): a delay of a few minutes, or the
+   * tow back onto `stand`. Stage: planned (at the end of the start-up), waiting (fixed at `timerUntil`), fixed,
+   * towRequested (asks for the tow back), towing.
+   */
+  startProblem?: { kind: 'delay' | 'return'; stage: 'planned' | 'waiting' | 'fixed' | 'towRequested' | 'towing'; engine: number; stand: string };
   /** Runways the aircraft is cleared to cross on its current route. */
   clearedToCross: Set<string>;
   /** When the last runway crossing clearance was read back (the AI Tower keeps the runway free for it). */

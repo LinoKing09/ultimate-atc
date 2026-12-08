@@ -93,6 +93,8 @@ export function createBot(sim: Simulation): () => void {
   };
   return () => {
     const t = sim.time;
+    // Radio mishaps: two stations blocked each other - they are asked to call again as soon as the frequency is free.
+    if (sim.frequency.hasBlockedWaiting(t) && !sim.frequency.isBusy(t)) sim.transmit('blocked, say again');
     // One take-off clearance per runway and round: the aircraft cleared has not moved yet (two backtracks at once).
     const clearedNow = new Set<string>();
     for (const ac of sim.aircraft) {
@@ -127,7 +129,9 @@ export function createBot(sim: Simulation): () => void {
       if (!ac.request || t - ac.lastCallAt < 3) continue;
       const key = `${cs}:${ac.request}:${ac.requestSince}`;
       const last = answered.get(key);
-      if (last !== undefined ? t - last < 60 : Math.floor(t - ac.lastCallAt) % 5 !== 3) continue;
+      // A crew that asked for the instruction again ("say again the taxi instructions") gets it again at once.
+      const askedAgain = /^Say again\b/.test(ac.lastTransmission ?? '');
+      if (last !== undefined ? t - last < (askedAgain ? 4 : 60) : Math.floor(t - ac.lastCallAt) % 5 !== 3) continue;
       let sent = false;
       const say = (text: string) => {
         sim.transmit(text);
@@ -204,7 +208,10 @@ export function createBot(sim: Simulation): () => void {
           break;
         }
         case 'route':
-          if (ac.category === 'arrival') {
+          // An engine that will not start (special event): the tug tows the aircraft back onto its stand (traffic
+          // waiting behind it is no reason to wait: it can only move on once the aircraft is out of its way).
+          if (ac.startProblem?.stage === 'towRequested') say(`${cs} tow back onto stand ${ac.startProblem.stand} approved`);
+          else if (ac.category === 'arrival') {
             const stand = standFor(ac);
             if (stand && !headOn({ kind: 'stand', stand })) say(`${cs} taxi to stand ${stand}`);
           }

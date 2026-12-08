@@ -28,6 +28,8 @@ const DENSITY = (env.SOAK_DENSITY ?? 'medium') as Density;
 const AI_GROUND = !!env.SOAK_AI_GROUND;
 /** Session length (s), default one hour. */
 const LENGTH_S = Number(env.SOAK_HOURS ?? 1) * 3600;
+/** Special events, step 0-4 of EVENT_LEVELS (default: rare); `SOAK_EVENT_LEVEL=4` for many of them. */
+const EVENT_LEVEL = env.SOAK_EVENT_LEVEL !== undefined ? Number(env.SOAK_EVENT_LEVEL) : undefined;
 
 /**
  * Local start time of a session (HHMM): fixed, so a failure can be run again - by seed 08:00, 13:00, 18:00, 11:00 on
@@ -81,7 +83,7 @@ describe.skipIf(!RUN)('soak', () => {
       for (const runway of runways) {
         for (const positions of setups) {
           for (let seed = 1; seed <= SEEDS; seed++) {
-            const sim = new Simulation({ airport, position: positions[0], positions, runway, density: DENSITY, seed, events: true, scenario: { heavyLevel: seed % 3 === 0 ? 3 : 0 }, crewMistakes: true, startTime: startTime(airport.timeZone, seed) });
+            const sim = new Simulation({ airport, position: positions[0], positions, runway, density: DENSITY, seed, events: true, eventLevel: EVENT_LEVEL, scenario: { heavyLevel: seed % 3 === 0 ? 3 : 0 }, crewMistakes: true, radioMishaps: true, startTime: startTime(airport.timeZone, seed) });
             const groundBot = createBot(sim);
             const radarBot = positions.includes('APP') ? createRadarBot(sim) : undefined;
             const bot = () => {

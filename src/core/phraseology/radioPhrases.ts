@@ -33,6 +33,7 @@ cleared to | departure | flight planned route | climb via sid to altitude | clim
 flight level | initial climb | squawk | ctot | slot time | readback correct | read back correct | negative | correction
 information | is current | qnh | altimeter | hectopascal | hectopascals
 standby | stand by | roger | wilco | disregard | affirm | affirmative | negative | break break | all stations
+blocked | blocked say again | two stations transmitting | station calling say again | last station say again | say again your callsign
 number | for pushback | for start up | for taxi | for departure
 expect pushback in | expect start up in | expect taxi in | expect departure in | minutes
 advise able for departure from intersection | are you able intersection | able intersection | intersection departure | intersection

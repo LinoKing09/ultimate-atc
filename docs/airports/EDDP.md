@@ -22,7 +22,7 @@ The simulator shows a condensed version of this page as the **airport briefing**
 | Taxiways, holding points, aprons, buildings, stand lead-in lines | [OpenStreetMap](https://www.openstreetmap.org/) - © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Imported with `scripts/osm-import.mjs`; the derived layout is available under the ODbL |
 | Runway thresholds and elevations, aerodrome elevation, reference point and magnetic variation, declared distances and intersection take-off distances, stand positions (AD 2.8 checkpoints), taxiway widths, rapid exits (RETIL), parallel runway operations, frequencies | DFS AIP Germany AD 2 EDDP (AIRAC 2026OCT01) with its aerodrome chart and SID charts, used as a reference only: facts read by hand and with text recognition from the published pages, no chart content copied |
 | Runway assignment by apron and size, operating modes, stand use and the bay sizes of apron 4, airlines | VATSIM Germany airport page Leipzig/Halle (facts only; a simulation resource, not an official source) |
-| Traffic | Leipzig/Halle Airport route network 2026 (Wikipedia), ADV statistics (about 85,000 movements and 1.4 million t of freight in 2024); operator shares and the cargo share (about two thirds of the movements) are estimates |
+| Traffic | Leipzig/Halle Airport route network 2026 (Wikipedia), ADV statistics (about 85,000 movements and 1.4 million t of freight in 2024); operator shares and the cargo share (about two thirds of the movements) are estimates; the traffic by time of day is an estimated profile (*DHL hub: inbound wave 22:00-01:59, outbound wave 02:00-04:59, only freighters 23:00-04:59*, see [simulation model](../simulation.md#traffic-generation)) |
 
 **Simplified or not modelled:**
 

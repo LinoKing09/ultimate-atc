@@ -21,7 +21,7 @@ The first airport in South America, and the highest in the simulator. The simula
 | ---- | ------ |
 | Taxiway geometry, aprons, buildings | [OpenStreetMap](https://www.openstreetmap.org/) - © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Imported with `scripts/osm-import.mjs`; the derived layout is available under the ODbL |
 | Runway, thresholds, declared distances, taxiway designators and widths, the standard taxi routes (AD 2.20), runway use and departure restrictions (AD 2.22), **stand coordinates and critical aircraft**, frequencies, ILS, the RNAV SIDs with their end fixes | AIP Ecuador AD 2 SEQM (AIRAC AMDT 01/26) with its aerodrome chart, ground movement chart, parking / docking charts and the RNAV SID tables (AD 2 SEQM 28.x-2), used as a reference only: facts digitised by hand, no chart content copied |
-| Traffic | Quito airport route network (Wikipedia; about 5 million passengers a year), flower exports by freighter; operator shares are estimates |
+| Traffic | Quito airport route network (Wikipedia; about 5 million passengers a year), flower exports by freighter; operator shares are estimates; the traffic by time of day is an estimated profile (*Andes*, see [simulation model](../simulation.md#traffic-generation)) |
 
 **Corrections to OpenStreetMap** (after the AIP charts):
 

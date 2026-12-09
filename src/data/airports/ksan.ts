@@ -1,6 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { KSAN_LAYOUT } from './ksan.layout';
 import { buildLayout, exitVia, type StandSpec } from './osmLayout';
+import { SAN_DIEGO } from '../trafficProfiles';
 
 /**
  * San Diego International Airport (KSAN), Lindbergh Field - the first airport outside Europe, with US (FAA)
@@ -261,6 +262,8 @@ export const KSAN: AirportData = {
   systems: ['surveillance', 'vehicles', 'rmca', 'catc', 'routing', 'dcl', 'loc', 'gp'],
   traffic: {
     source: 'San Diego International Airport route network 2026 (Wikipedia), FAA traffic counts (about 600 movements a day); operator shares estimated',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: SAN_DIEGO,
     rateFactor: 1,
     operators: [
       { airline: 'SWA', weight: 38, destinations: ['KOAK', 'KSJC', 'KSMF', 'KLAS', 'KPHX', 'KDEN', 'KDAL', 'KHOU', 'KBWI', 'KSTL'] },

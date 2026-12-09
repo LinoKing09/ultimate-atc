@@ -1,6 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { VTSP_LAYOUT } from './vtsp.layout';
 import { buildLayout, exitVia, type StandSpec } from './osmLayout';
+import { HOLIDAY_24H } from '../trafficProfiles';
 
 /**
  * Phuket International Airport (VTSP) - the first airport in Asia.
@@ -267,6 +268,8 @@ export const VTSP: AirportData = {
   systems: ['surveillance', 'vehicles', 'rmca', 'catc', 'routing', 'loc', 'gp'],
   traffic: {
     source: 'Phuket International Airport route network 2026 (Wikipedia), AOT traffic statistics (about 280 movements a day); operator shares estimated',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: HOLIDAY_24H,
     rateFactor: 0.9,
     operators: [
       { airline: 'AIQ', weight: 30 },

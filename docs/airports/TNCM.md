@@ -20,7 +20,7 @@ The airport of the low landings over Maho Beach. The simulator shows a condensed
 | ---- | ------ |
 | Taxiways, aprons, stand lead-in lines, buildings | [OpenStreetMap](https://www.openstreetmap.org/) - © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Imported with `scripts/osm-import.mjs`; the derived layout is available under the ODbL |
 | Runway, displaced threshold, declared distances, the **remaining runway from each taxiway**, taxiway designators and widths, apron strengths, the **stand coordinates**, frequencies, the SIDs and departure rules | Dutch Caribbean eAIP AD 2 TNCM (AIRAC AMDT 03-26) with its aerodrome chart and parking / docking charts (DC-ANSP), used as a reference only: facts digitised by hand, no chart content copied |
-| Traffic | Princess Juliana International Airport route network (Wikipedia); operator shares are estimates |
+| Traffic | Princess Juliana International Airport route network (Wikipedia); operator shares are estimates; the traffic by time of day is an estimated profile (*Caribbean by day*, see [simulation model](../simulation.md#traffic-generation)) |
 
 **Simplified, estimated or not modelled:**
 

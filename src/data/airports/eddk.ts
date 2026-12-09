@@ -1,6 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { EDDK_LAYOUT } from './eddk.layout';
 import { buildLayout, exitVia, layoutEdges } from './osmLayout';
+import { COLOGNE } from '../trafficProfiles';
 
 /**
  * Cologne/Bonn (EDDK), Konrad Adenauer Airport.
@@ -456,6 +457,8 @@ export const EDDK: AirportData = {
   systems: ['surveillance', 'vehicles', 'rmca', 'catc', 'routing', 'acdm', 'dcl', 'loc', 'gp'],
   traffic: {
     source: 'Cologne/Bonn Airport route network 2026 (Wikipedia, ADV statistics: 116,000 movements, 842,000 t freight in 2025); operator shares and the cargo share (about a quarter of the movements) estimated',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: COLOGNE,
     rateFactor: 1,
     operators: [
       { airline: 'EWG', weight: 26, types: ['A319', 'A320', 'A20N'], destinations: ['EDDB', 'EDDH', 'LEPA', 'GCLP', 'GCTS', 'LGAV', 'LIRF', 'LPPT', 'LEBL', 'LHBP'] },

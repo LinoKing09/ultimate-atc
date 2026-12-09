@@ -1,6 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { NZWN_LAYOUT } from './nzwn.layout';
 import { buildLayout, exitVia, type StandSpec } from './osmLayout';
+import { NZ_COMMUTER } from '../trafficProfiles';
 
 /**
  * Wellington International Airport (NZWN) - the first airport in Australia / Oceania.
@@ -338,6 +339,8 @@ export const NZWN: AirportData = {
   systems: ['surveillance', 'vehicles', 'rmca', 'catc', 'routing', 'loc', 'gp'],
   traffic: {
     source: 'Wellington Airport route network 2026 (Wikipedia; about 100000 movements a year before 2020, 5.1 million passengers in 2025); operator shares estimated',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: NZ_COMMUTER,
     rateFactor: 0.8,
     operators: [
       { airline: 'ANZ', weight: 24, types: ['A320', 'A21N'], destinations: ['NZAA', 'NZCH', 'NZQN', 'NZDN'] },

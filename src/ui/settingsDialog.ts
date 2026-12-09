@@ -42,8 +42,18 @@ export function showSettings(
     realisticBlocked?: string;
     /** Opens the performance window. */
     performance?: () => void;
-    /** This session's traffic mix and share of wide-bodies (a scenario's): changed right away, not stored. None in a tutorial. */
-    session?: { mix: () => TrafficMix; heavyLevel: () => number; setMix: (mix: TrafficMix) => void; setHeavyLevel: (level: number) => void };
+    /**
+     * This session's traffic mix and share of wide-bodies (a scenario's): changed right away, not stored; and its
+     * traffic by time of day (changed right away, and stored as the choice for new sessions). None in a tutorial.
+     */
+    session?: {
+      mix: () => TrafficMix;
+      heavyLevel: () => number;
+      setMix: (mix: TrafficMix) => void;
+      setHeavyLevel: (level: number) => void;
+      dailyTraffic: () => boolean;
+      setDailyTraffic: (on: boolean) => void;
+    };
   },
 ): void {
   if (document.querySelector('.overlay')) return;
@@ -58,6 +68,17 @@ export function showSettings(
     el.checked = settings[key];
     el.addEventListener('change', () => {
       settings[key] = el.checked;
+      changed();
+    });
+    return el;
+  };
+  // Traffic by time of day: this session's (and kept for new ones), or only the choice for new sessions.
+  const dailyTrafficBox = () => {
+    const el = h('input', { type: 'checkbox' });
+    el.checked = opts.session ? opts.session.dailyTraffic() : settings.dailyTraffic;
+    el.addEventListener('change', () => {
+      settings.dailyTraffic = el.checked;
+      opts.session?.setDailyTraffic(el.checked);
       changed();
     });
     return el;
@@ -317,6 +338,11 @@ export function showSettings(
             changed();
           }).el,
           'Applies to new traffic from now on',
+        ],
+        [
+          'Traffic by time of day',
+          dailyTrafficBox(),
+          'Off (default): the density applies all day. On: the traffic follows the clock at the airport (local time) - the density is that of its busy hours: the morning wave of departures, the evening wave of arrivals, quiet hours and little or nothing at night (San Diego: no departures 2330-0630; Leipzig/Halle and Cologne/Bonn: the cargo hub at night, almost only freighters). Changes this session from now on and is kept for new sessions (a scenario code brings its own: D)',
         ],
         ...(opts.session
           ? ([

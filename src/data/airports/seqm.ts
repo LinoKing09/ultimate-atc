@@ -1,6 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { SEQM_LAYOUT } from './seqm.layout';
 import { buildLayout, exitVia, type StandSpec } from './osmLayout';
+import { ANDES } from '../trafficProfiles';
 
 /**
  * Quito Mariscal Sucre International Airport (SEQM) - the first airport in South America, 7910 ft above sea level.
@@ -324,6 +325,8 @@ export const SEQM: AirportData = {
   systems: ['surveillance', 'vehicles', 'rmca', 'catc', 'routing', 'loc', 'gp'],
   traffic: {
     source: 'Quito airport route network 2026 (Wikipedia; about 5 million passengers a year), flower exports by freighter; operator shares estimated',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: ANDES,
     rateFactor: 0.6,
     operators: [
       { airline: 'LNE', weight: 22 },

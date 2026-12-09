@@ -21,7 +21,7 @@ The highest airport in the simulator. The simulator shows a condensed version of
 | ---- | ------ |
 | Taxiways, apron, stands with their lead-in lines, buildings | [OpenStreetMap](https://www.openstreetmap.org/) - © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Imported with `scripts/osm-import.mjs`; the derived layout is available under the ODbL |
 | Runway, thresholds and elevations, declared distances, taxiway designators and widths, frequencies, ILS, the turning area at threshold 10, the SIDs (AD 2.24) and their end fixes (area chart of the departure routes) | AIP Bolivia AD 2 SLLP - an **older edition** (magnetic variation 2015, AASANA still named), as published by [IVAO Bolivia](https://bo.ivao.aero/) for simulation. The current AIP of NAABOL needs a login. Used as a reference only: facts digitised by hand, no chart content copied |
-| Traffic | El Alto International Airport route network (Wikipedia); operator shares are estimates |
+| Traffic | El Alto International Airport route network (Wikipedia); operator shares are estimates; the traffic by time of day is an estimated profile (*Andes*, see [simulation model](../simulation.md#traffic-generation)) |
 
 **Simplified, estimated or not modelled:**
 

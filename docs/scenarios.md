@@ -10,6 +10,7 @@ Every session is driven by a **seeded random number generator**. This page expla
 - [Presets](#presets)
 - [Scheduled events](#scheduled-events)
 - [Start time and night flying restrictions](#start-time-and-night-flying-restrictions)
+- [Traffic by time of day](#traffic-by-time-of-day)
 - [Closed taxiways](#closed-taxiways)
 - [Thunderstorm](#thunderstorm)
 - [De-icing](#de-icing)
@@ -45,7 +46,7 @@ EDDS-25-MB0-S20-T2215.N.CE.CS-K7Q2M      (with the optional options part)
 | Runway   | `25`        | Runway in use at the start. `AUTO` = from the random wind. Parallel runways used together are joined with a dot: `26R.26L` (Leipzig/Halle) |
 | Traffic  | `HD1` or `4213` | **Letter form**: density (`L` light, `M` medium, `H` heavy), traffic mix (`B` balanced, `D` departure rush, `A` arrival rush), flags (`0` none, `1` heavies 35 %, `2` random special events "rare", `3` both). **Digit form** for the other slider steps: density 1-5, mix 1-5 (1 departure rush ... 3 balanced ... 5 arrival rush), heavies 0-4, random events 0-4 (see the tables below). The letter form is used whenever it fits, so older codes stay the same |
 | Events   | `M10R20W30` | Scheduled events: a letter and the minute after the start. `M` medical emergency (arrival), `D` medical emergency (departure), `R` rejected take-off, `W` wind shift, `S` thunderstorm. `X` = none |
-| Options  | `T2215.N.CE` | *Optional* (codes without options have five parts and are still valid). Tokens separated by `.`: `T2215` start at 22:15 local airport time, `N` night flying restrictions, `C` + taxiway (`CE`, `CL2`) taxiway closed - one token per closed taxiway, `I` de-icing (winter operations), `F` fog (low visibility procedures) |
+| Options  | `T2215.N.CE` | *Optional* (codes without options have five parts and are still valid). Tokens separated by `.`: `T2215` start at 22:15 local airport time, `N` night flying restrictions, `C` + taxiway (`CE`, `CL2`) taxiway closed - one token per closed taxiway, `I` de-icing (winter operations), `F` fog (low visibility procedures), `D` traffic by time of day |
 | Seed     | `K7Q2M`     | The random seed, in base 36 (digits and letters)                                               |
 
 Codes are not case-sensitive. Type or paste one into the **Scenario** field of the Connect dialog; the dialog shows what it means (or why it is invalid). With a code, the density and special-events sliders of the dialog show the code's values and are locked.
@@ -67,7 +68,7 @@ The four traffic **sliders** have five steps each (digit in the code in brackets
 Click **Scenario builder...** next to the Scenario field in the Connect dialog:
 
 1. Pick a **preset**, or set the runway and the sliders for density, traffic mix, heavies and random events yourself.
-2. Under **Conditions**, set a **start time** (local airport time; empty = now), the **night flying restrictions**, **de-icing**, **fog** and **closed taxiways**. A closure that would cut stands off from a runway is shown in red and cannot be used.
+2. Under **Conditions**, set a **start time** (local airport time; empty = now), the **night flying restrictions**, **traffic by time of day** (where the airport has a daily profile), **de-icing**, **fog** and **closed taxiways**. A closure that would cut stands off from a runway is shown in red and cannot be used.
 3. Add **scheduled events** with the minute when they should happen.
 4. **New seed** keeps the scenario but gives different traffic.
 5. The **scenario code** updates as you go. **Copy code** / **Copy link** copy it, **Use this scenario** puts it into the Connect dialog.
@@ -83,6 +84,7 @@ Click **Scenario builder...** next to the Scenario field in the Connect dialog:
 | Emergencies     | medium; medical arrival at 6 min, rejected take-off at 15, medical departure at 25 | Priorities, returning aircraft to stands          |
 | Runway change   | medium, runway 25, wind shift at 15 min                     | Changing the runway with traffic on the move                   |
 | Night shift     | medium, start 45 minutes before the curfew (Stuttgart 22:15 local), night flying restrictions | The last wave before the curfew: at Stuttgart jets out by 2300, landings until 2330 (delayed ones until 2400); the preset follows each airport's rules |
+| Rush hour       | medium-heavy, traffic by time of day, start at the busiest hour of the airport (Stuttgart 16:00, San Diego 08:00, Leipzig/Halle 02:00 local) | The traffic follows the clock: waves and quieter hours; at Leipzig/Halle the DHL night - an outbound wave of freighters. Offered only where the airport has a daily profile |
 | Construction works | medium, runway 25, taxiways E and S closed               | Routing around closed taxiways                                 |
 | Winter morning  | medium, departure rush, start 06:30 local, de-icing         | Every departure via a de-icing pad: pad allocation, two taxi clearances per departure |
 | Fog             | medium, start 07:00 local, fog                              | Low visibility procedures: CAT II/III holding points, wider gaps, slow taxiing |
@@ -105,7 +107,7 @@ Scheduled events happen even when random special events are off:
 
 ## Start time and night flying restrictions
 
-**Start time** (`T2215`): the session starts at this local airport time (Stuttgart: Europe/Berlin, summer or winter time of today's date). Without it, the session starts at the current time. The toolbar clock stays in UTC; with night rules the local time is shown next to it (`2215L`).
+**Start time** (`T2215`): the session starts at this local airport time (Stuttgart: Europe/Berlin, summer or winter time of today's date). Without it, the session starts at the current time. The toolbar clock stays in UTC; with night rules or traffic by time of day the local time is shown next to it (`2215L`).
 
 **Night flying restrictions** (`N`) apply the airport's rules (offered only where the airport has any):
 
@@ -122,6 +124,10 @@ How the simulator applies them (where the curfew is for jets only, turboprops ar
 - **Messages** at the session start, 15 minutes before the curfew, at 23:00, 23:30, 24:00 and 06:00.
 - **Departures still on the ground at 23:00** cannot leave: one still on its stand is postponed to the morning (new TOBT about 05:50-06:00 local); one that is off-block or taxiing asks to taxi back to a stand (`we have missed the night curfew, request taxi back to stand 14`) - when Ground or Tower is run by the simulator, it sends it back itself. Crews refuse a take-off or line-up clearance in the curfew (`unable, night curfew, jet departures are not permitted until 0600 local`; San Diego: `departures are not permitted until 0630 local`).
 - **Score**: a departure that was ready at least 15 minutes before the curfew and still missed it costs 10 points (*Departures that missed the night curfew*).
+
+## Traffic by time of day
+
+With **traffic by time of day** (`D`) the departure and arrival rates follow the airport's daily profile at local time - a morning departure wave, an evening arrival wave, quiet hours at night (none at all in a curfew), at Leipzig/Halle and Cologne/Bonn the cargo hub at night. The density you choose is the traffic of the busy hours. Combine it with a start time to get the hour you want, e.g. `EDDS-AUTO-3300-X-T0600.D` for the Stuttgart morning wave. The profiles and how they work: [simulation model](simulation.md#traffic-generation). The option is also in the Connect dialog and under *SETTINGS* - Traffic; without a scenario code the setting is kept.
 
 ## Closed taxiways
 

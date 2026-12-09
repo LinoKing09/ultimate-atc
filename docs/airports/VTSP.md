@@ -21,7 +21,7 @@ The first airport in Asia. The simulator shows a condensed version of this page 
 | ---- | ------ |
 | Taxiways, holding positions, aprons, buildings | [OpenStreetMap](https://www.openstreetmap.org/) - © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Imported with `scripts/osm-import.mjs`; the derived layout is available under the ODbL |
 | Runway, thresholds, displacement area, declared distances and the take-off run from G, taxiway designators and widths, the closed taxiways C and D, the **stand coordinates and sizes**, frequencies, ILS, SIDs (designators, end fixes, initial climb), local rules | AIP Thailand AD 2 VTSP (AIRAC 2026-10-01) with its aerodrome chart, aircraft parking / docking chart (stand coordinate table) and SID charts, used as a reference only: facts digitised by hand, no chart content copied |
-| Traffic | Phuket International Airport route network 2026 (Wikipedia), AOT traffic statistics (about 280 movements a day); operator shares are estimates |
+| Traffic | Phuket International Airport route network 2026 (Wikipedia), AOT traffic statistics (about 280 movements a day); operator shares are estimates; the traffic by time of day is an estimated profile (*Holiday, 24 h*, see [simulation model](../simulation.md#traffic-generation)) |
 
 **Simplified or not modelled:**
 

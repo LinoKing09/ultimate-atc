@@ -22,7 +22,7 @@ The simulator shows a condensed version of this page as the **airport briefing**
 | Taxiways, holding points, aprons, buildings, stand lead-in lines | [OpenStreetMap](https://www.openstreetmap.org/) - © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Imported with `scripts/osm-import.mjs`; the derived layout is available under the ODbL |
 | Runway thresholds and elevations, aerodrome elevation, reference point and magnetic variation, declared distances and intersection take-off distances, stand positions (AD 2.8 checkpoints of aprons A-F and W), taxiway names, widths and limits, hot spots | DFS AIP Germany AD 2 EDDK (AIRAC 2026OCT01) with its aerodrome and ground movement charts, used as a reference only: facts digitised by hand, no chart content copied |
 | Frequencies, SIDs, runway use, taxi flows, stand sizes and stand use | VATSIM Germany Köln/Bonn SOP and stand data (facts only; a simulation resource, not an official source), checked against AIP AD 2.18 and the AIP SID charts |
-| Traffic | Cologne/Bonn Airport route network 2026 (Wikipedia), ADV statistics (116,000 movements and 842,000 t freight in 2025); operator shares and the cargo share (about a quarter of the movements) are estimates |
+| Traffic | Cologne/Bonn Airport route network 2026 (Wikipedia), ADV statistics (116,000 movements and 842,000 t freight in 2025); operator shares and the cargo share (about a quarter of the movements) are estimates; the traffic by time of day is an estimated profile (*Cologne/Bonn: passenger flights by day, the UPS hub at night, 90 % freighters 00:00-04:59*, see [simulation model](../simulation.md#traffic-generation)) |
 
 **Simplified or not modelled:**
 

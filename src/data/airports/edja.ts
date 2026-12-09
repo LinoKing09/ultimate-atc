@@ -1,6 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { EDJA_LAYOUT } from './edja.layout';
 import { buildLayout, exitVia } from './osmLayout';
+import { EUROPE_CURFEW } from '../trafficProfiles';
 
 /**
  * Memmingen (EDJA), Allgäu Airport.
@@ -298,6 +299,8 @@ export const EDJA: AirportData = {
   systems: ['surveillance', 'vehicles', 'rmca', 'catc', 'routing', 'loc', 'gp'],
   traffic: {
     source: 'Memmingen Airport route network (Ryanair and Wizz Air bases), operator shares estimated',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: EUROPE_CURFEW,
     rateFactor: 0.35,
     standReserve: 1,
     operators: [

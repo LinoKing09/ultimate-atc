@@ -737,7 +737,9 @@ export class App {
         : 'Surface wind (click to edit the ATIS)';
     this.fields.qnh.innerHTML = sim.faa ? `A<b>${altimeterOf(sim.atis.qnh)}</b>` : `Q<b>${sim.atis.qnh}</b>`;
     // With night rules, the local time is shown too (the curfew is in local time).
-    this.fields.utc.innerHTML = `<b>${formatTime(sim.utc())}</b>Z${sim.config.scenario?.nightRules ? ` <b>${minutesToHhmm(sim.localMinutes())}</b>L` : ''}`;
+    // Local time too where it matters: with night flying restrictions or traffic by time of day.
+    const local = sim.config.scenario?.nightRules || sim.config.dailyTraffic;
+    this.fields.utc.innerHTML = `<b>${formatTime(sim.utc())}</b>Z${local ? ` <b>${minutesToHhmm(sim.localMinutes())}</b>L` : ''}`;
     const s = sim.stats;
     const bad = s.collisions + s.incursions + s.goArounds;
     this.fields.score.className = 'field score';
@@ -811,6 +813,10 @@ export class App {
           },
           setHeavyLevel: (level) => {
             if (level !== (this.sim.config.scenario?.heavyLevel ?? 0)) this.act({ k: 'heavyLevel', level });
+          },
+          dailyTraffic: () => !!this.sim.config.dailyTraffic,
+          setDailyTraffic: (on) => {
+            if (on !== !!this.sim.config.dailyTraffic) this.act({ k: 'dailyTraffic', on });
           },
         } });
   }

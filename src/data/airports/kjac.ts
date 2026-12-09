@@ -1,6 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { KJAC_LAYOUT } from './kjac.layout';
 import { buildLayout, exitVia, type StandSpec } from './osmLayout';
+import { MOUNTAIN_RESORT } from '../trafficProfiles';
 
 /**
  * Jackson Hole Airport (KJAC) - the only commercial airport inside a US national park (Grand Teton), at 6451 ft
@@ -159,6 +160,8 @@ export const KJAC: AirportData = {
   systems: ['surveillance', 'vehicles', 'rmca', 'catc', 'routing', 'loc', 'gp'],
   traffic: {
     source: 'Jackson Hole Airport route network 2026 (Wikipedia; about 30 airline flights a day in the ski season and many business jets); operator shares estimated',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: MOUNTAIN_RESORT,
     rateFactor: 0.6,
     operators: [
       { airline: 'SKW', weight: 26, types: ['E75L', 'CRJ9'], destinations: ['KDEN', 'KSLC', 'KSFO', 'KLAX'] },

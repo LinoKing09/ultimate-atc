@@ -1,6 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { EDDW_LAYOUT } from './eddw.layout';
 import { buildLayout, exitVia, type StandSpec } from './osmLayout';
+import { EUROPE_CURFEW } from '../trafficProfiles';
 
 /**
  * Bremen (EDDW), Hans Koschnick Airport.
@@ -229,6 +230,8 @@ export const EDDW: AirportData = {
   systems: ['surveillance', 'vehicles', 'rmca', 'catc', 'routing', 'loc', 'gp'],
   traffic: {
     source: 'Bremen Airport route network 2026 (Wikipedia, ADV statistics: 28,000 movements in 2024), operator shares estimated',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: EUROPE_CURFEW,
     rateFactor: 0.4,
     operators: [
       { airline: 'RYR', weight: 20, types: ['B738', 'B38M'], destinations: ['EGSS', 'LEAL', 'LEMG', 'LEPA', 'LDZD'] },

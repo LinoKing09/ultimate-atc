@@ -275,6 +275,24 @@ export interface AirportTraffic {
    */
   standReserve?: number;
   operators: TrafficOperator[];
+  /** How the traffic follows the time of day (the option *Traffic by time of day*, see traffic.ts); none = all day the same. */
+  daily?: DailyTraffic;
+}
+
+/**
+ * The traffic of an airport by local hour: factors on the departure and arrival rates of the density (1 = the density
+ * chosen - the busy hours of the day; more in a wave, less in quiet hours, 0 at night with a curfew). Estimated from
+ * the timetables, not a real schedule.
+ */
+export interface DailyTraffic {
+  /** What the profile is based on (shown in the documentation). */
+  source: string;
+  /** Departures: 24 factors, for the local hours 0-23. */
+  departures: number[];
+  /** Arrivals: 24 factors. */
+  arrivals: number[];
+  /** Share of cargo flights in each local hour (24 values; a night cargo hub); none = by the operators' weights. */
+  cargo?: number[];
 }
 
 /**

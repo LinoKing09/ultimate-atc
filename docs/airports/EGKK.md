@@ -21,7 +21,7 @@ The busiest single-runway airport in the world: up to 55 movements an hour on 08
 | ---- | ------ |
 | Taxiways, aprons, stand lead-in lines, buildings | [OpenStreetMap](https://www.openstreetmap.org/) - © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Imported with `scripts/osm-import.mjs`; the derived layout is available under the ODbL |
 | Runways, thresholds, declared distances with the intersection take-offs, taxiway designators and limits, holding points, the rapid exits and their distances, hot spots, runway use, the **stand list with its coordinates**, frequencies, the RNAV SIDs with their end fixes | UK AIP AD 2 EGKK (NATS, AIRAC 2026-10-29) with its aerodrome chart, ground movement / parking / docking charts and the SID coding tables, used as a reference only: facts digitised by hand, no chart content copied |
-| Traffic | London Gatwick route network (Wikipedia; about 43 million passengers and 280000 movements a year); operator shares are estimates |
+| Traffic | London Gatwick route network (Wikipedia; about 43 million passengers and 280000 movements a year); operator shares are estimates; the traffic by time of day is an estimated profile (*Hub*, see [simulation model](../simulation.md#traffic-generation)) |
 
 **Simplified, estimated or not modelled:**
 

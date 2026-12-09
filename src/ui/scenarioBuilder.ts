@@ -62,6 +62,8 @@ export function showScenarioBuilder(airport: AirportData, initial?: string): Pro
     const night = airport.nightRestrictions;
     const deiceBox = h('input', { type: 'checkbox' });
     const fogBox = h('input', { type: 'checkbox' });
+    const dailyBox = h('input', { type: 'checkbox' });
+    const daily = airport.traffic?.daily;
     const pads = (airport.deicingPads ?? []).map((p) => p.name);
     // Taxiways that can be closed (not taxilanes on the aprons, not runway strips).
     const taxiways = [...new Set(airport.taxiEdges.filter((e) => e.kind === 'taxiway' && e.name && !e.closed).map((e) => e.name.toUpperCase()))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
@@ -86,6 +88,7 @@ export function showScenarioBuilder(airport: AirportData, initial?: string): Pro
       nightBox.checked = !!s.nightRules;
       deiceBox.checked = !!s.deicing;
       fogBox.checked = !!s.lowVisibility;
+      dailyBox.checked = !!s.dailyTraffic;
       for (const [t, box] of closedBoxes) box.checked = !!s.closedTaxiways?.includes(t);
       eventsEl.replaceChildren(
         ...s.events.map((ev, i) => {
@@ -140,6 +143,7 @@ export function showScenarioBuilder(airport: AirportData, initial?: string): Pro
     nightBox.addEventListener('change', () => ((s.nightRules = nightBox.checked || undefined), output()));
     deiceBox.addEventListener('change', () => ((s.deicing = deiceBox.checked || undefined), output()));
     fogBox.addEventListener('change', () => ((s.lowVisibility = fogBox.checked || undefined), output()));
+    dailyBox.addEventListener('change', () => ((s.dailyTraffic = dailyBox.checked || undefined), output()));
     for (const [t, box] of closedBoxes) {
       box.addEventListener('change', () => {
         const set = new Set(s.closedTaxiways ?? []);
@@ -170,7 +174,7 @@ export function showScenarioBuilder(airport: AirportData, initial?: string): Pro
       const b = h('button', { type: 'button', text: p.name, title: p.description });
       b.addEventListener('click', () => {
         // Options a preset does not set are cleared.
-        Object.assign(s, { startLocal: undefined, nightRules: undefined, closedTaxiways: undefined, deicing: undefined, lowVisibility: undefined }, structuredClone(p.scenario), { seed: randomSeed() });
+        Object.assign(s, { startLocal: undefined, nightRules: undefined, closedTaxiways: undefined, deicing: undefined, lowVisibility: undefined, dailyTraffic: undefined }, structuredClone(p.scenario), { seed: randomSeed() });
         render();
         descOut.textContent = `${p.description} ${describeScenario(s)}`;
       });
@@ -242,6 +246,12 @@ export function showScenarioBuilder(airport: AirportData, initial?: string): Pro
             : []),
           h('label', { text: 'Fog' }),
           h('label', {}, fogBox, ' low visibility procedures: RVR a few hundred metres, CAT II/III holding points, larger spacing'),
+          ...(daily
+            ? [
+                h('label', { text: 'Time of day' }),
+                h('label', {}, dailyBox, ' traffic by time of day: the density is that of the busy hours, the traffic follows the clock from the start time (waves, quiet hours, the night)'),
+              ]
+            : []),
         ),
         h('div.sub.closed-head', { text: 'Closed taxiways (construction works):' }),
         closedEl,

@@ -1,6 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { EDDP_LAYOUT } from './eddp.layout';
 import { buildLayout, exitVia, layoutEdges } from './osmLayout';
+import { DHL_HUB } from '../trafficProfiles';
 
 /**
  * Leipzig/Halle (EDDP), the European hub of DHL.
@@ -511,6 +512,8 @@ export const EDDP: AirportData = {
   systems: ['surveillance', 'vehicles', 'rmca', 'catc', 'routing', 'acdm', 'dcl', 'loc', 'gp'],
   traffic: {
     source: 'Leipzig/Halle Airport route network 2026 (Wikipedia, ADV statistics: about 85,000 movements, 1.4 million t of freight in 2024); operator shares and the cargo share (about two thirds of the movements) estimated',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: DHL_HUB,
     rateFactor: 1.1,
     operators: [
       // DHL: European Air Transport (the hub airline), DHL Air UK, AeroLogic; ASL Ireland and Star Air for the network.

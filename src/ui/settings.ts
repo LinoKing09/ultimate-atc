@@ -27,6 +27,8 @@ export interface Settings {
   slots: SlotLevel;
   /** The wind turns and freshens during a session. */
   windChanges: boolean;
+  /** Traffic by time of day (the airport's daily profile) in new sessions without a scenario code. */
+  dailyTraffic: boolean;
   /** Pause the simulation by itself when something goes wrong: never, on a collision or runway incursion, or also on a go-around. */
   pauseOn: PauseOn;
   /** Session start: an empty airport, or taking over traffic in progress from the controller before you. */
@@ -111,6 +113,7 @@ const DEFAULTS: Settings = {
   wrongReadbacks: true,
   slots: 'normal',
   windChanges: true,
+  dailyTraffic: false,
   pauseOn: 'off',
   start: 'empty',
   tts: true,
@@ -167,6 +170,7 @@ export function loadSettings(): Settings {
       if (s.pauseOn !== 'serious' && s.pauseOn !== 'all') s.pauseOn = 'off';
       s.wrongReadbacks = s.wrongReadbacks !== false;
       s.windChanges = s.windChanges !== false;
+      s.dailyTraffic = s.dailyTraffic === true;
       return s;
     }
   } catch {

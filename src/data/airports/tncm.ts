@@ -1,6 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { TNCM_LAYOUT } from './tncm.layout';
 import { buildLayout, exitVia, layoutEdges, type StandSpec } from './osmLayout';
+import { CARIBBEAN_DAY } from '../trafficProfiles';
 
 /**
  * Princess Juliana International Airport, St. Maarten (TNCM) - the landing over Maho Beach.
@@ -203,6 +204,8 @@ export const TNCM: AirportData = {
   systems: ['surveillance', 'vehicles', 'rmca', 'catc', 'routing', 'loc', 'gp'],
   traffic: {
     source: 'Princess Juliana International Airport route network 2026 (Wikipedia); operator shares estimated',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: CARIBBEAN_DAY,
     rateFactor: 0.45,
     standReserve: 1,
     operators: [

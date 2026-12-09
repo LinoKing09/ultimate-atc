@@ -1,6 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { EGKK_LAYOUT } from './egkk.layout';
 import { buildLayout, exitVia, layoutEdges, type StandSpec } from './osmLayout';
+import { EUROPE_HUB } from '../trafficProfiles';
 
 /**
  * London Gatwick (EGKK) - the busiest single-runway airport in the world.
@@ -271,6 +272,8 @@ export const EGKK: AirportData = {
   systems: ['surveillance', 'vehicles', 'rmca', 'catc', 'routing', 'loc', 'gp'],
   traffic: {
     source: 'London Gatwick route network 2026 (Wikipedia; about 43 million passengers and 280000 movements a year, up to 55 an hour); operator shares estimated',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: EUROPE_HUB,
     rateFactor: 1.4,
     operators: [
       { airline: 'EZY', weight: 45 },

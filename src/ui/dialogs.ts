@@ -42,6 +42,8 @@ export interface LoginResult {
   crewMistakes?: boolean;
   /** Radio mishaps: blocked transmissions, crews asking for a long instruction again (only when chosen, not in tutorials). */
   radioMishaps?: boolean;
+  /** Traffic by time of day (the airport's daily profile; a scenario code brings its own, not in tutorials). */
+  dailyTraffic?: boolean;
   /** An empty airport, or taking over traffic in progress. */
   start: 'empty' | 'handover';
   seed?: number;
@@ -123,6 +125,8 @@ export function showLogin(airports: AirportData[], settings: Settings, initialSc
     mistakesBox.checked = settings.crewMistakes;
     const mishapsBox = h('input', { type: 'checkbox' });
     mishapsBox.checked = settings.radioMishaps;
+    const dailyBox = h('input', { type: 'checkbox' });
+    dailyBox.checked = settings.dailyTraffic;
     // Start: an empty airport, or traffic in progress taken over from the controller before you.
     let start = settings.start;
     const startButtons = (
@@ -171,7 +175,7 @@ export function showLogin(airports: AirportData[], settings: Settings, initialSc
         ? r.error
         : r.scenario
           ? `Scenario: ${describeScenario(r.scenario)}`
-          : 'A number (seed) repeats the same traffic; a scenario code also sets runway, traffic, events, start time, night rules, closed taxiways, de-icing and fog.';
+          : 'A number (seed) repeats the same traffic; a scenario code also sets runway, traffic, events, start time, night rules, traffic by time of day, closed taxiways, de-icing and fog.';
       scenarioInfo.style.color = r.error ? 'var(--danger)' : '';
       connect.disabled = !!r.error;
     };
@@ -286,6 +290,8 @@ export function showLogin(airports: AirportData[], settings: Settings, initialSc
           callsign,
           h('label', { text: 'Traffic' }),
           densitySlider.el,
+          h('span'),
+          h('label', { title: 'Off unless chosen: the density is that of the busy hours, and the traffic follows the clock at the airport (local time) - the morning wave of departures, the evening wave of arrivals, quiet hours, little or nothing at night (a cargo hub busy at night)' }, dailyBox, ' by time of day (waves, quiet hours, night)'),
           h('label', { text: 'Special events' }),
           eventsSlider.el,
           h('label', { text: 'Crew mistakes' }),
@@ -336,6 +342,7 @@ export function showLogin(airports: AirportData[], settings: Settings, initialSc
         eventLevel: r.scenario?.eventLevel ?? eventLevel,
         crewMistakes: mistakesBox.checked,
         radioMishaps: mishapsBox.checked,
+        dailyTraffic: dailyBox.checked,
         start,
         seed: r.seed,
         scenario: r.scenario,
@@ -521,7 +528,7 @@ const KEYS: [string, string][] = [
   ['Menu instruction while a crew reads back', 'The frequency is busy: the instruction waits (note "Frequency busy") and goes out by itself as soon as the read-back has come. Typed instructions wait for SEND to unlock, or start with "break break"'],
   ['Click a red stop bar (fog, Tower)', 'Low visibility procedures: the stop bars at the runway holding points are lit red; crews never pass a lit bar. Your line-up, take-off and crossing clearances switch it off (Settings: Stop bars), or click on the bar to switch it off or on by hand (green dashed: off). It lights again once the aircraft is on the runway, or after 90 s'],
   ['Click ATIS / RWY / wind in the toolbar', 'Edit the ATIS (the runways as a list: tick the runways in use and what each is used for - landings, take-offs -, with parallel runways the approach mode; optional runway combinations such as Cologne/Bonn 31R take-offs + 24 landings (crossing runways) or 31L landings for code C; a runway for landings only is never in use alone; wind and gusts, QNH, information letter; TRANSFER copies wind and QNH from the METAR). The wind changes with the weather: a new METAR every 30 minutes, the ATIS letter turns red when it no longer matches, and a tailwind above 5 kt brings a runway change hint. "TS" after the wind: thunderstorm - no pushbacks or take-offs while it is overhead, windshear go-arounds (no penalty)'],
-  ['2215L after the UTC time', 'Local time, shown with night flying restrictions (Stuttgart: jets must be airborne by 2300 local, landings until 2330, delayed flights until 2400; San Diego: no departures 2330-0630, landings at any time)'],
+  ['2215L after the UTC time', 'Local time, shown with night flying restrictions or traffic by time of day (the traffic follows the local clock: waves, quiet hours, little at night; at Leipzig/Halle the DHL night) (Stuttgart: jets must be airborne by 2300 local, landings until 2330, delayed flights until 2400; San Diego: no departures 2330-0630, landings at any time)'],
   ['Space (command line empty)', 'Pause / resume'],
   ['Home', 'Reset the scope view'],
   ['ROT (toolbar)', 'Rotate the scope: runway horizontal like the aerodrome chart / north-up'],

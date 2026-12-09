@@ -22,7 +22,7 @@ The first airport outside Europe. The simulator shows a condensed version of thi
 | Taxiways, holding positions, aprons, buildings, stand lead-in lines (Terminal 2, west remote, north apron, cargo ramp) | [OpenStreetMap](https://www.openstreetmap.org/) - © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Imported with `scripts/osm-import.mjs`; the derived layout is available under the ODbL |
 | Runway, displaced thresholds, declared distances, elevation, frequencies, approaches | FAA Chart Supplement and the FAA airport diagram, used as a reference only: facts digitised by hand, no chart content copied |
 | Facility name "Lindbergh", runway use, SID assignment, intersection distances, initial altitude | VATSIM Los Angeles ARTCC San Diego Tower SOP (facts only; a simulation resource, not an official source) |
-| Traffic | San Diego International Airport route network 2026 (Wikipedia), FAA traffic counts (about 600 movements a day); operator shares are estimates |
+| Traffic | San Diego International Airport route network 2026 (Wikipedia), FAA traffic counts (about 600 movements a day); operator shares are estimates; the traffic by time of day is an estimated profile (*San Diego: no departures 00:00-05:59, first bank at 07:00*, see [simulation model](../simulation.md#traffic-generation)) |
 
 **Simplified or not modelled:**
 

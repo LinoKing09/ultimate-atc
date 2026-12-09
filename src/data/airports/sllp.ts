@@ -1,6 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { SLLP_LAYOUT } from './sllp.layout';
 import { buildLayout, exitVia, layoutEdges, type StandSpec } from './osmLayout';
+import { ANDES } from '../trafficProfiles';
 
 /**
  * La Paz El Alto International Airport (SLLP) - 13314 ft, one of the highest airports in the world.
@@ -141,6 +142,8 @@ export const SLLP: AirportData = {
   systems: ['surveillance', 'vehicles', 'rmca', 'catc', 'routing', 'loc', 'gp'],
   traffic: {
     source: 'El Alto International Airport route network 2026 (Wikipedia); operator shares estimated',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: ANDES,
     rateFactor: 0.3,
     standReserve: 1,
     operators: [

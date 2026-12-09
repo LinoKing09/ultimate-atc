@@ -1,6 +1,7 @@
 import type { AirportData, ExitData, SidData, StandData } from '../../core/airport/types';
 import { RunwayFrameBuilder } from './builder';
 import { EDDS_BUILDINGS } from './edds.buildings';
+import { EUROPE_CURFEW } from '../trafficProfiles';
 
 /**
  * Stuttgart (EDDS)
@@ -841,6 +842,8 @@ export const EDDS: AirportData = {
   // Passenger shares are used as movement shares. Smaller operators (Corendon, AJet, Croatia ...) are not modelled.
   traffic: {
     source: 'Stuttgart Airport annual report 2024 (airline passenger shares, via press reports) and top destinations 2025',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: EUROPE_CURFEW,
     operators: [
       {
         airline: 'EWG',

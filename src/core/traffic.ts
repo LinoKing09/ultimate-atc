@@ -3,6 +3,7 @@ import { M_PER_NM, distance } from './geo';
 import { aircraftType, type AircraftType } from '../data/aircraftTypes';
 import { AIRLINES, type Airline } from '../data/airlines';
 import type { Stand } from './airport/airport';
+import type { DailyTraffic } from './airport/types';
 import { createAircraft, type Aircraft, type FlightPlan } from './aircraft';
 import { CLEARANCE_LEAD_S, prepareDeparture, sidsForDestination } from './delivery';
 import type { Simulation } from './simulation';
@@ -30,6 +31,8 @@ const NARROW_STAND_MAX_M = 52;
 const ARRIVAL_MEDICAL_CHANCE = 0.02;
 /** Chance that a departure declares a medical emergency while taxiing (with special events on). */
 const DEPARTURE_MEDICAL_CHANCE = 0.01;
+/** Traffic by time of day: the session starts with an arrival on final only from this arrival factor of the hour on. */
+const FIRST_ARRIVAL_MIN_FACTOR = 0.2;
 
 
 /**
@@ -39,6 +42,13 @@ const DEPARTURE_MEDICAL_CHANCE = 0.01;
 export class TrafficGenerator {
   private nextDepartureAt = 0;
   private nextArrivalAt = 0;
+  /**
+   * The gaps drawn for the next departure and arrival (seconds at the density's rate, from `from`): with traffic by
+   * time of day they are spread over the local hours by their factors - planned again when the option changes.
+   */
+  private departureGap?: { from: number; gapS: number };
+  private arrivalGap?: { from: number; gapS: number };
+  private dailyOn = false;
   private usedCallsigns = new Set<string>();
   /** Radar: when the last arrival was handed over at each entry fix (Center delivers them spaced out). */
   private lastAtEntry = new Map<string, number>();
@@ -52,6 +62,63 @@ export class TrafficGenerator {
     const f = this.sim.config.airport.traffic?.rateFactor ?? 1;
     const r = { departures: base.departures * mix.departures * f, arrivals: base.arrivals * mix.arrivals * f };
     return this.sim.storm ? { departures: r.departures, arrivals: r.arrivals * STORM_ARRIVAL_RATE } : r;
+  }
+
+  /** The airport's traffic by time of day, if the option is on. */
+  private get daily(): DailyTraffic | undefined {
+    return this.sim.config.dailyTraffic ? this.sim.config.airport.traffic?.daily : undefined;
+  }
+
+  /** Traffic by time of day: the factors of the local hour at sim time `t` (undefined when the option is off). */
+  dailyFactors(t = this.sim.time): { departures: number; arrivals: number; cargo?: number } | undefined {
+    const p = this.daily;
+    if (!p) return undefined;
+    const h = Math.floor(this.sim.localSeconds(t) / 3600) % 24;
+    return { departures: p.departures[h], arrivals: p.arrivals[h], cargo: p.cargo?.[h] };
+  }
+
+  /**
+   * When a gap of `gapS` seconds at the density's rate, drawn at `from`, has passed: without traffic by time of day
+   * `from + gapS`; with it, each local hour counts by its factor - a wave brings the next flight sooner, a quiet hour
+   * later, an hour with 0 (a curfew) passes without any.
+   */
+  private dueAfter(kind: 'departures' | 'arrivals', from: number, gapS: number): number {
+    const p = this.daily;
+    if (!p) return from + gapS;
+    let t = from;
+    let left = gapS;
+    // At most two days ahead (a profile always has some traffic in the day, see validate.ts).
+    for (let i = 0; i < 48 && left > 0; i++) {
+      const local = this.sim.localSeconds(t);
+      const f = p[kind][Math.floor(local / 3600) % 24];
+      const span = 3600 - (local % 3600);
+      if (f > 0 && f * span >= left) return t + left / f;
+      left -= f * span;
+      t += span;
+    }
+    return t + Math.max(0, left);
+  }
+
+  private scheduleDeparture(gapS: number): void {
+    this.departureGap = { from: this.sim.time, gapS };
+    this.nextDepartureAt = this.dueAfter('departures', this.sim.time, gapS);
+  }
+
+  private scheduleArrival(gapS: number): void {
+    this.arrivalGap = { from: this.sim.time, gapS };
+    this.nextArrivalAt = this.dueAfter('arrivals', this.sim.time, gapS);
+  }
+
+  /** Arrivals: try again in `s` seconds (no gap on final, no stand free, the landing curfew). */
+  private retryArrival(s: number): void {
+    this.arrivalGap = undefined;
+    this.nextArrivalAt = this.sim.time + s;
+  }
+
+  /** The option was switched (settings): the gaps drawn are planned again with or without the profile. */
+  private replanGaps(): void {
+    if (this.departureGap) this.nextDepartureAt = this.dueAfter('departures', this.departureGap.from, this.departureGap.gapS);
+    if (this.arrivalGap) this.nextArrivalAt = this.dueAfter('arrivals', this.arrivalGap.from, this.arrivalGap.gapS);
   }
 
   /**
@@ -82,7 +149,10 @@ export class TrafficGenerator {
     // makes them denser towards the end, so the workload builds up instead of starting with a rush. From "medium to
     // heavy" on the session starts busy: more departures, spread evenly over the first 15 minutes.
     const busy = densityIndex(sim.config.density) >= BUSY_START_DENSITY;
-    const count = Math.round(r.departures * (busy ? BUSY_START_DEPARTURES : 0.55));
+    // Traffic by time of day: as many as the hour of the start has (none at night, more in a wave).
+    this.dailyOn = !!this.daily;
+    const f = this.dailyFactors();
+    const count = Math.round(r.departures * (f?.departures ?? 1) * (busy ? BUSY_START_DEPARTURES : 0.55));
     const initial: Aircraft[] = [];
     for (let i = 0; i < count; i++) {
       const readyIn = i === 0 ? sim.rng.range(5, 20) : busy ? 30 + sim.rng.next() * (BUSY_START_SPREAD_S - 30) : 30 + Math.sqrt(sim.rng.next()) * (25 * 60 - 30);
@@ -92,14 +162,14 @@ export class TrafficGenerator {
     staggerInitialCalls(sim, initial, busy ? BUSY_START_CALL_SPACING_S : INITIAL_CALL_SPACING_S);
     // A couple of arrivals already inbound (none in the landing curfew).
     const firstArrival = sim.rng.range(4, 6);
-    if (landingStatus(sim, sim.time + 120) === 'open') {
+    if (landingStatus(sim, sim.time + 120) === 'open' && (f?.arrivals ?? 1) >= FIRST_ARRIVAL_MIN_FACTOR) {
       // You work Approach: the first arrival is handed over by Center at its entry fix, not already on final.
       if (radarActive(sim)) this.spawnInbound();
       else {
         this.spawnArrival(firstArrival);
         // A busy start: more arrivals already in the sequence on final - 2 or 3, one per 8 arrivals an hour at most
         // (small airports none), 7 NM apart or the airport's required spacing if larger.
-        const more = busy ? Math.min(densityIndex(sim.config.density) - 2, Math.floor(r.arrivals / 8)) : 0;
+        const more = busy ? Math.min(densityIndex(sim.config.density) - 2, Math.floor((r.arrivals * (f?.arrivals ?? 1)) / 8)) : 0;
         const gap = Math.max(BUSY_START_ARRIVAL_GAP_NM, this.requiredArrivalSpacingNm('M'));
         for (let i = 1; i <= more; i++) {
           if (this.standReserve && sim.freeStands(0).length <= this.standReserve) break;
@@ -107,25 +177,30 @@ export class TrafficGenerator {
         }
       }
     }
-    this.nextArrivalAt = sim.time + sim.rng.range(60, 180);
-    this.nextDepartureAt = sim.time + sim.rng.exponential(3600 / r.departures);
+    this.scheduleArrival(sim.rng.range(60, 180));
+    this.scheduleDeparture(sim.rng.exponential(3600 / r.departures));
   }
 
   update(): void {
     const sim = this.sim;
     const r = this.rates;
+    if (!!this.daily !== this.dailyOn) {
+      this.dailyOn = !this.dailyOn;
+      this.replanGaps();
+    }
     if (sim.time >= this.nextDepartureAt) {
       this.spawnDeparture(sim.rng.range(4 * 60, 15 * 60));
-      this.nextDepartureAt = sim.time + sim.rng.exponential(3600 / r.departures);
+      this.scheduleDeparture(sim.rng.exponential(3600 / r.departures));
     }
     // Approach holds arrivals on your request.
-    if (sim.flow.arrivalsStopped && sim.time >= this.nextArrivalAt) this.nextArrivalAt = sim.time + 10;
+    if (sim.flow.arrivalsStopped && sim.time >= this.nextArrivalAt) this.retryArrival(10);
     // Night rules: no arrivals in the landing curfew, only some delayed ones until it is fully closed.
     if (sim.time >= this.nextArrivalAt && !this.pendingArrival && nightRules(sim)) {
       const status = landingStatus(sim, sim.time + NIGHT_APPROACH_ESTIMATE_S);
       const slot = Math.floor(this.nextArrivalAt);
       if (status === 'closed' || (status === 'delayed' && sim.variation(`night-arrival:${slot}`) >= DELAYED_ARRIVAL_SHARE)) {
-        this.nextArrivalAt = status === 'closed' ? sim.time + 60 : sim.time + sim.rng.exponential(3600 / r.arrivals);
+        if (status === 'closed') this.retryArrival(60);
+        else this.scheduleArrival(sim.rng.exponential(3600 / r.arrivals));
         return;
       }
     }
@@ -138,8 +213,8 @@ export class TrafficGenerator {
       if (ac) {
         if (landingStatus(sim, sim.time + NIGHT_APPROACH_ESTIMATE_S) === 'delayed') this.announceDelayed(ac);
         this.pendingArrival = undefined;
-        this.nextArrivalAt = sim.time + sim.rng.exponential(3600 / r.arrivals);
-      } else this.nextArrivalAt = sim.time + 20;
+        this.scheduleArrival(sim.rng.exponential(3600 / r.arrivals));
+      } else this.retryArrival(20);
       return;
     }
     if (sim.time >= this.nextArrivalAt) {
@@ -153,9 +228,9 @@ export class TrafficGenerator {
         const ac = this.spawnArrival(SPAWN_DISTANCE_NM, { airline: pending.airline, type: pending.type.icao, stand: pending.stand, runway, origin: pending.origin });
         if (ac && landingStatus(sim, sim.time + NIGHT_APPROACH_ESTIMATE_S) === 'delayed') this.announceDelayed(ac);
         this.pendingArrival = undefined;
-        this.nextArrivalAt = sim.time + sim.rng.exponential(3600 / r.arrivals);
+        this.scheduleArrival(sim.rng.exponential(3600 / r.arrivals));
       } else {
-        this.nextArrivalAt = sim.time + 10;
+        this.retryArrival(10);
       }
     }
   }
@@ -298,7 +373,14 @@ export class TrafficGenerator {
   private operatorCache?: Airline[];
 
   private pickAirline(filter?: (a: Airline) => boolean): Airline {
-    const list = filter ? this.operators.filter(filter) : this.operators;
+    let list = filter ? this.operators.filter(filter) : this.operators;
+    // Traffic by time of day at a night cargo hub (Leipzig/Halle, Cologne/Bonn): the hour's share of cargo flights.
+    const share = filter ? undefined : this.dailyFactors()?.cargo;
+    if (share !== undefined) {
+      const cargo = this.sim.rng.chance(share);
+      const part = list.filter((a) => !!a.cargo === cargo);
+      if (part.length) list = part;
+    }
     return this.sim.rng.weighted(list, (a) => a.weight);
   }
 

@@ -23,7 +23,7 @@ The only commercial airport inside a US national park, at 6451 ft between the Te
 | Runway ends and elevations, declared distances, frequencies, approaches, remarks | FAA NASR airport data, cycle 2611 (public domain) |
 | Taxiway designators, hot spot, aprons, de-icing pad | FAA airport diagram AL-504 and hot spot list, cycle 2611 (public domain) |
 | SIDs | FAA departure procedures ALPIN FIVE, DIVYD TWO (RNAV), GEYSER SIX and TETON THREE (obstacle), cycle 2611 (public domain) |
-| Traffic | Jackson Hole Airport route network (Wikipedia); operator shares, the business jet share and the destinations are estimates |
+| Traffic | Jackson Hole Airport route network (Wikipedia); operator shares, the business jet share and the destinations are estimates; the traffic by time of day is an estimated profile (*Mountain resort*, see [simulation model](../simulation.md#traffic-generation)) |
 
 **Simplified, estimated or not modelled:**
 

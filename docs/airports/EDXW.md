@@ -35,7 +35,7 @@ The simulator shows a condensed version of this page as the **airport briefing**
 - in reality Bremen Radar gives the IFR clearances; in the simulator (as on VATSIM) Sylt Tower does,
 - the ATIS is called `Sylt Information` (VATSIM); the AIP call sign is `SYLT ATIS`,
 - SIDs: one per runway (OLDIP1A for 14, OLDIP1B for 32), the numbers change with the AIRAC cycle,
-- traffic: estimated operator shares, about a quarter of Stuttgart's movements per density step (`rateFactor` 0.25).
+- traffic: estimated operator shares, about a quarter of Stuttgart's movements per density step (`rateFactor` 0.25); the traffic by time of day is an estimated profile (*Island by day*, see [simulation model](../simulation.md#traffic-generation)).
 
 **Never use this simulator for real-world navigation.**
 

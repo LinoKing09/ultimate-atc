@@ -184,6 +184,17 @@ export function validateAirport(data: AirportData): string[] {
     }
   }
 
+  // Traffic by time of day: 24 hourly factors each, none negative, some traffic in the day.
+  const daily = data.traffic?.daily;
+  if (daily) {
+    for (const [name, list] of [['departures', daily.departures], ['arrivals', daily.arrivals], ['cargo', daily.cargo]] as const) {
+      if (!list) continue;
+      if (list.length !== 24) add(`traffic: daily ${name} needs 24 hourly values (has ${list.length})`);
+      if (list.some((f) => !(f >= 0) || (name === 'cargo' && f > 1))) add(`traffic: daily ${name} has an invalid value`);
+    }
+    if (!daily.departures.some((f) => f > 0) || !daily.arrivals.some((f) => f > 0)) add('traffic: daily profile without any departures or arrivals');
+  }
+
   // ---------------------------------------------------------------- briefing
   const text = JSON.stringify(data.briefing ?? []);
   for (const m of text.matchAll(/holding point ([A-Z]\d?)\b/g)) {

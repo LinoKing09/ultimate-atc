@@ -39,7 +39,7 @@ Accuracy: the OSM parts as good as the OSM mapping (usually a few metres), the h
 - stands from OSM, named after the AIP chart: P11 and P12 at the terminal (Apron 1, OSM refs 1 and 2) with pushback, 3-6 on Apron 2 as taxi-in / taxi-out positions (the SOP has a pushback on 6; in the OSM layout its lane ends at the stand),
 - no Delivery: Memmingen Ground gives the IFR clearances (the Delivery position is not offered),
 - SIDs: KPT, LUPOL and UMTEX (A = runway 24, B = runway 06; the numbers change with the AIRAC cycle), each flight planned via the fix towards its destination: **KPT** (Kempten) 075-200° - Italy, the Balkans, Greece, Turkey, Romania, Bulgaria, Georgia; **UMTEX** (towards Switzerland) 200-280° - Spain, Portugal, France, Morocco, the Canaries; **LUPOL** 280-075° - UK, Ireland, Benelux, Germany north, Scandinavia, Poland. All contact München Radar 129.450 after take-off. The conventional ALG SIDs (non-RNAV aircraft, training) are not modelled,
-- traffic: Ryanair, Wizz Air and a few others with estimated shares, about a third of Stuttgart's movements per density step (`rateFactor` 0.35),
+- traffic: Ryanair, Wizz Air and a few others with estimated shares, about a third of Stuttgart's movements per density step (`rateFactor` 0.35); the traffic by time of day is an estimated profile (*Night curfew*, see [simulation model](../simulation.md#traffic-generation)),
 - the de-icing station (Memmingen De-icing 121.930, de-icing on the stands) is not a simulator position,
 - low visibility procedures (ILS CAT I only), helicopters, VFR traffic.
 

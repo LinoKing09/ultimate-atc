@@ -90,6 +90,11 @@ export interface SimConfig {
   slots?: SlotLevel;
   /** The wind turns and freshens during the session (towards each new routine observation). Default: on. */
   windChanges?: boolean;
+  /**
+   * Traffic by time of day: the departure and arrival rates follow the airport's daily profile (`traffic.daily`) at
+   * local time - the density is that of the busy hours. Default: off (the density all day).
+   */
+  dailyTraffic?: boolean;
   /** Training scenario: traffic mix, more heavies, scheduled events (see scenario.ts). */
   scenario?: ScenarioSetup;
   /**
@@ -604,6 +609,12 @@ export class Simulation {
   localMinutes(t = this.time): number {
     const utcMin = (this.startEpochMs + t * 1000) / 60000;
     return ((Math.floor(utcMin + this.utcOffsetMin) % 1440) + 1440) % 1440;
+  }
+
+  /** Local airport time at simulation time `t` as seconds after midnight (as localMinutes, not rounded). */
+  localSeconds(t = this.time): number {
+    const s = (this.startEpochMs + t * 1000) / 1000 + this.utcOffsetMin * 60;
+    return ((s % 86400) + 86400) % 86400;
   }
 
   /** Advances the simulation by `dt` seconds (already multiplied by the sim rate). */

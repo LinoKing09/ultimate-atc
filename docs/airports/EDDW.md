@@ -22,7 +22,7 @@ The simulator shows a condensed version of this page as the **airport briefing**
 | Taxiways, holding points, aprons, buildings, stand lead-in lines, the paved areas beyond the thresholds, runway 23 | [OpenStreetMap](https://www.openstreetmap.org/) - © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Imported with `scripts/osm-import.mjs`; the derived layout is available under the ODbL |
 | Runway thresholds and elevations, aerodrome elevation, reference point and magnetic variation, declared distances and intersection take-off distances, stand positions (AD 2.8 checkpoints), taxiway widths and limits, night rules | DFS AIP Germany AD 2 EDDW (AIRAC 2026OCT01) with its aerodrome and ground movement charts, used as a reference only: facts digitised by hand, no chart content copied |
 | Frequencies, SIDs, runway use, stand use, arrival spacing | VATSIM Germany Bremen SOP and station data (facts only; a simulation resource, not an official source), checked against AIP AD 2.18 and the AIP SID charts |
-| Traffic | Bremen Airport route network 2026 (Wikipedia), ADV statistics (28,000 movements in 2024); operator shares are estimates |
+| Traffic | Bremen Airport route network 2026 (Wikipedia), ADV statistics (28,000 movements in 2024); operator shares are estimates; the traffic by time of day is an estimated profile (*Night curfew*, see [simulation model](../simulation.md#traffic-generation)) |
 
 **Simplified or not modelled:**
 

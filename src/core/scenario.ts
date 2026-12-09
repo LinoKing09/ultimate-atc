@@ -1,6 +1,6 @@
 import { DENSITIES, MIXES, HEAVY_SHARES, EVENT_LEVELS, clampLevel, densityIndex, mixIndex, type Density, type TrafficMix } from './levels';
 import { hhmmToMinutes } from './time';
-import type { AirportData } from './airport/types';
+import type { AirportData, DailyTraffic } from './airport/types';
 import { nightShiftDescription, nightShiftStart } from './curfewText';
 import { closureProblems } from './airport/validate';
 import { defaultRunwayKey, runwayEndsOf, runwayWords } from './runways';
@@ -19,7 +19,8 @@ import { defaultRunwayKey, runwayEndsOf, runwayWords } from './runways';
  *  |    |  |||  |              |               seed (base 36)
  *  |    |  |||  |              options (optional part, tokens separated by "."):
  *  |    |  |||  |                T2215 start at 22:15 local time, N night flying restrictions,
- *  |    |  |||  |                CF taxiway F closed (one C token per taxiway), I de-icing (winter)
+ *  |    |  |||  |                CF taxiway F closed (one C token per taxiway), I de-icing (winter),
+ *  |    |  |||  |                F fog (low visibility procedures), D traffic by time of day
  *  |    |  |||  events: letter + minute (M medical arrival, D medical departure,
  *  |    |  |||          R rejected take-off, W wind shift, S thunderstorm), X = none
  *  |    |  ||flags: 1 = more heavies (35 %), 2 = random special events (rare), 3 = both, 0 = none
@@ -67,6 +68,8 @@ export interface Scenario {
   deicing?: boolean;
   /** Fog: low visibility procedures (LVP) in force. */
   lowVisibility?: boolean;
+  /** Traffic by time of day: the rates follow the airport's daily profile (the start time matters). */
+  dailyTraffic?: boolean;
   seed: number;
 }
 
@@ -147,6 +150,7 @@ function formatOptions(s: Scenario): string {
   for (const t of [...new Set(s.closedTaxiways ?? [])].sort()) tokens.push(`C${t.toUpperCase()}`);
   if (s.deicing) tokens.push('I');
   if (s.lowVisibility) tokens.push('F');
+  if (s.dailyTraffic) tokens.push('D');
   return tokens.join('.');
 }
 
@@ -157,18 +161,19 @@ export function formatScenarioCode(s: Scenario): string {
 }
 
 /** Parses the options part ("T2215.N.CF.CE"). */
-function parseOptions(part: string): Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility'> | { error: string } {
-  const out: Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility'> = {};
+function parseOptions(part: string): Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility' | 'dailyTraffic'> | { error: string } {
+  const out: Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility' | 'dailyTraffic'> = {};
   for (const tok of part.split('.')) {
     if (/^T\d{4}$/.test(tok) && hhmmToMinutes(tok.slice(1)) !== undefined) out.startLocal = tok.slice(1);
     else if (tok === 'N') out.nightRules = true;
     else if (tok === 'I') out.deicing = true;
     else if (tok === 'F') out.lowVisibility = true;
+    else if (tok === 'D') out.dailyTraffic = true;
     else if (/^C[A-Z][A-Z0-9]{0,3}$/.test(tok)) {
       const list = (out.closedTaxiways ??= []);
       if (!list.includes(tok.slice(1))) list.push(tok.slice(1));
     }
-    else return { error: `Invalid option "${tok}" (T2215 start time, N night rules, CF taxiway F closed, I de-icing, F fog / low visibility)` };
+    else return { error: `Invalid option "${tok}" (T2215 start time, N night rules, CF taxiway F closed, I de-icing, F fog / low visibility, D traffic by time of day)` };
   }
   return out;
 }
@@ -219,6 +224,7 @@ export function describeScenario(s: Scenario): string {
   if (s.closedTaxiways?.length) parts.push(`taxiway${s.closedTaxiways.length > 1 ? 's' : ''} ${s.closedTaxiways.join(', ')} closed`);
   if (s.deicing) parts.push('de-icing');
   if (s.lowVisibility) parts.push('fog (low visibility procedures)');
+  if (s.dailyTraffic) parts.push('traffic by time of day');
   const evs = [...s.events].sort((a, b) => a.atMin - b.atMin).map((e) => `${EVENT_LABEL[e.kind].toLowerCase()} at ${e.atMin} min`);
   return `${parts.join(', ')}${evs.length ? `; ${evs.join(', ')}` : ''}.`;
 }
@@ -272,6 +278,11 @@ export const SCENARIO_PRESETS: { name: string; description: string; scenario: Om
     scenario: { runway: undefined, density: 'medium', mix: 'balanced', heavyLevel: 0, eventLevel: 0, events: [], startLocal: '2215', nightRules: true },
   },
   {
+    name: 'Rush hour',
+    description: 'Traffic by time of day from the busiest hour of the airport on (Leipzig/Halle: the DHL night at 0200): the traffic follows the clock - waves, quieter hours.',
+    scenario: { runway: undefined, density: 'medium-heavy', mix: 'balanced', heavyLevel: 0, eventLevel: 0, events: [], dailyTraffic: true },
+  },
+  {
     name: 'Construction works',
     description: 'Taxiways S and E are closed for resurfacing: plan routes around them; crews refuse routes over a closed taxiway.',
     scenario: { runway: '25', density: 'medium', mix: 'balanced', heavyLevel: 0, eventLevel: 0, events: [], closedTaxiways: ['E', 'S'] },
@@ -308,6 +319,13 @@ export const SCENARIO_PRESETS: { name: string; description: string; scenario: Om
   },
 ];
 
+/** The start of the busiest local hour of a daily profile (departures and arrivals together; the first of equals), "0600". */
+export function busiestHour(p: DailyTraffic): string {
+  let best = 0;
+  for (let h = 1; h < 24; h++) if (p.departures[h] + p.arrivals[h] > p.departures[best] + p.arrivals[best]) best = h;
+  return `${String(best).padStart(2, '0')}00`;
+}
+
 /**
  * The presets that make sense at an airport (the list above is written for Stuttgart): a fixed runway
  * becomes the airport's preferred runway, closures need taxiways that exist and can be closed, night
@@ -329,6 +347,11 @@ export function presetsFor(airport: AirportData): typeof SCENARIO_PRESETS {
       description = nightShiftDescription(airport.nightRestrictions);
     }
     if (sc.deicing && !airport.deicingPads?.length) continue;
+    // Rush hour: from the airport's busiest hour of its daily profile on.
+    if (sc.dailyTraffic) {
+      if (!airport.traffic?.daily) continue;
+      sc.startLocal = busiestHour(airport.traffic.daily);
+    }
     if (sc.closedTaxiways?.length) {
       if (!sc.closedTaxiways.every((t) => taxiways.has(t)) || closureProblems(airport, sc.closedTaxiways).length) continue;
     }

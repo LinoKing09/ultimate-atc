@@ -21,7 +21,7 @@ The hub of Lufthansa in the south: two parallel runways used at the same time fo
 | ---- | ------ |
 | Taxiways, aprons, stand lead-in lines, buildings | [OpenStreetMap](https://www.openstreetmap.org/) - © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Imported with `scripts/osm-import.mjs`; the derived layout is available under the ODbL |
 | Runways, thresholds, declared distances with the intersection take-offs, taxiway designators, holding points, the high-speed turn-offs (HIRO), the runway use by direction, the **stand list with its coordinates**, frequencies, the RNAV SIDs | DFS AIP AD 2 EDDM (AIRAC 2026-10-29) with its aerodrome chart, aircraft parking / docking charts and SID charts, used as a reference only: facts digitised by hand, no chart content copied |
-| Traffic | Munich Airport route network (Wikipedia; about 41 million passengers and 330000 movements a year); operator shares are estimates |
+| Traffic | Munich Airport route network (Wikipedia; about 41 million passengers and 330000 movements a year); operator shares are estimates; the traffic by time of day is an estimated profile (*Hub*, see [simulation model](../simulation.md#traffic-generation)) |
 
 **Simplified, estimated or not modelled:**
 

@@ -1,6 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { EDXW_LAYOUT } from './edxw.layout';
 import { buildLayout, exitVia } from './osmLayout';
+import { ISLAND_DAY } from '../trafficProfiles';
 
 /**
  * Sylt (EDXW), Westerland.
@@ -210,6 +211,8 @@ export const EDXW: AirportData = {
   systems: ['surveillance', 'vehicles', 'rmca', 'catc', 'routing', 'loc', 'gp'],
   traffic: {
     source: 'Sylt Airport summer schedule (Lufthansa, Eurowings, Swiss) and business aviation, shares estimated',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: ISLAND_DAY,
     rateFactor: 0.25,
     standReserve: 1,
     operators: [

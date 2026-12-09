@@ -36,7 +36,7 @@ The **AIP New Zealand** was not used: its conditions of use allow personal use o
 - the **northern fillet of A5** is drawn, not used: arrivals vacating at A5 turn south towards the terminal,
 - arrivals **16** vacate at A6-A10 (not A5, which would put them head-on with the departures going north on A),
 - the initial climb is the simulator default (5000 ft); the real SIDs have their own altitude restrictions,
-- traffic: estimated operator shares (Air New Zealand about two thirds), 80 % of Stuttgart's movements per density step (`rateFactor` 0.8).
+- traffic: estimated operator shares (Air New Zealand about two thirds), 80 % of Stuttgart's movements per density step (`rateFactor` 0.8); the traffic by time of day is an estimated profile (*Commuter*, see [simulation model](../simulation.md#traffic-generation)).
 
 **Never use this simulator for real-world navigation.**
 

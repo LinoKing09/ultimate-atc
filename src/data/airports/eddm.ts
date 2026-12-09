@@ -1,6 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { EDDM_LAYOUT } from './eddm.layout';
 import { buildLayout, exitVia, layoutEdges, type StandSpec } from './osmLayout';
+import { EUROPE_HUB } from '../trafficProfiles';
 
 /**
  * München (EDDM), the second hub of Lufthansa: two parallel runways 2.3 km apart, both used for take-offs and
@@ -547,6 +548,8 @@ export const EDDM: AirportData = {
   systems: ['surveillance', 'vehicles', 'rmca', 'catc', 'routing', 'acdm', 'loc', 'gp'],
   traffic: {
     source: 'Munich Airport route network 2026 (Wikipedia; about 41 million passengers and 330000 movements a year, up to 90 an hour); operator shares estimated',
+    // Traffic by time of day (the option): see trafficProfiles.ts.
+    daily: EUROPE_HUB,
     rateFactor: 2,
     operators: [
       { airline: 'DLH', weight: 32, types: ['A319', 'A320', 'A20N', 'A321', 'A21N'], destinations: ['EDDH', 'EDDB', 'EDDL', 'EDDK', 'EGLL', 'LFPG', 'LIRF', 'LIMC', 'LEMD', 'LEBL', 'LPPT', 'EHAM', 'EKCH', 'ESSA', 'ENGM', 'EPWA', 'LKPR', 'LHBP', 'LROP', 'LGAV', 'LEPA', 'LCLK', 'LTFM', 'EIDW', 'LSGG'] },

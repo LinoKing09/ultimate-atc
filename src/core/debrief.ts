@@ -1,4 +1,4 @@
-import { curfewSubjects } from './curfewText';
+import { curfewStart, curfewSubjects } from './curfewText';
 import type { Simulation, Stats } from './simulation';
 import { minutesToHhmm } from './time';
 
@@ -97,7 +97,7 @@ export function debrief(sim: Simulation): Debrief {
   }
   const night = sim.config.scenario?.nightRules ? sim.config.airport.nightRestrictions : undefined;
   if (s.curfewMissed > 0 && night) {
-    tips.push(`With night rules, get the ${curfewSubjects(night)} out first in the last half hour before the curfew: one still on the ground at ${minutesToHhmm(night.departures.from)} local goes back to its stand.`);
+    tips.push(`With night rules, get the ${curfewSubjects(night)} out first in the last half hour before the curfew: one still on the ground at ${minutesToHhmm(curfewStart(night))} local goes back to its stand.`);
   }
   if (s.readbackErrorsMissed > 0) tips.push('Listen to every read-back - the squawk in a clearance, the holding point in a taxi clearance - and correct a wrong one ("negative, squawk 2312", "negative, taxi to holding point B").');
   if (s.blockedTransmissions >= 2 && s.blockedAnswered < s.blockedTransmissions / 2) tips.push('Two pilots blocked each other now and then and called again on their own: answer a blocked transmission (the squeal) at once with "blocked, say again" - the button in the message window - and they call one after the other.');

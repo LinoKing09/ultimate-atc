@@ -44,9 +44,16 @@ export function slotName(sim: Simulation): 'CTOT' | 'EDCT' {
   return sim.faa ? 'EDCT' : 'CTOT';
 }
 
-/** Who gives the slots: the Network Manager (Eurocontrol), at US airports the Command Center (ATCSCC). */
+/**
+ * Who gives the slots: in Europe the Network Manager (EUROCONTROL), at US airports the Command Center (ATCSCC), in
+ * Thailand the Bangkok ATFMU (AEROTHAI, AIP Thailand ENR 1.9); elsewhere the flow management unit.
+ */
 export function slotIssuer(sim: Simulation): string {
-  return sim.faa ? 'the Command Center' : 'the Network Manager';
+  const icao = sim.config.airport.icao;
+  if (sim.faa) return 'the Command Center';
+  if (/^[EL]/.test(icao)) return 'the Network Manager';
+  if (icao.startsWith('VT')) return 'the Bangkok ATFMU';
+  return 'flow management';
 }
 
 /** The latest take-off after the slot time (s): CTOT +10 minutes, EDCT +5 minutes. */

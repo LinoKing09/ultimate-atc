@@ -34,7 +34,7 @@ The simulator shows a condensed version of this page as the **airport briefing**
 - intersection C (AIP: 10 1461 m, 28 1289 m) is published but not used for departures (SOP),
 - the helicopter stands H1-H4 are drawn (helipads), helicopters are not simulated; the current aerodrome chart (AMDT 10/26) numbers H1-H3 from east to west (H3 west), the older ground movement chart the other way round,
 - SIDs: the RNAV SIDs BOLSI, ERETO, RODIS, SUKAD and SULUS (G = runway 28, C = runway 10; the numbers change with the AIRAC cycle), see [SIDs](#sids); the local training SID ERL and the conventional NUB SIDs for non-RNAV aircraft are not modelled,
-- traffic: estimated operator shares, about 60 % of Stuttgart's movements per density step (`rateFactor` 0.6); the traffic by time of day is an estimated profile (*Night curfew*, see [simulation model](../simulation.md#traffic-generation)).
+- traffic: estimated operator shares, about 60 % of Stuttgart's movements per density step (`rateFactor` 0.6); the traffic by time of day is an estimated profile (*Nuremberg*, see [simulation model](../simulation.md#traffic-generation)): Nuremberg has no night ban - quieter aircraft may take off and land at night (the noise rules of 1997/2006 with their list of preferred types), holiday flights leave from the early morning; so the simulator has no night flying restrictions here.
 
 **Never use this simulator for real-world navigation.**
 

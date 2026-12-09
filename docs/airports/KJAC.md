@@ -31,7 +31,8 @@ The only commercial airport inside a US national park, at 6451 ft between the Te
 - the **parking positions** are the eleven of OpenStreetMap (1-11 along taxiway A, about 45 m apart: up to code C); no parking positions are published. The **South GA ramp** and the **FBO ramp** (part of the one apron area OpenStreetMap calls "Commercial Ramp") are drawn, without parking positions: business jets park on 1-11,
 - the **de-icing pad** at the north end of A (B, B1, B2 around it) is drawn, not used; its links to A are drawn too,
 - one **Ground** position: clearance delivery and ground control share 124.55, so Jackson Ground gives the clearances. **Salt Lake Center** (133.25, Jackson RCAG) works the departures and arrivals,
-- the **tower hours** (0700-2130 local; class E / CTAF outside them), the noise abatement procedures for departures on runway 19, the density altitude (longer take-off runs) and the winter conditions are not modelled,
+- the **voluntary noise curfew** of the airport (no landings or take-offs 21:30-07:00 local, for all aircraft; [Jackson Hole Airport](https://www.jacksonholeairport.com/noise/)) is applied with the night flying restrictions of a scenario - the operators keep to it, the messages say it is voluntary; the **tower hours** are the same (0700-2130 local; class E / CTAF outside them): the simulator has no traffic outside them only with the night rules or the traffic by time of day,
+- the noise abatement procedures for departures on runway 19, the density altitude (longer take-off runs) and the winter conditions are not modelled,
 - the obstacle departures **GEYSER SIX** (runway 1) and **TETON THREE** (runway 19) can be cleared but are not planned automatically,
 - traffic: estimated operator shares (SkyWest flying for United and Delta about a quarter, business jets about a quarter), 60 % of Stuttgart's movements per density step (`rateFactor` 0.6).
 

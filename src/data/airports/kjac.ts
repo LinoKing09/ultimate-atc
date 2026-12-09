@@ -17,7 +17,7 @@ import { MOUNTAIN_RESORT } from '../trafficProfiles';
  * Simplifications: the South GA ramp and the FBO ramp (part of the one apron area OpenStreetMap calls "Commercial
  * Ramp") have no parking positions in OpenStreetMap and none are published: drawn, business jets park on positions
  * 1-11; the de-icing pad at the north end of A is drawn,
- * not used; the tower hours (0700-2130 local) are not modelled.
+ * not used. The tower hours (0700-2130 local) are those of the voluntary noise curfew (night rules).
  */
 
 /** A position of the commercial ramp (OpenStreetMap 1-11, about 45 m apart: up to the B737-900 / A321). */
@@ -91,6 +91,15 @@ export const KJAC: AirportData = {
   // 13° E in 2005, 0.1° W per year (airport diagram).
   magneticVariation: 11,
   timeZone: 'America/Denver',
+  // Voluntary noise curfew of the airport: no landings or take-offs 21:30-07:00 local, by any aircraft (federal law
+  // does not let the airport enforce it; the operators keep to it, a handful of flights a year do not). The tower is
+  // open 07:00-21:30 as well (class E / CTAF outside).
+  nightRestrictions: {
+    departures: { from: 21 * 60 + 30, until: 7 * 60 },
+    landings: { from: 21 * 60 + 30, until: 7 * 60 },
+    voluntary: true,
+    source: 'Jackson Hole Airport: voluntary noise curfew 9:30 pm - 7:00 am for all aircraft (jacksonholeairport.com/noise)',
+  },
   // Runway 19 is the calm-wind runway and the only one with an ILS (estimate: about 75 % of the operations).
   wind: { primaryShare: 0.75, primary: [140, 260], secondary: [320, 80] },
   transitionAltitudeFt: 18000,

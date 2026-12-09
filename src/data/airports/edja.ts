@@ -230,6 +230,17 @@ export const EDJA: AirportData = {
   elevationFt: 2079,
   magneticVariation: 4.1,
   timeZone: 'Europe/Berlin',
+  // Operating hours (Allgäu Airport, Flugbetriebszeiten): scheduled departures until 22:00 local, delayed ones (scheduled
+  // before 22:00) until 23:00; scheduled landings until 22:30, of based aircraft and from hub airports until 23:00 (the
+  // simulator: every landing - the airlines are based here), delayed landings of airlines until 23:30 (PPR); for every
+  // aircraft. Opens at 06:00.
+  nightRestrictions: {
+    departures: { from: 22 * 60, until: 6 * 60 },
+    delayedDeparturesUntil: 23 * 60,
+    landings: { from: 23 * 60, until: 6 * 60 },
+    delayedLandingsUntil: 23 * 60 + 30,
+    source: 'Allgäu Airport Memmingen: Flugbetriebszeiten (operating hours), December 2025',
+  },
   // Westerly winds prevail (runway 24); estimate.
   wind: { primaryShare: 0.65, primary: [200, 280], secondary: [20, 100] },
   transitionAltitudeFt: 5000,

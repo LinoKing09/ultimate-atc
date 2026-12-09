@@ -13,7 +13,7 @@ import { CLEARANCE_LEAD_S, CTOT_EARLY_S, departureFrequency, execClearance, exec
 import { destinationName } from '../data/destinations';
 import type { Simulation, TransmitResult } from './simulation';
 import { TOW_PARK_MAX_S, TOW_PARK_MIN_S, locationOf, maybeStartTow } from './vehicles';
-import { curfewDepartures } from './curfewText';
+import { curfewDepartures, curfewName } from './curfewText';
 import { curfewCall, departureAllowed, needsCurfewRoute, nightRules } from './night';
 import { minutesToHhmm } from './time';
 import { lvpInForce } from './met';
@@ -687,7 +687,7 @@ function execTower(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
       // Night curfew: no departure (of a jet, at some airports) in it - the crew knows the airport rules.
       if (!departureAllowed(sim, ac)) {
         const r = nightRules(sim);
-        return { unable: `unable, night curfew, ${r ? curfewDepartures(r) : 'departures'} are not permitted until ${r ? minutesToHhmm(r.departures.until) : '0600'} local` };
+        return { unable: `unable, ${r ? curfewName(r) : 'night curfew'}, ${r ? curfewDepartures(r) : 'departures'} are not permitted until ${r ? minutesToHhmm(r.departures.until) : '0600'} local` };
       }
       // Thunderstorm overhead: no take-off into windshear; the crew waits until it has passed.
       if (c.type === 'takeoff' && takeoffsSuspended(sim)) {

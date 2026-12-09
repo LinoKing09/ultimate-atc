@@ -1,7 +1,7 @@
 import type { AirportData } from '../../core/airport/types';
 import { EDDN_LAYOUT } from './eddn.layout';
 import { buildLayout, exitVia, type StandSpec } from './osmLayout';
-import { EUROPE_CURFEW } from '../trafficProfiles';
+import { NUREMBERG } from '../trafficProfiles';
 
 /**
  * Nuremberg (EDDN), Albrecht Dürer Airport.
@@ -209,7 +209,7 @@ export const EDDN: AirportData = {
   traffic: {
     source: 'Nuremberg Airport route network, operator shares estimated',
     // Traffic by time of day (the option): see trafficProfiles.ts.
-    daily: EUROPE_CURFEW,
+    daily: NUREMBERG,
     rateFactor: 0.6,
     operators: [
       { airline: 'EWG', weight: 22, types: ['A319', 'A320', 'A20N'], destinations: ['LEPA', 'LEPA', 'EDDH', 'EDDB', 'EDDL', 'GCLP', 'LGIR', 'LTAI', 'LIRF'] },

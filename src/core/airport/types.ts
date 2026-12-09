@@ -251,14 +251,21 @@ export interface DeicingPadData {
  * (23:00 = 1380, 24:00 = 1440, 06:00 = 360).
  */
 export interface NightRestrictions {
-  /** No departures from ... until ... (local). */
+  /**
+   * No departures from ... until ... (local). With `delayedDeparturesUntil`, `from` is the end of the scheduled
+   * departures (Memmingen: 22:00) and delayed ones may still take off until then.
+   */
   departures: { from: number; until: number };
+  /** Delayed departures (scheduled before `departures.from`) may take off until this time (local); the curfew starts then. */
+  delayedDeparturesUntil?: number;
   /** Only jets are subject to the departure curfew (turboprops may still take off); without it every aircraft is. */
   jetsOnly?: boolean;
   /** No landings from ... until ... (local); without it landings are allowed at any time (San Diego). */
   landings?: { from: number; until: number };
   /** Delayed landings (scheduled before `landings.from`) are allowed until this time (local). */
   delayedLandingsUntil?: number;
+  /** A voluntary curfew the operators keep to (Jackson Hole): the simulator applies it all the same, the wording says so. */
+  voluntary?: boolean;
   /** Where the rules come from. */
   source: string;
 }

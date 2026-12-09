@@ -10,13 +10,23 @@ import type { DailyTraffic } from '../core/airport/types';
 // Hour (local):                      0     1     2     3     4     5     6     7     8     9    10    11    12    13    14    15    16    17    18    19    20    21    22    23
 
 /**
- * A German airport with a night curfew (Stuttgart, Nuremberg, Bremen, Memmingen): the based aircraft leave in a
- * morning wave from 06:00 and come back in an evening wave until the curfew; no movements at night.
+ * A German airport with a night curfew (Stuttgart, Bremen, Memmingen): the based aircraft leave in a morning wave from
+ * 06:00 and come back in an evening wave until the curfew; no movements at night.
  */
 export const EUROPE_CURFEW: DailyTraffic = {
   source: 'Estimated: morning departure wave of the based aircraft from 06:00, evening arrival wave until the night curfew',
   departures: [0, 0, 0, 0, 0, 0, 1.5, 1.3, 1.0, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 1.0, 1.0, 1.0, 1.0, 0.9, 0.8, 0.6, 0.3, 0],
   arrivals: [0, 0, 0, 0, 0, 0, 0.2, 0.6, 0.9, 1.0, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 1.0, 1.0, 1.0, 1.0, 1.1, 1.3, 1.1, 0.3],
+};
+
+/**
+ * Nuremberg: no night ban (quieter aircraft may fly at night) - holiday flights leave from the early morning (some at
+ * 03:00), the late arrivals come until midnight.
+ */
+export const NUREMBERG: DailyTraffic = {
+  source: 'Estimated: no night ban - holiday departures from the early morning (some at 03:00), a morning wave at 06:00, late arrivals until midnight',
+  departures: [0.2, 0.1, 0.2, 0.3, 0.4, 0.9, 1.4, 1.2, 1.0, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 1.0, 1.0, 1.0, 1.0, 0.9, 0.8, 0.6, 0.4, 0.3],
+  arrivals: [0.5, 0.3, 0.2, 0.1, 0.1, 0.2, 0.3, 0.6, 0.9, 1.0, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 1.0, 1.0, 1.0, 1.0, 1.1, 1.2, 1.0, 0.8],
 };
 
 /**
@@ -78,11 +88,14 @@ export const SAN_DIEGO: DailyTraffic = {
   arrivals: [0.3, 0.1, 0, 0, 0, 0.05, 0.2, 0.5, 0.8, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.9, 0.8, 0.6],
 };
 
-/** Jackson Hole: early departures to the hubs, arrivals from late morning to the evening, nothing at night. */
+/**
+ * Jackson Hole: nothing in the voluntary noise curfew (21:30-07:00, the tower hours as well), the first departures to
+ * the hubs at 07:00, arrivals from late morning to the evening.
+ */
 export const MOUNTAIN_RESORT: DailyTraffic = {
-  source: 'Estimated: early departures to the hubs (Denver, Salt Lake City), arrivals from late morning to the evening, business jets by day',
-  departures: [0, 0, 0, 0, 0, 0, 0.4, 0.9, 1.0, 0.9, 0.9, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.9, 0.7, 0.5, 0.3, 0.1, 0, 0],
-  arrivals: [0, 0, 0, 0, 0, 0, 0, 0.3, 0.7, 0.9, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.9, 0.8, 0.6, 0.4, 0.2, 0],
+  source: 'Estimated: voluntary curfew and tower hours 21:30-07:00, first departures to the hubs (Denver, Salt Lake City) at 07:00, arrivals from late morning to the evening, business jets by day',
+  departures: [0, 0, 0, 0, 0, 0, 0, 1.2, 1.1, 0.9, 0.9, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.9, 0.7, 0.5, 0.3, 0.1, 0, 0],
+  arrivals: [0, 0, 0, 0, 0, 0, 0, 0.3, 0.7, 0.9, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.9, 0.8, 0.6, 0.3, 0, 0],
 };
 
 /** Phuket: a holiday airport open around the clock - busy all day, long-haul flights at night as well. */

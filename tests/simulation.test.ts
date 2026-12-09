@@ -91,7 +91,8 @@ describe('arrival flow', () => {
     const ac = sim.traffic.spawnArrival(4, { callsign: 'EWG7TK', type: 'A320' }) as Aircraft;
     expect(ac.phase).toBe('approach');
     expect(runUntil(sim, () => ac.request === 'taxiIn', 400)).toBe(true);
-    expect(lastPilotMessage(sim, 'EWG7TK')).toMatch(/vacated runway 25 via [A-G]/);
+    // (Runway 25 with 13 kt tailwind in this session: the roll-out is longer, up to H.)
+    expect(lastPilotMessage(sim, 'EWG7TK')).toMatch(/vacated runway 25 via [A-H]/);
     const stand = ac.assignedStand!;
     expect(stand).toBeDefined();
     sim.transmit(`EWG7TK taxi to stand ${stand}`);

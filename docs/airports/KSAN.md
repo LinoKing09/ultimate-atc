@@ -64,7 +64,7 @@ West traffic (27) is used most of the time; east traffic (9) only with more than
 | **B** | Along the south side of the runway, from B1 (27 end) to B10 (9 end); the terminals lie south of it |
 | **C** | Along the north side of the runway, from C1 to C6; the north apron and the cargo ramp lie north of it |
 | **A** | South of B in front of Terminal 1, with A3-A7 to B |
-| **B1-B10, C1-C6** | Connectors to the runway, named like their holding positions: `hold short of runway 27 at B4`. B4 / C4 and B6 / C6 are crossings |
+| **B1-B10, C1-C6** | Connectors to the runway, named like their holding positions: `hold short of runway 27 at B4`. B4 / C4 and B6 / C6 are crossings. B7 and B8 leave the runway at about 30° (B2 at about 40° for runway 9): rapid exits in the simulator (exit speed 20-28 kt) |
 | **D, F, H, J** | North side: to the cargo and general aviation ramps |
 | **P, X** | Terminal 2 West and the west remote positions |
 
@@ -83,4 +83,4 @@ Wide-bodies (B787 to London, A350 to Frankfurt, Hawaiian A330, cargo B767) have 
 - **Clearances:** "cleared to ... airport, PADRZ2 departure, then as filed, climb via SID except maintain 5000, departure frequency 125.15, squawk 1234". Pre-departure clearances (PDC) by datalink like the DCL elsewhere. There is no start-up approval: when ready, the crew asks Delivery for the Ground frequency and calls Ground "ready to push".
 - **SIDs:** runway 27 **PADRZ2** (north, west; departure 119.6) or **ZZOOO4** (east, south; 125.15); runway 9 **ECHHO2** (north-west), **MMOTO2** (oceanic) or **SAYOW2** (east), all 124.35.
 - **Taxi:** "runway 27, taxi via B" - the runway is the clearance limit; departures 27 to B1 (south side) or C1 (north apron), departures 9 to B10 / B9.
-- **Arrivals 27** vacate to the south at B5-B10 (Terminal 2 at the west end, Terminal 1 via A) or to the north at C5 / C6 (north apron, crossing back at B6 / C6 for the terminals). Crews report "clear of runway 27 at B5".
+- **Arrivals 27** vacate to the south at B5-B10 (Terminal 2 at the west end, Terminal 1 via A) or to the north at C5 / C6 (north apron, crossing back at B6 / C6 for the terminals). Most airliners make the rapid exit B8 or roll on to B9, some regional jets make B7 (with the usual westerly sea breeze on the nose); Terminal 2 arrivals roll on to B9 or B10. Crews report "clear of runway 27 at B5".

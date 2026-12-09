@@ -3,6 +3,7 @@ import { Airport } from '../src/core/airport/airport';
 import { altimeterOf, formatMetar, qnhFromAltimeter } from '../src/core/met';
 import { faaStyle } from '../src/core/phraseology/faa';
 import { parseTransmission } from '../src/core/phraseology/parser';
+import { KT_TO_MS } from '../src/core/geo';
 import { Simulation } from '../src/core/simulation';
 import { KSAN } from '../src/data/airports/ksan';
 import { createBot } from './bot';
@@ -62,18 +63,38 @@ describe('San Diego (KSAN) after the FAA airport diagram', () => {
     expect(sim.atisDifferences.filter((d) => d.startsWith('altimeter'))).toEqual([]);
   });
 
+  /** The exit an arrival on runway 27 takes (AI Tower, no other traffic), with its touchdown speed. */
+  const landing27 = (callsign: string, type: string, stand: string, seed: number) => {
+    const sim = new Simulation({ airport: KSAN, position: 'GND', runway: '27', density: 'medium', seed, events: false, generateTraffic: false });
+    const ac = sim.traffic.spawnArrival(6, { callsign, type, stand })!;
+    let touchdownKt = 0;
+    for (let t = 0; t < 1200 && ac.phase !== 'taxi'; t++) {
+      sim.tick(1);
+      if (ac.phase === 'landing' && !touchdownKt) touchdownKt = ac.speed / KT_TO_MS;
+    }
+    expect(ac.phase, callsign).toBe('taxi');
+    return { exit: ac.exitName, touchdownKt, wind: sim.windComponents('27', sim.observedWind).headwind, gust: (sim.observedWind.gustKt ?? 0) - sim.observedWind.speedKt };
+  };
+
   it('arrivals on runway 27 for Terminal 2 roll on to B9 or B10 instead of taxiing back west on B against the departures', () => {
-    const exitOf = (callsign: string, type: string, stand: string, seed: number) => {
-      const sim = new Simulation({ airport: KSAN, position: 'GND', runway: '27', density: 'medium', seed, events: false, generateTraffic: false });
-      const ac = sim.traffic.spawnArrival(6, { callsign, type, stand })!;
-      for (let t = 0; t < 1200 && ac.phase !== 'taxi'; t++) sim.tick(1);
-      expect(ac.phase, callsign).toBe('taxi');
-      return ac.exitName;
-    };
     // These used to turn off at B7 (the wide-body, braking hard for the first exit leading on to its stand) or B8.
-    expect(exitOf('JAL378', 'B788', '51', 3)).toBe('B10');
-    expect(exitOf('QXE2001', 'DH8D', '45', 4)).toBe('B10');
-    expect(['B9', 'B10']).toContain(exitOf('QXE2002', 'DH8D', '33', 5));
+    expect(landing27('JAL378', 'B788', '51', 3).exit).toBe('B10');
+    expect(landing27('QXE2001', 'DH8D', '45', 4).exit).toBe('B10');
+    expect(['B9', 'B10']).toContain(landing27('QXE2002', 'DH8D', '33', 5).exit);
+  });
+
+  it('arrivals touch down below their approach speed (flare, headwind) and make the rapid exits B7 and B8', () => {
+    // An A320 (approach speed 135 kt): 5 kt less in the flare, less the headwind (plus a gust increment).
+    // (Measured in the first second of the roll-out: up to a few knots less.)
+    const a320 = landing27('SWA1', 'A320', '5', 1);
+    const expected = 135 - 5 - a320.wind + Math.max(0, a320.gust);
+    expect(a320.wind).toBeGreaterThan(3);
+    expect(a320.touchdownKt).toBeLessThanOrEqual(expected + 0.5);
+    expect(a320.touchdownKt).toBeGreaterThan(expected - 3);
+    // Terminal 1 (a short way from B7 and B8 via A): regional jets now and then make B7, airliners B8 - none did before.
+    const exits = (type: string) => [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => landing27(`TST${seed}`, type, '5', seed).exit);
+    expect(exits('E75L')).toContain('B7');
+    expect(exits('A320')).toContain('B8');
   });
 
   it('runs an hour of traffic on each runway (scripted Ground, AI Tower) without collisions', () => {

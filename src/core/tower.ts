@@ -42,6 +42,10 @@ const EXIT_DECEL = 1.0;
 /** After a rejected take-off the crew slows to this speed at once and rolls to the next exit (m/s). */
 const REJECT_ROLL_SPEED = 25 * KT_TO_MS;
 const TOUCHDOWN_DISTANCE = 350; // metres past the threshold
+/** Speed lost in the flare, between the threshold and the touchdown (kt). */
+const FLARE_LOSS_KT = 5;
+/** Gust increment crews keep to the touchdown, at most (kt). */
+const MAX_GUST_INCREMENT_KT = 15;
 const LINEUP_DISTANCE = 50; // metres along the runway from the entry point
 const TAKEOFF_ACCEL = 2.0; // m/s^2
 /**
@@ -422,7 +426,14 @@ export class TowerAI {
     // approach speed), or an instructed speed until the given distance.
     const p = this.profileOf(ac);
     const distNm = this.sim.distanceToThresholdNm(ac);
-    ac.speed = stepSpeedKt(ac.speed / KT_TO_MS, targetSpeedKt(p, distNm, ac.speedRestriction), distNm, p, dt) * KT_TO_MS;
+    const past = this.sim.airport.runwayCoordinates(end, ac.pos).along - this.sim.airport.runwayCoordinates(end, end.threshold).along;
+    if (past > 0) {
+      // The flare: between the threshold and the touchdown point the ground speed falls to the touchdown speed.
+      const left = Math.max(1, TOUCHDOWN_DISTANCE - past);
+      ac.speed += (this.touchdownSpeed(ac, end) - ac.speed) * Math.min(1, (ac.speed * dt) / left);
+    } else {
+      ac.speed = stepSpeedKt(ac.speed / KT_TO_MS, targetSpeedKt(p, distNm, ac.speedRestriction), distNm, p, dt) * KT_TO_MS;
+    }
     moveFree(ac, dt);
     // The simulator's Approach hands the arrival to Tower; when you work Approach that is your job (radar.ts).
     if (ac.frequency === 'APP' && !radarActive(this.sim) && this.sim.distanceToThresholdNm(ac) <= (ac.approachHandoffNm ?? APP_HANDOFF_MAX_NM)) ac.frequency = this.sim.stationFor('tower');
@@ -604,6 +615,19 @@ export class TowerAI {
       const standing = o.phase === 'lineup' || o.phase === 'holding' || o.speed < 1;
       return !(standing && this.sim.airport.runwayCoordinates(end, o.pos).along < start - BEHIND_MARGIN_M);
     });
+  }
+
+  /**
+   * Ground speed at the touchdown (m/s): the final approach speed less what the flare costs and the headwind component
+   * of the surface wind (a tailwind adds to it), with the gust increment kept to the touchdown. The final approach
+   * itself is flown without wind.
+   */
+  private touchdownSpeed(ac: Aircraft, end: RunwayEnd): number {
+    const wind = this.sim.observedWind;
+    const head = this.sim.windComponents(end.name, wind).headwind;
+    const gust = Math.min(MAX_GUST_INCREMENT_KT, Math.max(0, (wind.gustKt ?? 0) - wind.speedKt));
+    const kt = ac.type.approachSpeedKt - FLARE_LOSS_KT - head + gust;
+    return Math.max(ac.type.approachSpeedKt * 0.6, kt) * KT_TO_MS;
   }
 
   private touchdown(ac: Aircraft): void {

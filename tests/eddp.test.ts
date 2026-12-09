@@ -59,8 +59,9 @@ function movements(runway: string, tower: boolean): { sim: Simulation; dep: Map<
       for (const b of finals) if (a !== b && a.runway !== b.runway) minDiagonalNm = Math.min(minDiagonalNm, distance(a.pos, b.pos) / M_PER_NM);
     }
     for (const a of s.aircraft) {
+      // An arrival counts for the runway it flew its approach to: also one that went around (runway occupied).
       const key = `${a.phase === 'takeoff' ? 'T' : 'L'}${a.callsign}`;
-      if ((a.phase !== 'takeoff' && a.phase !== 'landing') || seen.has(key)) continue;
+      if ((a.phase !== 'takeoff' && a.phase !== 'landing' && a.phase !== 'goAround') || seen.has(key)) continue;
       seen.add(key);
       const m = a.phase === 'takeoff' ? dep : arr;
       m.set(a.runway!, (m.get(a.runway!) ?? 0) + 1);

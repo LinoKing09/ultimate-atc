@@ -170,14 +170,15 @@ export const KSAN: AirportData = {
         { holdingPoint: 'C4', intersection: 'C4', fullLength: false, toraM: 1935 },
         { holdingPoint: 'B4', intersection: 'B4', fullLength: false, toraM: 1935 },
       ],
-      // Landing behind the displaced threshold: to the south (terminals) B5-B10, to the north C5 / C6.
+      // Landing behind the displaced threshold: to the south (terminals) B5-B10, to the north C5 / C6. B7 and B8 leave
+      // the runway at 30° and 28° (angled exits): rapid exits.
       exits: [
         exitVia(built, 'C5', 'HP.4781971018'),
         exitVia(built, 'B5', 'HP.10314075308'),
         exitVia(built, 'C6', 'HP.250937899'),
         exitVia(built, 'B6', 'HP.10314138034'),
-        exitVia(built, 'B7', 'HP.4781971178'),
-        exitVia(built, 'B8', 'HP.10314138521'),
+        exitVia(built, 'B7', 'HP.4781971178', { rapid: true }),
+        exitVia(built, 'B8', 'HP.10314138521', { rapid: true }),
         exitVia(built, 'B9', 'HP.2792117072'),
         exitVia(built, 'B10', 'HP.10314138226'),
       ],
@@ -202,14 +203,15 @@ export const KSAN: AirportData = {
         { holdingPoint: 'B5', intersection: 'B5', fullLength: false, toraM: 1300 },
         { holdingPoint: 'C5', intersection: 'C5', fullLength: false, toraM: 1300 },
       ],
-      // B2, C2 and C3 fork behind the holding point: both branches (west towards the terminals, east).
+      // B2, C2 and C3 fork behind the holding point: both branches (west towards the terminals, east). B2 leaves the
+      // runway at 39° (an angled exit): a rapid exit.
       exits: [
         exitVia(built, 'B4', 'HP.4781970865'),
         exitVia(built, 'C4', 'HP.4781970908'),
         exitVia(built, 'C3', 'HP.4781970815'),
         exitVia(built, 'C3', 'HP.4781970815', { next: 'C3.11' }),
-        exitVia(built, 'B2', 'HP.2802573451'),
-        exitVia(built, 'B2', 'HP.2802573451', { next: 'B2.4' }),
+        exitVia(built, 'B2', 'HP.2802573451', { rapid: true }),
+        exitVia(built, 'B2', 'HP.2802573451', { next: 'B2.4', rapid: true }),
         exitVia(built, 'C2', 'HP.2792117624'),
         exitVia(built, 'C2', 'HP.2792117624', { next: 'C2.6' }),
         exitVia(built, 'B1', 'HP.9098843217'),
@@ -268,7 +270,7 @@ export const KSAN: AirportData = {
         'One runway **9/27** (9401 ft / 2865 m, 200 ft wide), both thresholds displaced (9: 1000 ft, 27: 1810 ft). **West traffic (27) is preferred**; east traffic (9) only with more than 10 kt tailwind on 27. Runway 27 has no ILS: LOC and RNAV approaches over downtown.',
         'Taxiways: **B** along the south side of the runway (terminals), **C** along the north side, **A** in front of Terminal 1. Connectors B1-B10 and C1-C6 carry the names of the holding positions: `hold short of runway 27 at B4`; B4 / C4 and B6 / C6 are crossings.',
         'Departures 27 from **B1** (south) or **C1** (north) - full length - or the intersections C2, C3, B2, C4 / B4; departures 9 from **B10** / **B9**, intersections B8, B7, B6, B5 / C5. West traffic: departures east on B and C (simulator convention); A both ways.',
-        'Arrivals 27 vacate to the south at B5-B10 (Terminal 2 at the west end - its arrivals roll on to B9 or B10 and taxi on with the flow; Terminal 1 via A), to the north at C5 / C6 (north apron).',
+        'Arrivals 27 vacate to the south at B5-B10 - B7 and B8 are angled (rapid) exits, some regional jets make B7, most airliners B8 or B9 (Terminal 2 at the west end: its arrivals roll on to B9 or B10 and taxi on with the flow; Terminal 1 via A) - and to the north at C5 / C6 (north apron).',
         'SIDs: runway 27 **PADRZ2** (north, west) or **ZZOOO4** (east, south); runway 9 **ECHHO2** (north-west), **MMOTO2** (oceanic) or **SAYOW2** (east). All "climb via SID"; SoCal Departure 119.6 (PADRZ), 125.15 (ZZOOO) or 124.35 (east traffic).',
       ],
     },

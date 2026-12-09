@@ -547,7 +547,8 @@ export const EDDS: AirportData = {
   // departures 23:00-06:00 local, no landings 23:30-06:00; delayed landings scheduled before 23:30 until 24:00.
   // Exceptions (emergencies, mail flights, permits) are not modelled - see docs/airports/EDDS.md.
   nightRestrictions: {
-    jetDepartures: { from: 23 * 60, until: 6 * 60 },
+    departures: { from: 23 * 60, until: 6 * 60 },
+    jetsOnly: true,
     landings: { from: 23 * 60 + 30, until: 6 * 60 },
     delayedLandingsUntil: 24 * 60,
     source: 'AIP Germany AD 2 EDDS 2.20 (2.1); Flughafen Stuttgart, night flying restrictions',

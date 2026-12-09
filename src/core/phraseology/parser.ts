@@ -73,6 +73,10 @@ const VOICE_FIXES: [string, string][] = [
   ['sea tot', 'ctot'],
   ['c tot', 'ctot'],
   ['see tot', 'ctot'],
+  // US: the expect departure clearance time (EDCT) is the slot.
+  ['expect departure clearance time', 'ctot'],
+  ['e d c t', 'ctot'],
+  ['edct', 'ctot'],
   ['stand by', 'standby'],
   ['fox trot', 'foxtrot'],
   ['x ray', 'xray'],

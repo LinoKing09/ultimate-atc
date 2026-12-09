@@ -35,7 +35,9 @@ const built = buildLayout(KJAC_LAYOUT, {
   },
   // A2 and A3 meet the runway at right angles with a fillet to either side (OpenStreetMap: one way along each
   // fillet, joined behind them): straight from the holding point to a runway node between the fillets, the fillets
-  // drawn; the two connections to A behind the holding position line stay, linked at the holding point.
+  // drawn; the two connections to A behind the holding position line stay, linked at the holding point. A2 also
+  // meets A head-on (the paved T junction between its fillets, which OpenStreetMap leaves out), right where the lane
+  // of position 7 leaves A across the ramp.
   addNodes: [
     ['RWY.A2C', 43.6039365, -110.7394033],
     ['RWY.A3C', 43.6093737, -110.73674],
@@ -48,6 +50,7 @@ const built = buildLayout(KJAC_LAYOUT, {
     ['RWY.A3C', 'RWY.A3.2', '01/19', 'runway'],
     ['HP.7909040186', 'HP.7909040176', 'A2', 'taxiway'],
     ['HP.7909040206', 'HP.7909040092', 'A3', 'taxiway'],
+    ['HP.7909040176', 'A.7', 'A2', 'taxiway'],
   ],
   drawOnly: [
     'RWY.A2>A2.1', 'A2.1>A2.2', 'A2.2>A2.3', 'RWY.A2.2>A2.7', 'A2.7>A2.8', 'A2.8>A2.9', 'A2.9>A2.3', 'A2.3>A2.4',
@@ -55,6 +58,17 @@ const built = buildLayout(KJAC_LAYOUT, {
   ],
   stands: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'].map(GATE),
 });
+
+/**
+ * A2 and A3 to A northwards (the first fillet) and southwards (the second one, behind the holding position line); A2
+ * also straight across A towards the ramp (an arrival for positions 6-8 vacates there: the fillets lead past them).
+ */
+const A2_EXITS = [
+  exitVia(built, 'A2', 'HP.7909040176', { next: 'A2.6' }),
+  exitVia(built, 'A2', 'HP.7909040176', { next: 'HP.7909040186' }),
+  { name: 'A2', path: ['RWY.A2C', 'HP.7909040176', 'A.7'], rapid: false },
+];
+const A3_EXITS = [exitVia(built, 'A3', 'HP.7909040092'), exitVia(built, 'A3', 'HP.7909040092', { next: 'HP.7909040206' })];
 
 /** NASR runway ends (the thresholds; none is displaced, the chevrons beyond them are blast pads). */
 const THR_01 = { lat: 43 + 35 / 60 + 57.0993 / 3600, lon: -(110 + 44 / 60 + 30.1912 / 3600) };
@@ -84,7 +98,7 @@ export const KJAC: AirportData = {
   // Long, cold winters (mean temperature of each month).
   climate: { monthlyMeanC: [-10, -8, -3, 2, 7, 11, 16, 15, 10, 3, -4, -9] },
   dataNotice:
-    'Layout from OpenStreetMap (© OpenStreetMap contributors, ODbL); runway, frequencies and procedures after the FAA airport diagram, departure procedures and NASR data (public domain). South GA and FBO ramps without parking positions; de-icing pad drawn, not used. Not for real-world navigation.',
+    'Layout from OpenStreetMap (© OpenStreetMap contributors, ODbL); runway, frequencies and procedures after the FAA airport diagram, departure procedures and NASR data (public domain). South GA and FBO ramps without parking positions; de-icing pad drawn, not used; the straight link from A2 across A to the ramp drawn by hand. Not for real-world navigation.',
   runways: [
     {
       name: '01/19',
@@ -118,7 +132,9 @@ export const KJAC: AirportData = {
         { holdingPoint: 'A4', intersection: 'A4', fullLength: true, toraM: 1920 },
         { holdingPoint: 'A3', intersection: 'A3', fullLength: false },
       ],
-      exits: [exitVia(built, 'A3', 'HP.7909040092'), exitVia(built, 'A2', 'HP.7909040176'), exitVia(built, 'A1', 'HP.7909040154')],
+      // A2 and A3 lead on to A both ways (a fillet to either side behind the holding position line): the crew takes the
+      // one towards its stand.
+      exits: [...A3_EXITS, ...A2_EXITS, exitVia(built, 'A1', 'HP.7909040154')],
     },
     {
       runway: '01',
@@ -127,7 +143,7 @@ export const KJAC: AirportData = {
         { holdingPoint: 'A1', intersection: 'A1', fullLength: true, toraM: 1920 },
         { holdingPoint: 'A2', intersection: 'A2', fullLength: false },
       ],
-      exits: [exitVia(built, 'A2', 'HP.7909040176'), exitVia(built, 'A3', 'HP.7909040092'), exitVia(built, 'A4', 'HP.6225417132')],
+      exits: [...A2_EXITS, ...A3_EXITS, exitVia(built, 'A4', 'HP.6225417132')],
     },
   ],
   sids: [

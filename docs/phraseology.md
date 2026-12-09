@@ -338,7 +338,7 @@ The crew queries what it cannot fly: an altitude above the transition altitude (
 | `cleared to Frankfurt, ETASA4B departure, flight planned route, climb via SID to altitude 5000 feet, squawk 2312` | IFR clearance (German form; the short form `cleared to Frankfurt via ETASA4B departure, climb 5000 feet, squawk 2312` works too). Clearance limit: destination name (`Frankfurt`, `Paris Charles de Gaulle`) or ICAO code (`EDDF`). SID: designator, also spelled (`echo tango alpha sierra alpha four bravo`). Optional: `runway 25`, `CTOT 1435`. Altitude: `5000 feet`, `five thousand feet`, `flight level 70`, also after `maintain`. Also `..., ETASA4B departure, ...` without `via`. |
 | `readback correct` / `read back correct` | Confirms a readback |
 | `squawk 2312` / `negative, squawk 2312` | Assigns (or corrects) a squawk code (octal digits 0-7) |
-| `CTOT 1435` / `slot 1435` | Tells the crew its calculated take-off time |
+| `CTOT 1435` / `slot 1435` | Tells the crew its calculated take-off time (at US airports `EDCT 1435` / `expect departure clearance time 1435`) |
 | `start-up approved` | Start-up (needs the clearance) |
 | `contact ground 118.605` | Hand-off to Ground (needs the clearance) |
 
@@ -560,6 +560,8 @@ At US airports (`phraseology: 'faa'` in the airport data, so far San Diego KSAN)
 | `request pushback` / `request push and start` | `ready to push` |
 | `QNH 1018`, `CTOT 1234` | `altimeter 3006`, `EDCT 1234` |
 | `Radar 125.150, goodbye` | `Departure 125.150, goodbye` (frequencies spoken with "point") |
+
+**Slots:** a departure slot is an **EDCT** (expect departure clearance time) from the Command Center - the column, the clearance (`..., EDCT 1435`) and the messages say EDCT - and the take-off must be within **5 minutes either side** of it (a CTOT allows -5 / +10 minutes).
 
 **No start-up approval:** after the clearance, the crew calls Delivery when ready - `stand 36, ready to push, request frequency` - and you hand it to Ground (`contact ground`), where it calls `ready to push`. Datalink clearances are called **PDC** (pre-departure clearance).
 

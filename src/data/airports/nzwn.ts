@@ -247,7 +247,8 @@ export const NZWN: AirportData = {
   climate: { monthlyMeanC: [18, 18, 17, 14, 12, 10, 10, 10, 11, 13, 14, 16] },
   // Curfew midnight to 06:00 local; international arrivals may still land until 01:00 (Wellington Airport).
   nightRestrictions: {
-    jetDepartures: { from: 0, until: 6 * 60 },
+    departures: { from: 0, until: 6 * 60 },
+    jetsOnly: true,
     landings: { from: 0, until: 6 * 60 },
     delayedLandingsUntil: 60,
     source: 'Wellington Airport noise curfew (midnight to 6 am, international arrivals until 1 am)',

@@ -186,6 +186,21 @@ export function updateSeparation(sim: Simulation): void {
     }
   }
 
+  // Longer circles: three or more aircraft waiting for each other (Nürnberg: one yields at a junction to an aircraft
+  // queueing behind a second, which in turn yields to the first). The one that yields to an aircraft that cannot
+  // move anyway (an aircraft stands on its path) goes first: the decision is turned round from the next step on -
+  // unless it stands nose to nose with an aircraft of the circle waiting for it (moving on would not clear its way).
+  for (const a of blocks.keys()) {
+    const circle: Aircraft[] = [];
+    for (let x: Aircraft | undefined = a; x && blocks.has(x) && !circle.includes(x) && circle.length < 8; x = blocks.get(x)?.by) circle.push(x);
+    if (circle.length < 3 || blocks.get(circle[circle.length - 1])?.by !== a) continue;
+    const noseToNose = (c: Aircraft) => circle.some((p) => blocks.get(p)!.by === c && blocks.get(p)!.physical && Math.abs(((p.heading - c.heading + 540) % 360) - 180) > 120);
+    const go = circle.filter((c) => !blocks.get(c)!.physical && blocks.get(blocks.get(c)!.by)?.physical && !noseToNose(c)).sort((p, q) => blocks.get(p)!.dist - blocks.get(q)!.dist)[0];
+    if (!go) continue;
+    yielding.set(blocks.get(go)!.by, go.callsign);
+    yielding.delete(go);
+  }
+
   for (const a of ground) {
     const blk = blocks.get(a);
     if (blk) {

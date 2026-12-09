@@ -1,7 +1,7 @@
 import type { AirportData } from '../core/airport/types';
 import { runwayChoices } from '../core/runways';
 import { closureProblems } from '../core/airport/validate';
-import { minutesToHhmm } from '../core/time';
+import { nightRulesSummary } from '../core/curfewText';
 import {
   EVENT_LABEL,
   MAX_EVENT_MINUTE,
@@ -231,7 +231,7 @@ export function showScenarioBuilder(airport: AirportData, initial?: string): Pro
           ...(night
             ? [
                 h('label', { text: 'Night restrictions' }),
-                h('label', {}, nightBox, ` no jet departures ${minutesToHhmm(night.jetDepartures.from)}-${minutesToHhmm(night.jetDepartures.until)}, no landings ${minutesToHhmm(night.landings.from)}-${minutesToHhmm(night.landings.until)} local${night.delayedLandingsUntil !== undefined ? ` (delayed flights until ${minutesToHhmm(night.delayedLandingsUntil)})` : ''}`),
+                h('label', {}, nightBox, ` ${nightRulesSummary(night)}`),
               ]
             : []),
           ...(pads.length

@@ -1,9 +1,9 @@
 import { approachProfile, stepSpeedKt, targetSpeedKt, timeOnFinalS, type ApproachProfile } from './approach';
-import { CTOT_EARLY_S, CTOT_LATE_S, hhmm } from './delivery';
+import { CTOT_EARLY_S, hhmm, slotIssuer, slotLateS, slotName } from './delivery';
 import { wantsFollowMe } from './vehicles';
 import type { RunwayEnd, TaxiNode } from './airport/airport';
 import { moveFree, type Aircraft } from './aircraft';
-import { KT_TO_MS, M_PER_FT, M_PER_NM, add, distance, headingDiff, headingOf, headingVector, length, scale, sub, type Vec2 } from './geo';
+import { KT_TO_MS, M_PER_FT, M_PER_NM, add, distance, dot, headingDiff, headingOf, headingVector, length, normalize, projectOnSegment, scale, sub, type Vec2 } from './geo';
 import { vacateStopS } from './holdShort';
 import { findRoute, isRouteError } from './airport/routing';
 import { Path } from './path';
@@ -37,6 +37,14 @@ const HARD_BRAKING_DECEL = 3.0;
  */
 const HARD_BRAKING_MIN_WINGSPAN_M = 52;
 const HARD_BRAKING_POCKET_WINGSPAN_M = 25;
+/** Firm braking (autobrake medium) for an earlier exit with the standard taxi flows (m/s^2). */
+const FIRM_BRAKING_DECEL = 2.5;
+/** ... when that exit shortens the way to the stand (roll-out and taxi) by at least this much (m). */
+const FIRM_BRAKING_GAIN_M = 400;
+/** An exit lane closer than this to a taxiway with a standard flow, about parallel, counts as that taxiway for the flow (m). */
+const FLOW_LANE_M = 25;
+/** An exit whose way on (roll-out and taxi) is this much longer than from a later one is a detour: the crew rolls on (m). */
+const DETOUR_M = 400;
 /** Slowing down to taxi speed behind the exit's holding point (m/s^2). */
 const EXIT_DECEL = 1.0;
 /** After a rejected take-off the crew slows to this speed at once and rolls to the next exit (m/s). */
@@ -652,13 +660,46 @@ export class TowerAI {
   }
 
   /**
-   * True if the taxi from the end of this exit to the stand can follow the standard taxi flows of the runway in use
-   * (always where there are none).
+   * True if the exit itself (behind the runway holding point) and the taxi from its end to the stand follow the
+   * standard taxi flows of the runway in use (always where there are none). The end of an exit that runs right beside
+   * a taxiway with a flow (closer than FLOW_LANE_M, about parallel) is on that taxiway for the traffic on it: San Diego
+   * 27, the angled exits B6, B8 and B9 end beside B heading west - against the departures - so they do not.
    */
   private followsFlows(path: string[], ac: Aircraft): boolean {
     const runway = this.sim.isRunwayInUse(ac.runway) ? ac.runway! : this.sim.runway;
-    if (!this.sim.airport.flowVectors(runway).size) return true;
+    const flows = this.sim.airport.flowVectors(runway);
+    if (!flows.size) return true;
+    for (let i = 2; i < path.length; i++) {
+      const a = this.sim.airport.node(path[i - 1]);
+      const b = this.sim.airport.node(path[i]);
+      const dir = normalize(sub(b.pos, a.pos));
+      const edge = a.edges.find((e) => e.from === b || e.to === b);
+      const flow = edge ? flows.get(edge.name.toUpperCase()) : undefined;
+      if (flow && dot(flow, dir) < -0.5) return false;
+      const mid = scale(add(a.pos, b.pos), 0.5);
+      for (const lane of this.flowLanes(runway)) {
+        if (dot(lane.flow, dir) < -0.5 && Math.abs(dot(lane.dir, dir)) > 0.85 && projectOnSegment(mid, lane.a, lane.b).dist < FLOW_LANE_M) return false;
+      }
+    }
     return this.onwardLength(path, ac, runway) < Infinity;
+  }
+
+  private flowLaneCache = new Map<string, { a: Vec2; b: Vec2; dir: Vec2; flow: Vec2 }[]>();
+
+  /** The straight pieces of the taxiways with a standard flow when this runway is in use, with their flow direction. */
+  private flowLanes(runway: string): { a: Vec2; b: Vec2; dir: Vec2; flow: Vec2 }[] {
+    let lanes = this.flowLaneCache.get(runway);
+    if (lanes) return lanes;
+    lanes = [];
+    const flows = this.sim.airport.flowVectors(runway);
+    for (const e of this.sim.airport.edges) {
+      const flow = flows.get(e.name.toUpperCase());
+      if (!flow) continue;
+      const pts = [e.from.pos, ...e.shape, e.to.pos];
+      for (let k = 1; k < pts.length; k++) if (distance(pts[k - 1], pts[k]) > 0.5) lanes.push({ a: pts[k - 1], b: pts[k], dir: normalize(sub(pts[k], pts[k - 1])), flow });
+    }
+    this.flowLaneCache.set(runway, lanes);
+    return lanes;
   }
 
   /**
@@ -699,7 +740,7 @@ export class TowerAI {
     ac.phase = 'landing';
     const here = sim.airport.runwayCoordinates(end, ac.pos).along;
     const v0 = ac.speed;
-    const all = sim.airport
+    let all = sim.airport
       .exits(end.name)
       // Closed taxiways (construction works) cannot be used to vacate.
       .filter((ex) => !sim.airport.closedTaxiways.has(ex.name.toUpperCase()))
@@ -720,6 +761,10 @@ export class TowerAI {
         const hp = sim.airport.node(c.ex.path[1]);
         return !sim.aircraft.some((o) => o !== ac && o.onGround && (distance(o.pos, stop) < 70 || o.stoppedAt?.nodeId === hp.id));
       });
+    // Nor one whose taxiway leads head-on into an aircraft taxiing out along it towards the runway (Memmingen 24: a
+    // departure on its way to holding point N) - Tower has the arrival roll on to another exit, if there is one ahead.
+    const clear = all.filter((c) => !this.exitAgainstTaxiing(c.ex.path, ac));
+    if (clear.some((c) => c.along > here + 5)) all = clear;
     const candidates = all.filter((c) => c.along > here + 5).sort((a, b) => a.along - b.along);
     let usable = candidates.filter((c) => c.ok);
     // A long landing roll: the first exit that could be made is passed.
@@ -728,7 +773,13 @@ export class TowerAI {
     const requested = ac.requestedExit ? usable.find((c) => c.ex.name.toUpperCase() === ac.requestedExit) : undefined;
     // Crews take an exit from which they can taxi on to their stand without turning around (some lead only
     // to taxiways too narrow for them).
-    const onward = usable.filter((c) => this.leadsToStand(c.ex.path, ac));
+    // ... but not one from which the way on (roll-out and taxi) is a detour, much longer than from a later exit (Jackson
+    // Hole 19: the northern fillet of A2 leads round the loop at B1 back to the terminal while the southern one is
+    // blocked by a departure starting up there - the crew rolls on to A1).
+    const leading = usable.filter((c) => this.leadsToStand(c.ex.path, ac));
+    const wayOn = (c: (typeof usable)[number]) => c.along + this.onwardLength(c.ex.path, ac);
+    const shortest = Math.min(...leading.map(wayOn));
+    const onward = leading.filter((c) => wayOn(c) <= shortest + DETOUR_M);
     // Where the airport has standard taxi flows, they plan an exit from which they taxi on with the flows, if they
     // can make one (San Diego, runway 27: Terminal 2 arrivals roll on to B9 or B10 instead of turning off early and
     // taxiing back west on B against the departures).
@@ -757,13 +808,37 @@ export class TowerAI {
     const last = candidates.filter((c) => c.along >= (candidates.at(-1)?.along ?? 0) - 1);
     // None of the exits it makes with normal braking leads on to a stand (a wide-body would end up in a pocket it
     // cannot turn out of, e.g. a holding area at the runway end): the crew brakes harder for the first one that does.
+    // So does every crew that cannot make any exit at all with its normal braking (rather than roll on into a pocket
+    // at the runway end, e.g. an airliner at Sylt onto L when D at the end is blocked).
     const pocket = (c: (typeof usable)[number]) => this.onwardLength(c.ex.path, { ...ac, assignedStand: undefined }) === Infinity;
-    const brakeHarder = ac.type.wingspanM > HARD_BRAKING_MIN_WINGSPAN_M || (ac.type.wingspanM > HARD_BRAKING_POCKET_WINGSPAN_M && usable.length > 0 && usable.every(pocket));
+    const brakeHarder = ac.type.wingspanM > HARD_BRAKING_MIN_WINGSPAN_M || !usable.length || (ac.type.wingspanM > HARD_BRAKING_POCKET_WINGSPAN_M && usable.every(pocket));
     // (The first of them from which it taxis on with the flows, if one is.)
-    const reachHard = onward.length || brakeNow || !brakeHarder ? [] : candidates.filter((c) => c.along - here >= (v0 * v0 - c.vExit * c.vExit) / (2 * HARD_BRAKING_DECEL) && this.leadsToStand(c.ex.path, ac));
+    // Without any exit it can make normally, braking harder pays off only for an exit from which the way on (roll-out
+    // and taxi) is shorter than from the exits at the runway end (Jackson Hole 19: on to A1 rather than hard for the
+    // northern fillet of A2 and round the loop at B1 back to the terminal; Sylt: hard for C rather than into L).
+    const endTotal = Math.min(...last.map((c) => c.along + this.onwardLength(c.ex.path, ac)));
+    const pays = (c: (typeof usable)[number]) => usable.length > 0 || ac.type.wingspanM > HARD_BRAKING_MIN_WINGSPAN_M || c.along + this.onwardLength(c.ex.path, ac) < endTotal;
+    const reachHard = onward.length || brakeNow || !brakeHarder ? [] : candidates.filter((c) => c.along - here >= (v0 * v0 - c.vExit * c.vExit) / (2 * HARD_BRAKING_DECEL) && this.leadsToStand(c.ex.path, ac) && pays(c));
     const hard = reachHard.filter((c) => this.followsFlows(c.ex.path, ac)).slice(0, 1);
     if (!hard.length) hard.push(...reachHard.slice(0, 1));
-    const pool0 = withFlow.length ? withFlow : onward.length ? onward : hard.length ? hard : usable.length ? usable : [...last.filter((c) => this.leadsToStand(c.ex.path, ac)), ...last].slice(0, 1);
+    // With standard taxi flows crews plan their exit by their stand: when the first exit they make normally from
+    // which they taxi on with the flows means a much longer way (roll-out and taxi) than an earlier one with the
+    // flows, they brake firmly (autobrake medium) for that one if they can make it (San Diego 27: Terminal 1 arrivals
+    // make the rapid exit B7 rather than roll on to B10 and taxi all the way back). Not on a long landing roll.
+    let firm: (typeof candidates)[number] | undefined;
+    const flowRunway = sim.isRunwayInUse(ac.runway) ? ac.runway! : sim.runway;
+    if (!requested && !brakeNow && !longRoll && usable.length && sim.airport.flowVectors(flowRunway).size) {
+      const total = (c: (typeof candidates)[number]) => c.along + this.onwardLength(c.ex.path, ac, flowRunway);
+      let best = (withFlow.length ? total(withFlow[0]) : Infinity) - FIRM_BRAKING_GAIN_M;
+      for (const c of candidates) {
+        if (withFlow.length && c.along >= withFlow[0].along) break;
+        if (c.along - here < (v0 * v0 - c.vExit * c.vExit) / (2 * FIRM_BRAKING_DECEL) || !this.followsFlows(c.ex.path, ac)) continue;
+        const t = total(c);
+        if (t < best) [firm, best] = [c, t];
+      }
+    }
+    const lastOnward = last.filter((c) => this.leadsToStand(c.ex.path, ac)).sort((a, b) => this.onwardLength(a.ex.path, ac) - this.onwardLength(b.ex.path, ac));
+    const pool0 = firm ? [firm] : withFlow.length ? withFlow : onward.length ? onward : hard.length ? hard : usable.length ? usable : [...lastOnward, ...last].slice(0, 1);
     const pool = pool0.filter((c) => !pool0.some((d) => d !== c && d.node === c.node && this.onwardLength(d.ex.path, ac) < this.onwardLength(c.ex.path, ac)));
     // Parallel runways: vacate on the side of the stand (not back across the runway).
     const stand = ac.assignedStand ? sim.airport.stand(ac.assignedStand) : undefined;
@@ -793,14 +868,30 @@ export class TowerAI {
     // is then vacated), then slows down gently to taxi speed.
     const sHp = path.marker(chosen.ex.path[1])?.s ?? path.length;
     const taxi = 10 * KT_TO_MS;
+    const profileDecel = chosen === firm ? FIRM_BRAKING_DECEL : decel;
     ac.speedLimit = (s) => {
       // Not faster than now - but at least taxi speed: an aircraft that re-plans standing still (its exit was
       // blocked) must get going again (with v0 = 0 it never moved).
-      if (s < sExit) return Math.min(Math.max(v0, taxi), Math.sqrt(vExit * vExit + 2 * decel * (sExit - s)), braking(s));
+      if (s < sExit) return Math.min(Math.max(v0, taxi), Math.sqrt(vExit * vExit + 2 * profileDecel * (sExit - s)), braking(s));
       const v = Math.min(vExit, braking(s));
       if (s < sHp) return Math.max(taxi, v);
       return Math.sqrt(Math.max(taxi * taxi, v * v - 2 * EXIT_DECEL * (s - sHp)));
     };
+  }
+
+  /**
+   * An aircraft taxiing (or vacating) on the ground will move along the exit path the other way: its path ahead,
+   * from the segment it is on, runs through two nodes of the exit in the opposite order.
+   */
+  private exitAgainstTaxiing(path: string[], ac: Aircraft): boolean {
+    const pairs = new Set(path.slice(1).map((id, i) => `${path[i]}>${id}`));
+    return this.sim.aircraft.some((o) => {
+      if (o === ac || !o.onGround || !o.path || (o.phase !== 'taxi' && o.phase !== 'vacating')) return false;
+      const markers = o.path.markers;
+      const next = markers.findIndex((m) => m.s >= o.s - 1);
+      const ids = markers.slice(next < 0 ? markers.length - 1 : Math.max(0, next - 1)).map((m) => m.id);
+      return ids.some((id, i) => i > 0 && pairs.has(`${id}>${ids[i - 1]}`));
+    });
   }
 
   /** Every edge of an exit path takes this wingspan. */
@@ -873,13 +964,23 @@ export class TowerAI {
     ac.speedLimit = undefined;
     ac.route = null;
     if (sim.userTower && ac.frequency === sim.stationFor('tower')) {
-      // You staff Tower: the crew reports vacated and waits for "contact ground".
+      // You staff Tower: the crew reports vacated and waits for "contact ground" - after a rejected take-off with what
+      // it needs (back to the stand for an inspection, or another departure): without a Ground of its own, Tower taxis it.
       const what = ac.rejectedTakeoff ? `${rejectedPhrase(ac)}, ` : ac.emergency === 'medical' ? 'PAN PAN, medical emergency, ' : '';
-      call(sim, ac, 'vacated', `${sim.tel(ac)}, ${what}runway ${ac.runway ?? this.end.name} vacated via ${ac.exitName ?? ''}`);
+      const next = ac.rejectedTakeoff ? (this.rejectedBackToStand(ac) ? ', we need to return to the stand' : ', problem solved, request taxi for another departure') : '';
+      call(sim, ac, 'vacated', `${sim.tel(ac)}, ${what}runway ${ac.runway ?? this.end.name} vacated via ${ac.exitName ?? ''}${next}`);
       return;
     }
     ac.frequency = sim.stationFor('ground');
     this.callGround(ac);
+  }
+
+  /** After a rejected take-off: true if the crew has to go back to the stand (an inspection); it then has one allocated. */
+  private rejectedBackToStand(ac: Aircraft): boolean {
+    if (!(ac.rejectReason?.toStand ?? true)) return false;
+    ac.returnToStand = true;
+    ac.assignedStand ??= this.sim.traffic.allocateStand(ac)?.id;
+    return true;
   }
 
   /**
@@ -892,9 +993,7 @@ export class TowerAI {
     const head = `${sim.stationName(ac.frequency)}, ${sim.tel(ac)}`;
     const via = `vacated runway ${ac.runway ?? this.end.name} via ${ac.exitName ?? ''}`;
     if (ac.rejectedTakeoff) {
-      if (ac.rejectReason?.toStand ?? sim.rng.chance(0.6)) {
-        ac.returnToStand = true;
-        ac.assignedStand = sim.traffic.allocateStand(ac)?.id;
+      if (this.rejectedBackToStand(ac)) {
         call(sim, ac, 'taxiIn', `${head}, ${rejectedPhrase(ac)}, ${via}, request taxi back to the stand`);
       } else {
         call(sim, ac, 'taxi', `${head}, ${rejectedPhrase(ac)}, problem solved, ${via}, request taxi for another departure`);
@@ -972,16 +1071,16 @@ export class TowerAI {
         const earlier = Math.round((sim.time + sim.rng.range(8 * 60, 15 * 60)) / 60) * 60;
         if (earlier < a.ctot) {
           a.ctot = earlier;
-          sim.system(`${a.callsign} is ready at the holding point: new CTOT ${hhmm(sim, a.ctot)} from the Network Manager.`, 'system', a.callsign);
+          sim.system(`${a.callsign} is ready at the holding point: new ${slotName(sim)} ${hhmm(sim, a.ctot)} from ${slotIssuer(sim)}.`, 'system', a.callsign);
         }
       }
-      if (sim.time <= a.ctot + CTOT_LATE_S) continue;
+      if (sim.time <= a.ctot + slotLateS(sim)) continue;
       const old = hhmm(sim, a.ctot);
       a.ctot = Math.round((sim.time + (ready ? sim.rng.range(8 * 60, 15 * 60) : sim.rng.range(20 * 60, 40 * 60))) / 60) * 60;
       a.ctotReadyPending = !ready && a.phase !== 'parked';
       sim.stats.slotsMissed++;
       sim.updateScore();
-      sim.system(`${a.callsign} missed its CTOT ${old} (window -5/+10 min). New CTOT ${hhmm(sim, a.ctot)} from the Network Manager.`, 'warning', a.callsign);
+      sim.system(`${a.callsign} missed its ${slotName(sim)} ${old} (window -${CTOT_EARLY_S / 60}/+${slotLateS(sim) / 60} min). New ${slotName(sim)} ${hhmm(sim, a.ctot)} from ${slotIssuer(sim)}.`, 'warning', a.callsign);
     }
   }
 
@@ -998,7 +1097,7 @@ export class TowerAI {
       const queue = sim.aircraft
         .filter((a) => a.frequency === sim.stationFor('tower') && a.phase === 'holding' && this.departureEnd(a).runway === end.runway)
         .filter((a) => a.ctot === undefined || sim.time + 35 + this.rollTime(a) >= a.ctot - CTOT_EARLY_S)
-        // Night curfew: no jet departure that would be airborne after it starts.
+        // Night curfew: no departure subject to it that would be airborne after it starts.
         .filter((a) => departureAllowed(sim, a, sim.time + 35 + this.rollTime(a)))
         .sort((a, b) => (a.holdingSince ?? 0) - (b.holdingSince ?? 0));
       const next = queue[0];
@@ -1256,7 +1355,7 @@ export class TowerAI {
       if (ac.ctot !== undefined && sim.time < ac.ctot - CTOT_EARLY_S) {
         sim.stats.slotsMissed++;
         sim.updateScore();
-        sim.system(`${ac.callsign} took off before its CTOT window (CTOT ${hhmm(sim, ac.ctot)}, window from ${hhmm(sim, ac.ctot - CTOT_EARLY_S)}): slot violation.`, 'warning', ac.callsign);
+        sim.system(`${ac.callsign} took off before its ${slotName(sim)} window (${slotName(sim)} ${hhmm(sim, ac.ctot)}, window from ${hhmm(sim, ac.ctot - CTOT_EARLY_S)}): slot violation.`, 'warning', ac.callsign);
       }
       ac.takeoffCleared = false;
       ac.immediateTakeoff = false;

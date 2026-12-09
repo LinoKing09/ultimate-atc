@@ -203,6 +203,11 @@ export class Frequency {
     return this.queue.some((q) => q.callsign === callsign);
   }
 
+  /** Removes the queued calls of a pilot that no longer apply (their `stillValid` says no). */
+  dropStale(callsign: string): void {
+    this.queue = this.queue.filter((q) => q.callsign !== callsign || !q.stillValid || q.stillValid());
+  }
+
   /** Removes queued (not yet spoken) transmissions of a pilot, e.g. after a frequency change. */
   cancel(callsign: string): void {
     this.queue = this.queue.filter((q) => q.callsign !== callsign);

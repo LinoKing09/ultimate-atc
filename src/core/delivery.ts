@@ -36,6 +36,23 @@ const CTOT_DELAY_MAX_S = 25 * 60;
 /** CTOT tolerance: take-off allowed from CTOT -5 to CTOT +10 minutes. */
 export const CTOT_EARLY_S = 5 * 60;
 export const CTOT_LATE_S = 10 * 60;
+/** EDCT tolerance (US): take-off within 5 minutes either side of the expect departure clearance time. */
+export const EDCT_LATE_S = 5 * 60;
+
+/** The departure slot's name: CTOT (calculated take-off time, an ATFM slot), at US airports EDCT. */
+export function slotName(sim: Simulation): 'CTOT' | 'EDCT' {
+  return sim.faa ? 'EDCT' : 'CTOT';
+}
+
+/** Who gives the slots: the Network Manager (Eurocontrol), at US airports the Command Center (ATCSCC). */
+export function slotIssuer(sim: Simulation): string {
+  return sim.faa ? 'the Command Center' : 'the Network Manager';
+}
+
+/** The latest take-off after the slot time (s): CTOT +10 minutes, EDCT +5 minutes. */
+export function slotLateS(sim: Simulation): number {
+  return sim.faa ? EDCT_LATE_S : CTOT_LATE_S;
+}
 /** A-CDM: estimated taxi-out time used to derive the TSAT from a CTOT (seconds). */
 const EXOT_S = 10 * 60;
 /** Minimum spacing between two TSATs for the same runway (pre-departure sequencer capacity), seconds. */

@@ -188,7 +188,7 @@ export class TrafficGenerator {
   /** Night rules: a delayed arrival after the landing curfew (its schedule was before it). */
   private announceDelayed(ac: Aircraft): void {
     const r = nightRules(this.sim);
-    if (!r) return;
+    if (!r?.landings) return;
     const scheduled = minutesToHhmm(r.landings.from - 5 - Math.round(40 * this.sim.variation(`${ac.callsign}:sta`)));
     this.sim.system(`Approach: ${ac.callsign} is a delayed flight (scheduled arrival ${scheduled} local) - landing permitted until ${minutesToHhmm(r.delayedLandingsUntil ?? r.landings.from)} local.`, 'system', ac.callsign);
   }
@@ -380,7 +380,8 @@ export class TrafficGenerator {
     } else {
       ({ airline, type } = this.pickSpec());
     }
-    // Night rules: no jet that could not be airborne before the curfew; the morning wave is ready for its end.
+    // Night rules: no departure subject to the curfew that could not be airborne before it; the morning wave is ready
+    // for its end.
     const planned = plannedReadyIn(sim, type, readyIn, `dep${Math.round(sim.time)}:${this.usedCallsigns.size}`);
     if (planned === undefined) return undefined;
     readyIn = planned;

@@ -4,7 +4,9 @@ import { altimeterOf, formatMetar, qnhFromAltimeter } from '../src/core/met';
 import { faaStyle } from '../src/core/phraseology/faa';
 import { parseTransmission } from '../src/core/phraseology/parser';
 import { KT_TO_MS } from '../src/core/geo';
+import { parseScenarioCode, scenarioSetup, type Scenario } from '../src/core/scenario';
 import { Simulation } from '../src/core/simulation';
+import { zonedTime } from '../src/core/time';
 import { KSAN } from '../src/data/airports/ksan';
 import { createBot } from './bot';
 
@@ -34,6 +36,21 @@ describe('San Diego (KSAN) after the FAA airport diagram', () => {
     expect(parse('SWA123 turn left at B5, contact ground point niner').commands).toEqual([{ type: 'vacate', exit: 'B5' }, { type: 'handoff', station: 'GND' }]);
     expect(parse('SWA123 altimeter 29.92').commands).toEqual([{ type: 'qnh', qnh: 1013, altimeter: '2992' }]);
     expect(parse('SWA123 cross runway 27 at C6').commands).toEqual([{ type: 'cross', runway: '27' }]);
+    // The slot is an EDCT (expect departure clearance time).
+    expect(parse('SWA123 EDCT 1435').commands).toEqual([{ type: 'ctot', time: '1435' }]);
+    expect(parse('SWA123 expect departure clearance time 1435').commands).toEqual([{ type: 'ctot', time: '1435' }]);
+    expect(parse('SWA123 cleared to KSFO airport PADRZ2 departure then as filed squawk 1234, EDCT 1435').commands[0]).toMatchObject({ type: 'clearance', squawk: '1234', ctot: '1435' });
+  });
+
+  it('slots are EDCTs from the Command Center: take-off within 5 minutes of them', () => {
+    const sim = new Simulation({ airport: KSAN, position: 'GND', runway: '27', density: 'light', seed: 3, generateTraffic: false, events: false });
+    const ac = sim.traffic.spawnDeparture(600, { callsign: 'SWA77', type: 'B738', stand: '22' })!;
+    ac.ctot = Math.round((sim.time + 120) / 60) * 60;
+    // Still on its stand 6 minutes after its EDCT (a CTOT would still be valid): a new EDCT.
+    const end = ac.ctot + 6 * 60 + 10;
+    while (sim.time < end) sim.tick(1);
+    expect(sim.messages.some((m) => /^SWA77 missed its EDCT \d{4} \(window -5\/\+5 min\)\. New EDCT \d{4} from the Command Center\.$/.test(m.text))).toBe(true);
+    expect(sim.stats.slotsMissed).toBe(1);
   });
 
   it('pilots speak the FAA way', () => {
@@ -76,14 +93,18 @@ describe('San Diego (KSAN) after the FAA airport diagram', () => {
     return { exit: ac.exitName, touchdownKt, wind: sim.windComponents('27', sim.observedWind).headwind, gust: (sim.observedWind.gustKt ?? 0) - sim.observedWind.speedKt };
   };
 
-  it('arrivals on runway 27 for Terminal 2 roll on to B9 or B10 instead of taxiing back west on B against the departures', () => {
+  it('arrivals on runway 27 for Terminal 2 roll on to B10 instead of turning off into B westbound, against the departures', () => {
     // These used to turn off at B7 (the wide-body, braking hard for the first exit leading on to its stand) or B8.
     expect(landing27('JAL378', 'B788', '51', 3).exit).toBe('B10');
     expect(landing27('QXE2001', 'DH8D', '45', 4).exit).toBe('B10');
-    expect(['B9', 'B10']).toContain(landing27('QXE2002', 'DH8D', '33', 5).exit);
+    expect(landing27('QXE2002', 'DH8D', '33', 5).exit).toBe('B10');
+    // B6, B8 and B9 end beside B heading west: an arrival waiting there for Ground blocks B for the departures
+    // taxiing east (Terminal 2 East: a nose-to-nose deadlock with a departure from stand 24 at the apron exit).
+    const t2 = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => landing27(`TST${seed}`, 'A320', '22', seed).exit);
+    expect(t2.filter((x) => x === 'B6' || x === 'B8' || x === 'B9')).toEqual([]);
   });
 
-  it('arrivals touch down below their approach speed (flare, headwind) and make the rapid exits B7 and B8', () => {
+  it('arrivals touch down below their approach speed (flare, headwind); Terminal 1 arrivals brake for the rapid exit B7', () => {
     // An A320 (approach speed 135 kt): 5 kt less in the flare, less the headwind (plus a gust increment).
     // (Measured in the first second of the roll-out: up to a few knots less.)
     const a320 = landing27('SWA1', 'A320', '5', 1);
@@ -91,11 +112,48 @@ describe('San Diego (KSAN) after the FAA airport diagram', () => {
     expect(a320.wind).toBeGreaterThan(3);
     expect(a320.touchdownKt).toBeLessThanOrEqual(expected + 0.5);
     expect(a320.touchdownKt).toBeGreaterThan(expected - 3);
-    // Terminal 1 (a short way from B7 and B8 via A): regional jets now and then make B7, airliners B8 - none did before.
+    // Terminal 1 (via B7 and A): the crews plan the rapid exit B7 and brake firmly for it (autobrake medium) rather
+    // than roll on to B10 and taxi all the way back - most regional jets and A320s make it; none did before.
     const exits = (type: string) => [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => landing27(`TST${seed}`, type, '5', seed).exit);
-    expect(exits('E75L')).toContain('B7');
-    expect(exits('A320')).toContain('B8');
+    expect(exits('E75L').filter((x) => x === 'B7').length).toBeGreaterThanOrEqual(5);
+    expect(exits('A320').filter((x) => x === 'B7').length).toBeGreaterThanOrEqual(5);
   });
+
+  it('night rules: no departure at all 2330-0630 local (turboprops too), landings at any time', () => {
+    const sc = parseScenarioCode('KSAN-27-MB0-X-T2250.N-3') as Scenario;
+    const sim = new Simulation({
+      airport: KSAN,
+      position: 'GND',
+      positions: ['GND', 'TWR'],
+      runway: '27',
+      density: 'medium',
+      seed: sc.seed,
+      startTime: zonedTime('2250', KSAN.timeZone!, new Date('2026-07-01T12:00:00Z')),
+      scenario: scenarioSetup(sc),
+    });
+    const bot = createBot(sim);
+    const takeoffs: number[] = [];
+    const landings: number[] = [];
+    const seen = new Set<string>();
+    for (let t = 0; t < 100 * 60; t++) {
+      sim.tick(1);
+      bot();
+      for (const ac of sim.aircraft) {
+        if (seen.has(`${ac.callsign}:${ac.phase}`)) continue;
+        seen.add(`${ac.callsign}:${ac.phase}`);
+        if (ac.phase === 'takeoff') takeoffs.push(sim.localMinutes());
+        if (ac.phase === 'landing' && ac.category === 'arrival') landings.push(sim.localMinutes());
+      }
+      // No departure is planned that could not be airborne before the curfew - a turboprop neither.
+      if (t === 45 * 60) expect(sim.traffic.spawnDeparture(0, { callsign: 'QXE2400', type: 'DH8D', stand: '45' })).toBeUndefined();
+    }
+    // 23:30 = 1410; the run ends at 00:30.
+    expect(takeoffs.some((m) => m < 1410 && m >= 22 * 60)).toBe(true);
+    expect(takeoffs.filter((m) => m >= 1410 || m < 6 * 60 + 30)).toEqual([]);
+    expect(landings.filter((m) => m >= 1410 || m < 60).length).toBeGreaterThan(2);
+    expect(sim.messages.some((m) => /Night curfew: no more departures until 0630 local/.test(m.text))).toBe(true);
+    expect(sim.messages.some((m) => /Landing curfew/.test(m.text))).toBe(false);
+  }, 120000);
 
   it('runs an hour of traffic on each runway (scripted Ground, AI Tower) without collisions', () => {
     for (const runway of ['27', '09']) {

@@ -82,7 +82,7 @@ Click **Scenario builder...** next to the Scenario field in the Connect dialog:
 | Heavy metal     | medium, more heavies                                        | Wide-bodies: no turning around, full length, stand sizes       |
 | Emergencies     | medium; medical arrival at 6 min, rejected take-off at 15, medical departure at 25 | Priorities, returning aircraft to stands          |
 | Runway change   | medium, runway 25, wind shift at 15 min                     | Changing the runway with traffic on the move                   |
-| Night shift     | medium, start 22:15 local, night flying restrictions        | The last wave before the curfew: jets out by 2300, landings until 2330 (delayed ones until 2400) |
+| Night shift     | medium, start 45 minutes before the curfew (Stuttgart 22:15 local), night flying restrictions | The last wave before the curfew: at Stuttgart jets out by 2300, landings until 2330 (delayed ones until 2400); the preset follows each airport's rules |
 | Construction works | medium, runway 25, taxiways E and S closed               | Routing around closed taxiways                                 |
 | Winter morning  | medium, departure rush, start 06:30 local, de-icing         | Every departure via a de-icing pad: pad allocation, two taxi clearances per departure |
 | Fog             | medium, start 07:00 local, fog                              | Low visibility procedures: CAT II/III holding points, wider gaps, slow taxiing |
@@ -107,20 +107,21 @@ Scheduled events happen even when random special events are off:
 
 **Start time** (`T2215`): the session starts at this local airport time (Stuttgart: Europe/Berlin, summer or winter time of today's date). Without it, the session starts at the current time. The toolbar clock stays in UTC; with night rules the local time is shown next to it (`2215L`).
 
-**Night flying restrictions** (`N`) apply the airport's rules. Stuttgart (source: Flughafen Stuttgart):
+**Night flying restrictions** (`N`) apply the airport's rules (offered only where the airport has any):
 
-| Rule                               | Local time        |
-| ---------------------------------- | ----------------- |
-| No jet departures                  | 23:00 - 06:00     |
-| No landings                        | 23:30 - 06:00     |
-| Delayed landings (scheduled before 23:30) | until 24:00 |
+| Airport | No departures | No landings | Delayed landings | Source |
+| ------- | ------------- | ----------- | ---------------- | ------ |
+| Stuttgart (EDDS) | jets 23:00 - 06:00 | 23:30 - 06:00 | scheduled before 23:30: until 24:00 | Flughafen Stuttgart, AIP AD 2.20 |
+| Bremen (EDDW) | jets 22:30 - 06:00 | 22:30 - 06:00 | until 24:00 | AIP AD 2.20 |
+| Wellington (NZWN) | jets 00:00 - 06:00 | 00:00 - 06:00 | international arrivals until 01:00 | Wellington Airport |
+| San Diego (KSAN) | **every aircraft** 23:30 - 06:30 | none - landings at any time | - | Airport Authority Code 9.40 |
 
-How the simulator applies them (turboprops are not affected by the departure curfew; exemptions such as mail flights, emergencies or permits are not modelled):
+How the simulator applies them (where the curfew is for jets only, turboprops are not affected by it; exemptions such as mail flights, emergencies or permits are not modelled). Stuttgart as the example:
 
-- **Traffic**: no jet is generated that could not be airborne before 23:00 (ready time + 20 minutes taxi estimate). From 04:45 local on, departures are planned for the morning wave: ready at 05:50-06:00. Arrivals that would land between 23:30 and 24:00 appear only as *delayed flights* (about 35 % of the normal rate; Approach announces them with their scheduled time); after 24:00 none until 06:00.
+- **Traffic**: no departure subject to the curfew is generated that could not be airborne before 23:00 (ready time + 20 minutes taxi estimate). From 04:45 local on (75 minutes before the curfew ends), departures are planned for the morning wave: ready at 05:50-06:00. Arrivals that would land between 23:30 and 24:00 appear only as *delayed flights* (about 35 % of the normal rate; Approach announces them with their scheduled time); after 24:00 none until 06:00. At San Diego arrivals keep coming all night.
 - **Messages** at the session start, 15 minutes before the curfew, at 23:00, 23:30, 24:00 and 06:00.
-- **Jets still on the ground at 23:00** cannot leave: a jet still on its stand is postponed to the morning (new TOBT about 05:50-06:00 local); one that is off-block or taxiing asks to taxi back to a stand (`we have missed the night curfew, request taxi back to stand 14`) - when Ground or Tower is run by the simulator, it sends it back itself. Crews refuse a take-off or line-up clearance in the curfew (`unable, night curfew, jet departures are not permitted until 0600 local`).
-- **Score**: a jet that was ready at least 15 minutes before the curfew and still missed it costs 10 points (*Departures that missed the night curfew*).
+- **Departures still on the ground at 23:00** cannot leave: one still on its stand is postponed to the morning (new TOBT about 05:50-06:00 local); one that is off-block or taxiing asks to taxi back to a stand (`we have missed the night curfew, request taxi back to stand 14`) - when Ground or Tower is run by the simulator, it sends it back itself. Crews refuse a take-off or line-up clearance in the curfew (`unable, night curfew, jet departures are not permitted until 0600 local`; San Diego: `departures are not permitted until 0630 local`).
+- **Score**: a departure that was ready at least 15 minutes before the curfew and still missed it costs 10 points (*Departures that missed the night curfew*).
 
 ## Closed taxiways
 

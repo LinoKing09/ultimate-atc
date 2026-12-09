@@ -54,6 +54,7 @@ export function formatCommand(c: Command): string {
       if (c.back) return `tow back${c.destination?.kind === 'stand' ? ` onto ${formatDestination(c.destination)}` : ''} approved`;
       const verb = c.tow ? 'tow approved' : 'taxi';
       let s = c.destination && c.destination.kind !== 'holdShort' ? `${verb} to ${formatDestination(c.destination)}` : verb;
+      if (c.turnAround) s = `turn around, ${s}`;
       if (c.via.length) s += ` via ${c.via.join(', ')}`;
       for (const h of c.holdShort) s += `, ${formatHoldShort(h)}`;
       for (const r of c.cross) s += `, cross runway ${r}`;

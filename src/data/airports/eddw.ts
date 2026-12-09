@@ -133,7 +133,8 @@ export const EDDW: AirportData = {
   // AIP AD 2.20: no take-offs and landings 22:00-07:00 local, except quieter jets (ICAO Chapter 3 / 4 / 14)
   // until 22:30 and from 06:00, home carriers landing until 23:00, delayed landings until 24:00.
   nightRestrictions: {
-    jetDepartures: { from: 22 * 60 + 30, until: 6 * 60 },
+    departures: { from: 22 * 60 + 30, until: 6 * 60 },
+    jetsOnly: true,
     landings: { from: 22 * 60 + 30, until: 6 * 60 },
     delayedLandingsUntil: 24 * 60,
     source: 'AIP Germany AD 2 EDDW 2.20 (2)',

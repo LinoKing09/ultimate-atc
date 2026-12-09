@@ -12,7 +12,7 @@ import { applyCorrections, isCorrection, learnCorrection, learntCorrections, typ
 import { radioPhrases, sessionPhraseContext } from '../core/phraseology/radioPhrases';
 import { recognitionPhrases, sessionVocabulary, snapToVocabulary, vocabularyScore, voiceVocabulary } from '../core/phraseology/vocabulary';
 import { catcAlert, headOnPartner, resolveOptions, routeHeadOn } from '../core/conflicts';
-import { allocateSquawk, clearanceSquawk, CTOT_EARLY_S, departureFrequency, hhmm, initialClimb, offBlockDue, sidsForDestination, suggestedSid, type FlightPlanChange } from '../core/delivery';
+import { allocateSquawk, clearanceSquawk, CTOT_EARLY_S, departureFrequency, hhmm, initialClimb, offBlockDue, sidsForDestination, slotName, suggestedSid, type FlightPlanChange } from '../core/delivery';
 import { formatClearanceClimb, formatDepartureRoute } from '../core/phraseology/format';
 import { previewTaxi } from '../core/pilot';
 import type { SystemId } from '../core/systems';
@@ -2348,7 +2348,7 @@ export class App {
           const wait = Math.max(0, Math.round(sim.tower.spacingRemaining(ac)));
           const eta = sim.tower.nextArrivalEta(sim.tower.departureEnd(ac));
           if (sim.tower.runwayBusyForDeparture(ac)) return 'runway occupied!';
-          if (slotOpens !== undefined && sim.time < slotOpens) return `CTOT: not before ${hhmm(sim, slotOpens)}!`;
+          if (slotOpens !== undefined && sim.time < slotOpens) return `${slotName(sim)}: not before ${hhmm(sim, slotOpens)}!`;
           if (wait) return `spacing: wait ${wait} s`;
           return Number.isFinite(eta) ? `next arrival ${Math.round(eta)} s` : 'no arrival';
         },
@@ -2357,7 +2357,7 @@ export class App {
       });
       items.push({
         label: `Cleared for immediate take-off`,
-        hint: slotOpens !== undefined ? `CTOT: not before ${hhmm(sim, slotOpens)}!` : undefined,
+        hint: slotOpens !== undefined ? `${slotName(sim)}: not before ${hhmm(sim, slotOpens)}!` : undefined,
         disabled: (ac.phase === 'taxi' && ac.routeDestination?.kind !== 'holdingPoint') || !!ac.takeoffCleared,
         action: () => this.say(ac, `${this.windPhrase()}, runway ${rwy}, cleared for immediate take-off`),
       });
@@ -2597,7 +2597,7 @@ export class App {
     const squawk = clearanceSquawk(sim, ac);
     const { sids, hint: sidHint } = this.clearanceSids(ac);
     const dest = destinationName(ac.flightPlan.destination);
-    const ctot = ac.ctot !== undefined ? `, CTOT ${hhmm(sim, ac.ctot)}` : '';
+    const ctot = ac.ctot !== undefined ? `, ${slotName(sim)} ${hhmm(sim, ac.ctot)}` : '';
     const dclRequest = ac.dcl && sim.systemOn('dcl') && !ac.cleared;
     const dcl = this.dclItem(ac);
     if (dcl) items.push(dcl);

@@ -1,6 +1,7 @@
 import type { AircraftType } from '../data/aircraftTypes';
 import type { Aircraft } from './aircraft';
 import type { NightRestrictions } from './airport/types';
+import { curfewDepartures, curfewSubjects } from './curfewText';
 import { CLEARANCE_LEAD_S, hhmm } from './delivery';
 import { aiInstruct, call } from './pilot';
 import type { Simulation } from './simulation';
@@ -10,15 +11,16 @@ import { inDailyWindow, minutesToHhmm } from './time';
  * Night flying restrictions (scenario option "N"). Times are local airport
  * time (`sim.localMinutes()`); the airport data defines the windows. Stuttgart:
  * no jet departures 23:00-06:00, no landings 23:30-06:00, delayed landings
- * (scheduled before 23:30) until 24:00.
+ * (scheduled before 23:30) until 24:00. San Diego: no departures at all
+ * 23:30-06:30, landings at any time.
  *
- * - Traffic generation plans around the curfew: no jet is generated that
- *   could not be airborne before it, the morning wave is ready for 06:00,
- *   only delayed arrivals land after the landing curfew.
- * - Jets still on the ground when the departure curfew starts cannot leave:
- *   those on their stand are postponed to the morning, the others ask to
+ * - Traffic generation plans around the curfew: no departure subject to it is
+ *   generated that could not be airborne before it, the morning wave is ready
+ *   for its end, only delayed arrivals land after the landing curfew.
+ * - Departures subject to the curfew still on the ground when it starts cannot
+ *   leave: those on their stand are postponed to the morning, the others ask to
  *   taxi back to the stand. Crews refuse a take-off clearance in the curfew.
- * - A jet that was ready in time but missed the curfew costs points.
+ * - A departure that was ready in time but missed the curfew costs points.
  */
 
 /** Planned time from a departure's ready time (TOBT) to take-off (seconds), for the curfew planning. */
@@ -37,26 +39,32 @@ export function nightRules(sim: Simulation): NightRestrictions | undefined {
   return sim.config.scenario?.nightRules ? sim.config.airport.nightRestrictions : undefined;
 }
 
-/** Jets (everything but turboprops) are subject to the departure curfew. */
+/** Jets (everything but turboprops). */
 export function isJet(type: AircraftType): boolean {
   return type.silhouette !== 'turboprop';
 }
 
-/** True if a jet may take off at simulation time `t`. */
-export function jetDepartureAllowed(sim: Simulation, t = sim.time): boolean {
+/** True if a departure of this type is subject to the departure curfew of the session (jets only, or every aircraft). */
+export function subjectToCurfew(sim: Simulation, type: AircraftType): boolean {
   const r = nightRules(sim);
-  return !r || !inDailyWindow(sim.localMinutes(t), r.jetDepartures.from, r.jetDepartures.until);
+  return !!r && (!r.jetsOnly || isJet(type));
+}
+
+/** True if no departure curfew applies at simulation time `t`. */
+export function departuresOpen(sim: Simulation, t = sim.time): boolean {
+  const r = nightRules(sim);
+  return !r || !inDailyWindow(sim.localMinutes(t), r.departures.from, r.departures.until);
 }
 
 /** True if this aircraft may take off now (night rules). */
 export function departureAllowed(sim: Simulation, ac: Aircraft, t = sim.time): boolean {
-  return !isJet(ac.type) || jetDepartureAllowed(sim, t);
+  return !subjectToCurfew(sim, ac.type) || departuresOpen(sim, t);
 }
 
 /** Landings at simulation time `t`: open, only delayed flights, or closed. */
 export function landingStatus(sim: Simulation, t = sim.time): 'open' | 'delayed' | 'closed' {
   const r = nightRules(sim);
-  if (!r) return 'open';
+  if (!r?.landings) return 'open';
   const m = sim.localMinutes(t);
   if (!inDailyWindow(m, r.landings.from, r.landings.until)) return 'open';
   if (r.delayedLandingsUntil !== undefined && inDailyWindow(m, r.landings.from, r.delayedLandingsUntil)) return 'delayed';
@@ -83,8 +91,8 @@ export function localAndUtc(sim: Simulation, minute: number): string {
  */
 export function plannedReadyIn(sim: Simulation, type: AircraftType, readyIn: number, key: string): number | undefined {
   const r = nightRules(sim);
-  if (!r || !isJet(type) || jetDepartureAllowed(sim, sim.time + readyIn + NIGHT_TAXI_ESTIMATE_S)) return readyIn;
-  const toEnd = secondsUntilLocal(sim, r.jetDepartures.until);
+  if (!r || !subjectToCurfew(sim, type) || departuresOpen(sim, sim.time + readyIn + NIGHT_TAXI_ESTIMATE_S)) return readyIn;
+  const toEnd = secondsUntilLocal(sim, r.departures.until);
   if (toEnd > 75 * 60) return undefined;
   return Math.max(readyIn, toEnd - MORNING_READY_BEFORE_S + 10 * 60 * sim.variation(`${key}:morning`));
 }
@@ -96,7 +104,7 @@ interface NightState {
 }
 const state = new WeakMap<Simulation, NightState>();
 
-/** Periodic night-rule logic: announcements and jets that missed the departure curfew. */
+/** Periodic night-rule logic: announcements and departures that missed the curfew. */
 export function updateNight(sim: Simulation): void {
   const r = nightRules(sim);
   if (!r) return;
@@ -104,11 +112,11 @@ export function updateNight(sim: Simulation): void {
   if (!st) {
     st = { nextCheck: 0 };
     state.set(sim, st);
-    sim.system(
-      `Night flying restrictions: no jet departures ${localAndUtc(sim, r.jetDepartures.from)} - ${minutesToHhmm(r.jetDepartures.until)} local, no landings from ${localAndUtc(sim, r.landings.from)}` +
-        (r.delayedLandingsUntil !== undefined ? ` (delayed flights scheduled before ${minutesToHhmm(r.landings.from)} until ${minutesToHhmm(r.delayedLandingsUntil)} local)` : '') +
-        '. Local time is shown next to UTC.',
-    );
+    const landings = r.landings
+      ? `no landings from ${localAndUtc(sim, r.landings.from)}` +
+        (r.delayedLandingsUntil !== undefined ? ` (delayed flights scheduled before ${minutesToHhmm(r.landings.from)} until ${minutesToHhmm(r.delayedLandingsUntil)} local)` : '')
+      : 'landings at any time';
+    sim.system(`Night flying restrictions: no ${curfewDepartures(r)} ${localAndUtc(sim, r.departures.from)} - ${minutesToHhmm(r.departures.until)} local, ${landings}. Local time is shown next to UTC.`);
   }
   if (sim.time < st.nextCheck) return;
   st.nextCheck = sim.time + 5;
@@ -119,29 +127,31 @@ export function updateNight(sim: Simulation): void {
     const bb = b % 1440;
     return prev !== m && (prev < m ? prev < bb && bb <= m : prev < bb || bb <= m);
   };
-  const warn = r.jetDepartures.from - 15;
-  if (crossed(warn)) sim.system(`Night curfew in 15 minutes: jets must be airborne by ${localAndUtc(sim, r.jetDepartures.from)}. Departures that miss it go back to their stand.`, 'warning');
-  if (crossed(r.jetDepartures.from)) sim.system(`Night curfew: no more jet departures until ${minutesToHhmm(r.jetDepartures.until)} local.`, 'warning');
-  if (crossed(r.landings.from)) {
-    sim.system(
-      r.delayedLandingsUntil !== undefined
-        ? `Landing curfew: only delayed flights (scheduled before ${minutesToHhmm(r.landings.from)} local) may land until ${minutesToHhmm(r.delayedLandingsUntil)} local.`
-        : `Landing curfew: no landings until ${minutesToHhmm(r.landings.until)} local.`,
-    );
-  }
-  if (r.delayedLandingsUntil !== undefined && crossed(r.delayedLandingsUntil)) sim.system(`The airport is closed for landings until ${minutesToHhmm(r.landings.until)} local.`);
-  if (crossed(Math.min(r.jetDepartures.until, r.landings.until))) sim.system('Night flying restrictions end: departures and landings resume.');
+  const warn = r.departures.from - 15;
+  if (crossed(warn)) sim.system(`Night curfew in 15 minutes: ${curfewSubjects(r)} must be airborne by ${localAndUtc(sim, r.departures.from)}. Departures that miss it go back to their stand.`, 'warning');
+  if (crossed(r.departures.from)) sim.system(`Night curfew: no more ${curfewDepartures(r)} until ${minutesToHhmm(r.departures.until)} local.`, 'warning');
+  if (r.landings) {
+    if (crossed(r.landings.from)) {
+      sim.system(
+        r.delayedLandingsUntil !== undefined
+          ? `Landing curfew: only delayed flights (scheduled before ${minutesToHhmm(r.landings.from)} local) may land until ${minutesToHhmm(r.delayedLandingsUntil)} local.`
+          : `Landing curfew: no landings until ${minutesToHhmm(r.landings.until)} local.`,
+      );
+    }
+    if (r.delayedLandingsUntil !== undefined && crossed(r.delayedLandingsUntil)) sim.system(`The airport is closed for landings until ${minutesToHhmm(r.landings.until)} local.`);
+    if (crossed(Math.min(r.departures.until, r.landings.until))) sim.system('Night flying restrictions end: departures and landings resume.');
+  } else if (crossed(r.departures.until)) sim.system('Night curfew ends: departures resume.');
 
-  if (jetDepartureAllowed(sim)) return;
-  const curfewStart = sim.time - (((m - r.jetDepartures.from) % 1440) + 1440) % 1440 * 60;
+  if (departuresOpen(sim)) return;
+  const curfewStart = sim.time - (((m - r.departures.from) % 1440) + 1440) % 1440 * 60;
   for (const ac of sim.aircraft) {
-    if (ac.category !== 'departure' || !ac.onGround || !isJet(ac.type) || ac.missedCurfew || ac.returnToStand) continue;
+    if (ac.category !== 'departure' || !ac.onGround || !subjectToCurfew(sim, ac.type) || ac.missedCurfew || ac.returnToStand) continue;
     if (!['parked', 'pushback', 'startup', 'taxi', 'holding'].includes(ac.phase)) continue;
     missCurfew(sim, ac, curfewStart);
   }
 }
 
-/** A jet still on the ground in the departure curfew: postponed (on its stand) or back to the stand. */
+/** A departure still on the ground in the curfew: postponed (on its stand) or back to the stand. */
 function missCurfew(sim: Simulation, ac: Aircraft, curfewStart: number): void {
   const r = nightRules(sim)!;
   ac.missedCurfew = true;
@@ -153,7 +163,7 @@ function missCurfew(sim: Simulation, ac: Aircraft, curfewStart: number): void {
   }
   if (ac.phase === 'parked') {
     // Not off-block yet: the flight is postponed to the morning wave.
-    ac.readyAt = sim.time + secondsUntilLocal(sim, r.jetDepartures.until) - MORNING_READY_BEFORE_S + 10 * 60 * sim.variation(`${ac.callsign}:morning`);
+    ac.readyAt = sim.time + secondsUntilLocal(sim, r.departures.until) - MORNING_READY_BEFORE_S + 10 * 60 * sim.variation(`${ac.callsign}:morning`);
     ac.clearanceAt = ac.readyAt - CLEARANCE_LEAD_S;
     ac.ctot = undefined;
     ac.tsat = undefined;
@@ -178,7 +188,7 @@ function missCurfew(sim: Simulation, ac: Aircraft, curfewStart: number): void {
   if (!sim.isOnMyFrequency(ac)) sendBackToStand(sim, ac);
 }
 
-/** True while a jet that missed the curfew still has a route to the runway (it asks to go back to the stand). */
+/** True while a departure that missed the curfew still has a route to the runway (it asks to go back to the stand). */
 export function needsCurfewRoute(ac: Aircraft): boolean {
   return !!ac.missedCurfew && !!ac.returnToStand && ['taxi', 'holding', 'startup'].includes(ac.phase) && ac.routeDestination?.kind !== 'stand';
 }
@@ -188,7 +198,7 @@ export function curfewCall(sim: Simulation, ac: Aircraft): void {
   call(sim, ac, 'taxiIn', `${sim.stationName(ac.frequency)}, ${sim.tel(ac)}, we have missed the night curfew, request taxi back to ${ac.assignedStand ? `stand ${ac.assignedStand}` : 'the stand'}`);
 }
 
-/** AI Ground: taxis a jet that missed the curfew back to a stand. */
+/** AI Ground: taxis a departure that missed the curfew back to a stand. */
 export function sendBackToStand(sim: Simulation, ac: Aircraft): void {
   if (!needsCurfewRoute(ac) || ac.phase === 'startup') return;
   ac.assignedStand ??= sim.traffic.allocateStand(ac)?.id;

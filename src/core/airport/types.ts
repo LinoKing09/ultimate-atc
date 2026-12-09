@@ -251,10 +251,12 @@ export interface DeicingPadData {
  * (23:00 = 1380, 24:00 = 1440, 06:00 = 360).
  */
 export interface NightRestrictions {
-  /** No jet departures from ... until ... (local). */
-  jetDepartures: { from: number; until: number };
-  /** No landings from ... until ... (local). */
-  landings: { from: number; until: number };
+  /** No departures from ... until ... (local). */
+  departures: { from: number; until: number };
+  /** Only jets are subject to the departure curfew (turboprops may still take off); without it every aircraft is. */
+  jetsOnly?: boolean;
+  /** No landings from ... until ... (local); without it landings are allowed at any time (San Diego). */
+  landings?: { from: number; until: number };
   /** Delayed landings (scheduled before `landings.from`) are allowed until this time (local). */
   delayedLandingsUntil?: number;
   /** Where the rules come from. */

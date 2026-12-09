@@ -217,8 +217,10 @@ export function createBot(sim: Simulation): () => void {
           // waiting behind it is no reason to wait: it can only move on once the aircraft is out of its way).
           if (ac.startProblem?.stage === 'towRequested') say(`${cs} tow back onto stand ${ac.startProblem.stand} approved`);
           else if (ac.category === 'arrival') {
+            // (Facing the wrong way after a wrong turn, say: a tug turns it.)
             const stand = standFor(ac);
-            if (stand && !headOn({ kind: 'stand', stand })) say(`${cs} taxi to stand ${stand}`);
+            if (stand && canTaxiTo(ac, stand) && !headOn({ kind: 'stand', stand })) say(`${cs} taxi to stand ${stand}`);
+            else if (stand && !canTaxiTo(ac, stand)) turnAroundToStand(ac);
           }
           else if (ac.category === 'departure') say(`${cs} taxi to runway ${sim.departureRunwayOf(ac)}`);
           // A tow that could not find its way after the pushback: to its stand again.
@@ -244,7 +246,8 @@ export function createBot(sim: Simulation): () => void {
         case 'vacated':
           // Without a Ground of its own (or Ground staffed by the same controller) Tower gives the taxi instruction.
           if (!sim.airport.station('GND') || staffed('GND')) {
-            if (ac.category === 'arrival') {
+            // An arrival - or a departure back to its stand after a rejected take-off - to a stand.
+            if (ac.category === 'arrival' || ac.returnToStand) {
               const stand = standFor(ac);
               if (stand && canTaxiTo(ac, stand) && !headOn({ kind: 'stand', stand })) say(`${cs} taxi to stand ${stand}`);
               else if (stand && !canTaxiTo(ac, stand)) turnAroundToStand(ac);

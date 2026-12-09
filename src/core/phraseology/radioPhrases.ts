@@ -30,7 +30,7 @@ wind | degrees | wind calm | wind variable | degrees | gusting
 contact ground | contact tower | contact radar | contact delivery | contact approach | contact departure | contact center
 monitor tower | monitor ground | frequency change approved | goodbye | good day
 cleared to | departure | flight planned route | climb via sid to altitude | climb via sid | to altitude | climb | feet | thousand | hundred
-flight level | initial climb | squawk | ctot | slot time | readback correct | read back correct | negative | correction
+flight level | initial climb | squawk | ctot | slot time | edct | expect departure clearance time | readback correct | read back correct | negative | correction
 information | is current | qnh | altimeter | hectopascal | hectopascals
 standby | stand by | roger | wilco | disregard | affirm | affirmative | negative | break break | all stations
 blocked | blocked say again | two stations transmitting | station calling say again | last station say again | say again your callsign

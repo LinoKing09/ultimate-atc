@@ -2,6 +2,7 @@ import type { BriefingSection } from '../core/airport/types';
 import { capitalize, runwayWords } from '../core/runways';
 import type { Simulation } from '../core/simulation';
 import { h } from './dom';
+import { nightRulesSummary } from '../core/curfewText';
 import { nightRules } from '../core/night';
 import { DEICING_MAX_S, DEICING_MIN_S, deicingActive } from '../core/deicing';
 import { LVP_ARRIVAL_SPACING_NM, LVP_DEPARTURE_GAP_NM, LVP_TAXI_SPEED_KT, lvpInForce } from '../core/met';
@@ -79,11 +80,8 @@ export function renderBriefing(sim: Simulation): HTMLElement {
   if (closed.length) now.push(['Closed taxiways', `${closed.join(', ')} - also their runway entries and exits. Crews refuse routes over them ("unable, taxiway ${closed[0]} closed"); automatic routes go around them.`]);
   const night = nightRules(sim);
   if (night) {
-    now.push([
-      'Night rules',
-      `Local time ${minutesToHhmm(sim.localMinutes())}. No jet departures ${minutesToHhmm(night.jetDepartures.from)}-${minutesToHhmm(night.jetDepartures.until)} local, no landings ${minutesToHhmm(night.landings.from)}-${minutesToHhmm(night.landings.until)}` +
-        `${night.delayedLandingsUntil !== undefined ? ` (delayed flights until ${minutesToHhmm(night.delayedLandingsUntil)})` : ''}. A jet still on the ground at the curfew goes back to its stand.`,
-    ]);
+    const rules = nightRulesSummary(night);
+    now.push(['Night rules', `Local time ${minutesToHhmm(sim.localMinutes())}. ${rules[0].toUpperCase()}${rules.slice(1)}. A departure subject to the curfew still on the ground when it starts goes back to its stand.`]);
   }
   if (deicingActive(sim)) {
     const pads = sim.airport.deicingPads;

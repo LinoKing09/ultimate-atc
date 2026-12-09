@@ -170,7 +170,7 @@ Every airport added in the future comes with its own briefing.
 | Traffic density          | Slider in five steps from light to heavy; applies to traffic generated from now on         |
 | Traffic mix              | This session only (a scenario code brings its own; not in tutorials): departure rush, more departures, balanced, more arrivals, arrival rush - see [Scenarios](scenarios.md#scenario-codes); applies to new traffic |
 | Wide-bodies              | This session only (not in tutorials): the share of new flights that are wide-bodies, from the operators' fleets (normal) up to 50 %; applies to new traffic |
-| Slot regulations         | How many departures have a CTOT (ATFM slot): **None**, **Some** (about 1 in 8, default) or **Many** (about 1 in 3) - applies to new departures |
+| Slot regulations         | How many departures have a CTOT (ATFM slot; at US airports an EDCT): **None**, **Some** (about 1 in 8, default) or **Many** (about 1 in 3) - applies to new departures |
 | Special events           | Slider: never, very rare, rare, occasional, often                                          |
 | Pilot reminders          | How soon a crew (or a vehicle driver) calls again when you do not answer: **Patient** after 2-3 minutes, **Normal** after 60-90 s (default), **Impatient** after 30-45 s - also the waiting times before a crew reminds you at the holding point, lined up or holding short |
 | Wrong read-backs         | Checkbox (on by default): now and then a crew reads back the squawk of its clearance wrongly - in the realistic mode also a heading or a level on the radar. Off: every read-back is right |
@@ -390,7 +390,7 @@ The lists work like EuroScope's departure and arrival lists, with the columns in
 | C/S    | Callsign (PHX: in the departure colour)                                            |
 | STND   | Stand (empty once pushed back)                                                     |
 | TSAT   | Target start-up approval time from the A-CDM sequencer (empty with A-CDM off)      |
-| CTOT   | Calculated take-off time (ATFM slot) if the flight has one                         |
+| CTOT   | Calculated take-off time (ATFM slot) if the flight has one; at US airports **EDCT** (expect departure clearance time) |
 | ATYP   | ICAO aircraft type                                                                 |
 | W      | Wake turbulence category (L, M, H)                                                 |
 | ADES   | Destination                                                                        |
@@ -704,8 +704,8 @@ Not modelled yet on the radar: wind on the final approach, altitude and speed co
 | Per minute Approach holds all arrivals / Ground holds all departures for you (`COORD`) | -2 |
 | Wrong readback caught and corrected                         |     +5 |
 | Wrong readback not caught                                   |    -10 |
-| CTOT missed or violated (no take-off inside -5 / +10 minutes) |    -10 |
-| Night rules: jet ready in time that missed the curfew        |    -10 |
+| CTOT missed or violated (no take-off inside -5 / +10 minutes; EDCT: 5 minutes either side) |    -10 |
+| Night rules: departure ready in time that missed the curfew  |    -10 |
 | Medical emergency on a stand within 6 minutes of the call   |    +15 |
 | "Say again" (pilot did not understand)                      |     -2 |
 | Crew left your frequency with an old ATIS letter            |     -3 |

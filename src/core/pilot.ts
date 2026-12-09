@@ -13,6 +13,7 @@ import { CLEARANCE_LEAD_S, CTOT_EARLY_S, departureFrequency, execClearance, exec
 import { destinationName } from '../data/destinations';
 import type { Simulation, TransmitResult } from './simulation';
 import { TOW_PARK_MAX_S, TOW_PARK_MIN_S, locationOf, maybeStartTow } from './vehicles';
+import { curfewDepartures } from './curfewText';
 import { curfewCall, departureAllowed, needsCurfewRoute, nightRules } from './night';
 import { minutesToHhmm } from './time';
 import { lvpInForce } from './met';
@@ -74,6 +75,9 @@ const HOLD_SHORT_RECALL_S = 120;
 const LANDING_CALL_HEAD_START_S = 120;
 
 export function call(sim: Simulation, ac: Aircraft, request: PilotRequest, text: string): void {
+  // A call still waiting for a gap that no longer applies (the aircraft has moved on since) gives way to this one: the
+  // one about where it is now must not be lost (e.g. after a wrong turn, made only once).
+  sim.frequency.dropStale(ac.callsign);
   if (sim.frequency.hasQueued(ac.callsign)) return;
   ac.lastCallAt = sim.time;
   const phase = ac.phase;
@@ -680,10 +684,10 @@ function execTower(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
       if (ac.phase === 'takeoff' || ac.phase === 'climb') return { unable: 'we are already departing' };
       const atOrToHp = ac.phase === 'holding' || ac.phase === 'lineup' || (ac.phase === 'taxi' && ac.routeDestination?.kind === 'holdingPoint');
       if (!atOrToHp) return { unable: 'negative, we are not at the holding point' };
-      // Night curfew: jets may not depart (the crew knows the airport rules).
+      // Night curfew: no departure (of a jet, at some airports) in it - the crew knows the airport rules.
       if (!departureAllowed(sim, ac)) {
         const r = nightRules(sim);
-        return { unable: `unable, night curfew, jet departures are not permitted until ${r ? minutesToHhmm(r.jetDepartures.until) : '0600'} local` };
+        return { unable: `unable, night curfew, ${r ? curfewDepartures(r) : 'departures'} are not permitted until ${r ? minutesToHhmm(r.departures.until) : '0600'} local` };
       }
       // Thunderstorm overhead: no take-off into windshear; the crew waits until it has passed.
       if (c.type === 'takeoff' && takeoffsSuspended(sim)) {
@@ -2271,8 +2275,12 @@ function checkStandAhead(sim: Simulation, ac: Aircraft): void {
  * Used by the UI to preview routes while the controller is typing.
  */
 export function previewTaxi(sim: Simulation, ac: Aircraft, c: TaxiCommand): { route: TaxiRoute; dest: TaxiDestination } | { error: string } {
-  const start = routeStart(sim, ac);
-  return resolveDestination(sim, ac, c.destination, toRouteStart(sim, start), c.via, c.holdShort);
+  // "Turn around, taxi ...": the route starts the other way round, as execTaxi plans it.
+  const turn = !!c.turnAround && ac.phase === 'taxi';
+  const start = turn ? { position: ac.pos, heading: (ac.heading + 180) % 360 } : routeStart(sim, ac);
+  const res = resolveDestination(sim, ac, c.destination, toRouteStart(sim, start), c.via, c.holdShort);
+  if (turn && !('error' in res)) res.route.requiresUTurn = true;
+  return res;
 }
 
 /** Where a new route for this aircraft starts (its position and heading, or its stand). */

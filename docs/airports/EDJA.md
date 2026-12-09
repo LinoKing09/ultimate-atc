@@ -74,7 +74,7 @@ Accuracy: the OSM parts as good as the OSM mapping (usually a few metres), the h
 - **Departures 24** taxi to N and need the full length: the crew calls `holding point N, ready for departure, request backtrack`. Clear them with `backtrack runway 24, line up and wait` (or `backtrack runway 24, cleared for take-off`): the aircraft enters at N, taxis along the runway to its end, turns on the runway (the turn loops at the runway ends are closed) and lines up. A take-off clearance without the backtrack gets `unable, we require a backtrack for departure, 1070 metres available from N` (AIP AD 2.13).
 - **Departures 06** line up at W (full length), R (intersection, 2175 m) or N (intersection, 1570 m - enough for few airliners).
 - **Landings 06** usually roll past N: they slow down, turn around on the runway and backtrack to N (`backtrack, vacate via N` - they do it on their own when N cannot be made).
-- **Landings 24** vacate via N if they can make it, otherwise via R or at the end via W.
+- **Landings 24** vacate via N if they can make it, otherwise via R or at the end via W - not via N while a departure taxis out on N towards its holding point (they would meet nose to nose): then via R or W.
 - While an aircraft backtracks, the runway is occupied for minutes. Approach spaces arrivals at least 10 NM apart when landing aircraft backtrack (runway 06) and 8 NM when departures do (runway 24).
 - N is the main taxiway between the aprons and the runway: departures and arrivals meet head-on on it. The AI Ground keeps a departure on its stand while an arrival comes the other way (taxiing in, or about to land and vacate via N). As Ground, do the same.
 

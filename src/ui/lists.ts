@@ -1,7 +1,7 @@
 import type { Aircraft } from '../core/aircraft';
 import type { Simulation } from '../core/simulation';
 import { formatDuration, h } from './dom';
-import { hhmm } from '../core/delivery';
+import { hhmm, slotName } from '../core/delivery';
 import { arrivalSequence, assignedHeading, assignedLevel, type SequenceEntry } from '../core/radar';
 import { clearedTo, shownRequest, statusCode, type StatusStyle } from './labels';
 import type { TagItem } from './scope';
@@ -18,7 +18,8 @@ export interface ListView {
 
 interface Column {
   key: string;
-  label: string;
+  /** Column heading (a function: it depends on the session, e.g. CTOT or, at US airports, EDCT). */
+  label: string | ((sim: Simulation) => string);
   cls?: string;
   /** Clicking the cell opens this function (EuroScope list items), e.g. the SID or the taxi menu. */
   item?: ListItem;
@@ -41,6 +42,7 @@ export class TrafficList {
   private readonly tbody: HTMLTableSectionElement;
   private readonly countEl: HTMLElement;
   private readonly rows = new Map<string, HTMLTableRowElement>();
+  private readonly heads: HTMLElement[];
 
   constructor(
     title: string,
@@ -55,7 +57,8 @@ export class TrafficList {
     const collapse = h('button', { title: 'Collapse / expand', text: '_' });
     const titleBar = h('div.title', {}, h('span', {}, title, this.countEl), collapse);
     this.tbody = h('tbody');
-    const table = h('table', {}, h('thead', {}, h('tr', {}, ...columns.map((c) => h('th', { text: c.label })))), this.tbody);
+    this.heads = columns.map((c) => h('th', { text: typeof c.label === 'string' ? c.label : '' }));
+    const table = h('table', {}, h('thead', {}, h('tr', {}, ...this.heads)), this.tbody);
     this.el = h('div.panel', {}, titleBar, h('div.body', {}, table));
     this.el.classList.add(title.toLowerCase());
     Object.assign(this.el.style, position);
@@ -77,6 +80,10 @@ export class TrafficList {
   }
 
   update(sim: Simulation, selected?: string): void {
+    this.columns.forEach((c, i) => {
+      const label = typeof c.label === 'function' ? c.label(sim) : c.label;
+      if (this.heads[i].textContent !== label) this.heads[i].textContent = label;
+    });
     const rows = sim.aircraft.filter(this.filter);
     const view: ListView = { style: this.statusStyle, manual: this.manual };
     const request = (a: Aircraft) => (view.manual || sim.isOnMyFrequency(a) ? shownRequest(a, view.manual) : undefined);
@@ -330,7 +337,7 @@ export function departureList(cb: ConstructorParameters<typeof TrafficList>[3]):
       { key: 'cs', label: 'C/S', cls: 'cs', item: 'callsign', get: csCell },
       { key: 'stand', label: 'STND', get: (a) => a.stand ?? '' },
       { key: 'tsat', label: 'TSAT', get: (a, sim) => (a.tsat !== undefined && sim.systemOn('acdm') ? hhmm(sim, a.tsat) : '') },
-      { key: 'ctot', label: 'CTOT', cls: 'ctot', get: (a, sim) => (a.ctot !== undefined ? hhmm(sim, a.ctot) : '') },
+      { key: 'ctot', label: (sim) => slotName(sim), cls: 'ctot', get: (a, sim) => (a.ctot !== undefined ? hhmm(sim, a.ctot) : '') },
       { key: 'type', label: 'ATYP', item: 'type', get: (a) => a.type.icao },
       { key: 'wtc', label: 'W', get: (a) => a.type.wake },
       { key: 'ades', label: 'ADES', get: (a) => a.flightPlan.destination },

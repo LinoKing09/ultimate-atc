@@ -1,4 +1,6 @@
+import { curfewSubjects } from './curfewText';
 import type { Simulation, Stats } from './simulation';
+import { minutesToHhmm } from './time';
 
 /**
  * Points per counted event: the single source of the score (Simulation.updateScore) and of the
@@ -24,7 +26,7 @@ export const SCORE_TABLE: { key: keyof Stats; label: string; points: number }[] 
   { key: 'mvaViolations', label: 'Aircraft vectored below the minimum vectoring altitude (MSAW)', points: -15 },
   { key: 'goAroundsInstructed', label: 'Go-arounds you instructed', points: -5 },
   { key: 'readbackErrorsMissed', label: 'Wrong read-backs not corrected', points: -10 },
-  { key: 'slotsMissed', label: 'CTOT slots missed or violated', points: -10 },
+  { key: 'slotsMissed', label: 'Slots (CTOT, EDCT) missed or violated', points: -10 },
   { key: 'curfewMissed', label: 'Departures that missed the night curfew', points: -10 },
   { key: 'atisNotCorrected', label: 'Crews that left with an old ATIS letter', points: -3 },
   { key: 'sayAgains', label: 'Instructions not understood ("say again")', points: -2 },
@@ -86,8 +88,17 @@ export function debrief(sim: Simulation): Debrief {
   if (s.radarSeparationLosses > 0) tips.push('Keep 3 NM or 1000 ft between the aircraft on your radar: give one of them a level change early, or turn it away - the STCA alert (red) warns a minute ahead.');
   if (s.radarHandoffsMissed > 0) tips.push('Hand arrivals to Tower by 6 NM final and departures to Center before they leave your airspace (about 30 NM).');
   if (s.mvaViolations > 0) tips.push('Do not descend aircraft under vectors below the minimum vectoring altitude (4000 ft near Stuttgart, FL70 over the Black Forest) - only the approach clearance takes them lower.');
-  if (s.slotsMissed > 0) tips.push('Watch the CTOT column: a departure with a slot must be airborne between CTOT -5 and +10 minutes.');
-  if (s.curfewMissed > 0) tips.push('With night rules, get the jets out first in the last half hour before the curfew: a jet still on the ground at 2300 local goes back to its stand.');
+  if (s.slotsMissed > 0) {
+    tips.push(
+      sim.faa
+        ? 'Watch the EDCT column: a departure with an EDCT must be airborne within 5 minutes of it.'
+        : 'Watch the CTOT column: a departure with a slot must be airborne between CTOT -5 and +10 minutes.',
+    );
+  }
+  const night = sim.config.scenario?.nightRules ? sim.config.airport.nightRestrictions : undefined;
+  if (s.curfewMissed > 0 && night) {
+    tips.push(`With night rules, get the ${curfewSubjects(night)} out first in the last half hour before the curfew: one still on the ground at ${minutesToHhmm(night.departures.from)} local goes back to its stand.`);
+  }
   if (s.readbackErrorsMissed > 0) tips.push('Listen to every read-back - the squawk in a clearance, the holding point in a taxi clearance - and correct a wrong one ("negative, squawk 2312", "negative, taxi to holding point B").');
   if (s.blockedTransmissions >= 2 && s.blockedAnswered < s.blockedTransmissions / 2) tips.push('Two pilots blocked each other now and then and called again on their own: answer a blocked transmission (the squeal) at once with "blocked, say again" - the button in the message window - and they call one after the other.');
   if (s.atisNotCorrected > 0) tips.push('When a crew reports an old ATIS letter, tell them the current one ("information K is current, QNH 1018"); after a new ATIS, "all stations, information K is now current" reaches everybody on your frequency.');

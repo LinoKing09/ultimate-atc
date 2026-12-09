@@ -335,7 +335,7 @@ export function showSettings(
         [
           'Slot regulations',
           select(settings.slots, SLOT_LEVELS.map((l) => [l.value, l.label] as [typeof l.value, string]), (v) => (settings.slots = v)),
-          'ATFM slots of the Network Manager: how many departures have a CTOT (take-off from 5 minutes before to 10 minutes after it) - None, Some (about 1 in 8, default) or Many (about 1 in 3, a busy summer day). Applies to new departures',
+          'ATFM slots of the Network Manager: how many departures have a CTOT (take-off from 5 minutes before to 10 minutes after it; at US airports an EDCT from the Command Center, 5 minutes either side) - None, Some (about 1 in 8, default) or Many (about 1 in 3, a busy summer day). Applies to new departures',
         ],
         [
           'Special events',

@@ -18,7 +18,7 @@ const PHRASEOLOGY = `
 able abort aborted about accept advise affirm affirmative after again airport along altimeter altitude and approach
 approved approximately apron are area around arriving at back backtrack base bay behind blue break by bye calm can
 cancel cancelled center centre change ciao clear clearance cleared climb confirm contact continue correct
-correction cross crossing ctot current day decimal degree degrees deicing de icing delay depart departing departure
+correction cross crossing ctot edct current day decimal degree degrees deicing de icing delay depart departing departure
 dme east except expect expedite face facing feet filed final fire flight follow followme follow me foot for
 frequency from gate give good goodbye ground gust gusting gusts handoff hectopascal hectopascals hold holding hpa
 hundred icing immediate immediately in increase information initial initially intersection is it land landing

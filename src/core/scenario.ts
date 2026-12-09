@@ -1,6 +1,7 @@
 import { DENSITIES, MIXES, HEAVY_SHARES, EVENT_LEVELS, clampLevel, densityIndex, mixIndex, type Density, type TrafficMix } from './levels';
 import { hhmmToMinutes } from './time';
 import type { AirportData } from './airport/types';
+import { nightShiftDescription, nightShiftStart } from './curfewText';
 import { closureProblems } from './airport/validate';
 import { defaultRunwayKey, runwayEndsOf, runwayWords } from './runways';
 
@@ -320,12 +321,18 @@ export function presetsFor(airport: AirportData): typeof SCENARIO_PRESETS {
   for (const p of SCENARIO_PRESETS) {
     const sc = { ...p.scenario };
     if (sc.runway && !runwayEndsOf(sc.runway).every((e) => ends.has(e))) sc.runway = first;
-    if (sc.nightRules && !airport.nightRestrictions) continue;
+    // Night shift: the evening wave before this airport's curfew (45 minutes before it), described by its rules.
+    let description = p.description;
+    if (sc.nightRules) {
+      if (!airport.nightRestrictions) continue;
+      sc.startLocal = nightShiftStart(airport.nightRestrictions);
+      description = nightShiftDescription(airport.nightRestrictions);
+    }
     if (sc.deicing && !airport.deicingPads?.length) continue;
     if (sc.closedTaxiways?.length) {
       if (!sc.closedTaxiways.every((t) => taxiways.has(t)) || closureProblems(airport, sc.closedTaxiways).length) continue;
     }
-    out.push({ ...p, scenario: sc });
+    out.push({ ...p, description, scenario: sc });
   }
   return out;
 }

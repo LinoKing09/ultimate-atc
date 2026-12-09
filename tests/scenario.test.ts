@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Aircraft } from '../src/core/aircraft';
-import { SCENARIO_PRESETS, formatScenarioCode, parseScenarioCode, type Scenario } from '../src/core/scenario';
+import { SCENARIO_PRESETS, formatScenarioCode, parseScenarioCode, presetsFor, type Scenario } from '../src/core/scenario';
 import { Simulation } from '../src/core/simulation';
+import { EDDN } from '../src/data/airports/eddn';
 import { EDDS } from '../src/data/airports/edds';
+import { KSAN } from '../src/data/airports/ksan';
 
 function simFor(code: string, generateTraffic = true): Simulation {
   const sc = parseScenarioCode(code) as Scenario;
@@ -61,6 +63,15 @@ describe('scenario codes', () => {
       const code = formatScenarioCode({ ...p.scenario, airport: 'EDDS', seed: 42 });
       expect(parseScenarioCode(code)).not.toHaveProperty('error');
     }
+  });
+
+  it('the night shift preset follows the airport curfew (start 45 minutes before it)', () => {
+    const night = (airport: typeof EDDS) => presetsFor(airport).find((p) => p.name === 'Night shift');
+    expect(night(EDDS)?.scenario.startLocal).toBe('2215');
+    expect(night(EDDS)?.description).toBe('The evening wave before the curfew: jets must be airborne by 2300 local, landings end at 2330 (delayed ones until 2400).');
+    expect(night(KSAN)?.scenario.startLocal).toBe('2245');
+    expect(night(KSAN)?.description).toBe('The evening wave before the curfew: departures must be airborne by 2330 local, arrivals keep landing all night.');
+    expect(night(EDDN)).toBeUndefined();
   });
 });
 

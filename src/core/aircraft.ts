@@ -279,6 +279,8 @@ export interface Aircraft {
   approachProfile?: ApproachProfile;
   /** Tower: exit to vacate by ("vacate via E"). */
   requestedExit?: string;
+  /** Tower: "hold short of B" to a landing aircraft - after vacating it stops with its nose clear of this taxiway. */
+  vacateHoldShort?: string;
   /** Tower: after a runway crossing on Tower frequency, the aircraft reports vacated. */
   crossingWithTower?: 'cleared' | 'crossing';
   /** Tower: first contact on final made / short-final call made. */

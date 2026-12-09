@@ -1289,6 +1289,18 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       continue;
     }
 
+    // FAA "remain this frequency" / "stay with me" (after "turn left at B7"): the crew stays on the frequency anyway.
+    if ((w === 'remain' && ['this', 'on', 'my'].includes(c.peek(1) ?? '')) || (w === 'stay' && c.peek(1) === 'with' && c.peek(2) === 'me')) {
+      c.next();
+      if (w === 'stay') c.i += 2;
+      else {
+        c.accept('on');
+        c.accept('this', 'my');
+        c.accept('frequency');
+      }
+      continue;
+    }
+
     // ---------- frequency change
     if (w === 'contact' || w === 'monitor') {
       c.next();

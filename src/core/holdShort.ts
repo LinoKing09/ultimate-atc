@@ -1,7 +1,7 @@
 import { edgeVertices, type Airport, type TaxiEdge } from './airport/airport';
 import type { TaxiRoute } from './airport/routing';
 import { distance, projectOnSegment, type Vec2 } from './geo';
-import type { Path } from './path';
+import { Path } from './path';
 
 /**
  * Where an aircraft holds short of a taxiway. Without markings it stops where its nose keeps
@@ -88,6 +88,31 @@ export function vacateStopS(airport: Airport, path: Path, exitPath: string[], le
   const protect = airport.edges.filter((e) => e.name && !own.has(e.name) && (e.kind === 'taxiway' || e.kind === 'taxilane') && edgeVertices(e).some((p, i, v) => i > 0 && projectOnSegment(end, v[i - 1], p).dist < reach));
   if (!protect.length) return path.length;
   return Math.min(path.length, clearOfS(path, path.length, protect, lengthM, minS));
+}
+
+/**
+ * Tower's "hold short of B" for an arrival vacating along `exitPath` (runway node, holding point, ...; `path` runs
+ * along it): 'clear' when it stops at `stopS` with its tail behind the runway holding point and its nose clear of
+ * taxiway `name`; 'noRoom' when the taxiway is too close behind the holding point for that; 'notOnExit' when the
+ * exit does not lead to it.
+ */
+export function vacateHoldShortCheck(airport: Airport, path: Path, exitPath: string[], name: string, lengthM: number, stopS: number): 'clear' | 'noRoom' | 'notOnExit' {
+  const N = name.toUpperCase();
+  const own = exitPath.slice(1).flatMap((id, i) => airport.node(id).edges.filter((e) => otherIs(e, id, exitPath[i])).map((e) => e.name.toUpperCase()));
+  const end = path.pointAt(path.length);
+  const reach = lengthM / 2 + HOLD_SHORT_CLEAR_M + 20;
+  const edges = airport.edges.filter((e) => e.name.toUpperCase() === N && (e.kind === 'taxiway' || e.kind === 'taxilane') && edgeVertices(e).some((p, i, v) => i > 0 && projectOnSegment(end, v[i - 1], p).dist < reach));
+  if (!edges.length) return own.includes(N) ? 'noRoom' : 'notOnExit';
+  // An exit that runs on along the taxiway itself cannot stop short of it.
+  if (own.includes(N)) return 'noRoom';
+  return distanceToEdges(path.pointAt(Math.min(path.length, stopS + lengthM / 2)), edges) >= HOLD_SHORT_CLEAR_M - 0.5 ? 'clear' : 'noRoom';
+}
+
+/** vacateHoldShortCheck for an exit alone, before the landing roll is planned (where the crew would stop on it). */
+export function exitHoldShortCheck(airport: Airport, exitPath: string[], name: string, lengthM: number): 'clear' | 'noRoom' | 'notOnExit' {
+  const line = airport.polyline(exitPath.map((id) => airport.node(id)));
+  const path = new Path(line.points, line.ids, 40);
+  return vacateHoldShortCheck(airport, path, exitPath, name, lengthM, vacateStopS(airport, path, exitPath, lengthM));
 }
 
 /** True if edge `e` joins node `id` with node `other`. */

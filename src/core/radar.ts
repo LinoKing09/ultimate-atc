@@ -447,6 +447,7 @@ export function updateRadar(sim: Simulation, dt: number): void {
     if (ac.onGround || ac.phase === 'gone') continue;
     // A go-around starts afresh: straight ahead, missed approach altitude (also one that was under your vectors).
     if (ac.phase === 'goAround' && ac.radar && !ac.radar.missedApproach) ac.radar = undefined;
+    if (ac.phase === 'goAround') ac.requestedExit = ac.vacateHoldShort = undefined;
     if (active && !ac.radar) adoptAirborne(sim, ac);
     if (!ac.radar) continue;
     if (ac.phase === 'inbound') {

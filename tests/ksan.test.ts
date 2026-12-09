@@ -8,6 +8,8 @@ import { parseScenarioCode, scenarioSetup, type Scenario } from '../src/core/sce
 import { Simulation } from '../src/core/simulation';
 import { zonedTime } from '../src/core/time';
 import { KSAN } from '../src/data/airports/ksan';
+import { AIRLINES } from '../src/data/airlines';
+import { aircraftType } from '../src/data/aircraftTypes';
 import { createBot } from './bot';
 
 describe('San Diego (KSAN) after the FAA airport diagram', () => {
@@ -19,7 +21,7 @@ describe('San Diego (KSAN) after the FAA airport diagram', () => {
     expect(hps).toEqual(['B1', 'B10', 'B2', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6']);
     const aprons = new Map<string, number>();
     for (const s of ap.stands.values()) aprons.set(s.apron, (aprons.get(s.apron) ?? 0) + 1);
-    expect(Object.fromEntries(aprons)).toEqual({ 'Terminal 1': 10, 'Terminal 2 East': 13, 'Terminal 2 West': 20, 'West remote': 7, 'North apron': 10 });
+    expect(Object.fromEntries(aprons)).toEqual({ 'Terminal 1': 10, 'Terminal 2 East': 13, 'Terminal 2 West': 20, 'West remote': 7, 'North apron': 10, 'Air cargo ramp': 5, 'GA ramp': 5 });
   });
 
   it('understands FAA instructions', () => {
@@ -155,17 +157,44 @@ describe('San Diego (KSAN) after the FAA airport diagram', () => {
     expect(sim.messages.some((m) => /Landing curfew/.test(m.text))).toBe(false);
   }, 120000);
 
+  it('parks cargo flights on the cargo ramp and business jets on the GA ramp; the north apron takes the overflow', () => {
+    const sim = new Simulation({ airport: KSAN, position: 'GND', runway: '27', density: 'light', seed: 1, events: false });
+    const traffic = sim.traffic as unknown as { standCandidates(type: ReturnType<typeof aircraftType>, airline: (typeof AIRLINES)[number]): { id: string; apron: string }[] };
+    const airline = (icao: string) => AIRLINES.find((a) => a.icao === icao)!;
+    const aprons = (type: string, icao: string) => new Set(traffic.standCandidates(aircraftType(type), airline(icao)).map((s) => s.apron));
+    expect(aprons('B763', 'FDX')).toEqual(new Set(['Air cargo ramp']));
+    expect(aprons('C56X', 'NGA')).toEqual(new Set(['GA ramp']));
+    expect(aprons('B738', 'SWA')).not.toContain('GA ramp');
+    expect(aprons('B738', 'SWA')).not.toContain('Air cargo ramp');
+    // The GA ramp full: the next business jet goes to the north apron, not to a gate or the cargo ramp.
+    for (const id of ['J1', 'J2', 'J3', 'J4', 'J5']) expect(sim.traffic.spawnDeparture(600, { stand: id, type: 'C56X' })?.stand).toBe(id);
+    expect(aprons('C56X', 'NGA')).toEqual(new Set(['North apron']));
+    // The GA positions face J: taxi in and out, no pushback.
+    const ap = new Airport(KSAN);
+    for (const id of ['J1', 'J2', 'J3', 'J4', 'J5']) expect(ap.stand(id)?.pushback).toBe(false);
+  });
+
   it('runs an hour of traffic on each runway (scripted Ground, AI Tower) without collisions', () => {
     for (const runway of ['27', '09']) {
       const sim = new Simulation({ airport: KSAN, position: 'GND', runway, density: 'medium', seed: 1, events: false });
       const bot = createBot(sim);
+      // Every arrival that has landed in the first 50 minutes reaches its stand within the hour.
+      const landed = new Map<string, number>();
+      const parked = new Set<string>();
       for (let t = 0; t < 3600; t++) {
         sim.tick(1);
         bot();
+        for (const ac of sim.aircraft) {
+          if (ac.category !== 'arrival' || !ac.onGround) continue;
+          if (!landed.has(ac.callsign)) landed.set(ac.callsign, t);
+          if (ac.phase === 'arrived' || ac.phase === 'parked') parked.add(ac.callsign);
+        }
       }
       expect(sim.stats.collisions, runway).toBe(0);
       expect(sim.stats.departuresAirborne, runway).toBeGreaterThan(8);
-      expect(sim.stats.arrivalsParked, runway).toBeGreaterThan(3);
+      expect(sim.stats.arrivalsParked, runway).toBeGreaterThan(2);
+      const early = [...landed].filter(([, t]) => t < 3000).map(([cs]) => cs);
+      expect(early.filter((cs) => !parked.has(cs)), runway).toEqual([]);
     }
   }, 120000);
 });

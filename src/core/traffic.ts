@@ -358,14 +358,18 @@ export class TrafficGenerator {
 
   private standCandidates(type: AircraftType, airline: Airline, except?: Aircraft): Stand[] {
     const ga = airline.callsignStyle === 'reg';
-    // Business jets prefer the GA stands, cargo airlines the cargo stands, airlines the airline stands; others
-    // take cargo stands only when nothing else is free (cargo airlines the other way round).
+    // Business jets prefer the GA stands, cargo airlines the cargo stands, airlines the airline stands; when those
+    // are full, the remote (overflow) positions come next; others take cargo stands only when nothing else is free
+    // (cargo airlines the other way round).
     const use = (s: Stand) => s.use ?? 'airline';
     const kind = ga ? 'ga' : airline.cargo ? 'cargo' : 'airline';
     const preferred = this.sim.freeStands(type.wingspanM, (s) => use(s) === kind, except);
+    if (preferred.length) return preferred;
+    const remote = this.sim.freeStands(type.wingspanM, (s) => use(s) === 'remote', except);
+    if (remote.length) return remote;
     const notCargo = () => this.sim.freeStands(type.wingspanM, (s) => use(s) !== 'cargo', except);
     const cargo = () => this.sim.freeStands(type.wingspanM, (s) => use(s) === 'cargo', except);
-    return preferred.length ? preferred : kind === 'cargo' ? notCargo() : notCargo().concat(cargo());
+    return kind === 'cargo' ? notCargo() : notCargo().concat(cargo());
   }
 
   // ------------------------------------------------------------------ spawning

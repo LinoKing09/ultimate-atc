@@ -413,6 +413,7 @@ const TOWER_REFERENCE: [string, string][] = [
   ['vacate via E', 'The exit the arrival should take after landing (if it can still reach it; not over a closed taxiway).'],
   ['backtrack runway 24, line up and wait', 'Backtrack (airports without a taxiway to the runway end, e.g. Memmingen N for 24): the departure taxis along the runway to its end, turns around on it and lines up for the full length. Also "enter runway 24 and backtrack" or with "cleared for take-off". The runway is occupied all that time.'],
   ['backtrack, vacate via N', 'An arrival that has rolled past its exit turns around on the runway and backtracks to it (Memmingen runway 06: N).'],
+  ['vacate via F, hold short of S', 'The arrival stops clear of S after vacating, if its exit leaves room for that behind the runway holding point (otherwise: unable).'],
   ['contact radar 125.050 / contact ground 118.605', 'Departures to Radar after take-off (the take-off menu offers the frequency of the SID: at Stuttgart the southern departures go to 119.200), arrivals to Ground once they have vacated.'],
   ['cross runway 25', 'Runway crossing for an aircraft Ground handed over at the runway holding point; it reports the runway vacated.'],
 ];
@@ -499,6 +500,7 @@ const FAA_REFERENCE: [string, string][] = [
   ['cleared to KSFO airport, PADRZ2 departure, then as filed, climb via SID except maintain 5000, departure frequency 125.15, squawk 1234', 'IFR clearance; "then as filed", "expect FL350 10 minutes after departure" and the departure frequency are accepted. Datalink clearances are PDC.'],
   ['runway 27 at B1, line up and wait / wind 250 at 8, runway 27, cleared for takeoff', 'Tower; runways without a leading zero ("runway 9").'],
   ['turn left at B5 / cross runway 27 at C6', 'Vacate via B5; crossing where the crew holds.'],
+  ['turn left at B5, hold short of A, remain this frequency', 'Vacate via B5 and stop clear of A (B is too close behind the runway for that at San Diego: unable); the crew stays with you.'],
   ['contact ground point niner / contact SoCal Departure', 'Hand-offs: abbreviated frequency, Departure.'],
   ['altimeter 2992 / information K is current, altimeter 2992', 'Altimeter setting in inches (toolbar A2992, ATIS editor 29.92 - no hPa at US airports); the METAR and ATIS are in US format.'],
 ];

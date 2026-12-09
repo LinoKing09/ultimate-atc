@@ -18,7 +18,7 @@ import { curfewCall, departureAllowed, needsCurfewRoute, nightRules } from './ni
 import { minutesToHhmm } from './time';
 import { lvpInForce } from './met';
 import { apronClosed, takeoffsSuspended } from './weather';
-import { holdShortS } from './holdShort';
+import { exitHoldShortCheck, holdShortS, vacateHoldShortCheck } from './holdShort';
 import { checkInText, checkTransfer, execRadar, radarActive } from './radar';
 import { deicingMinutesLeft, freePads, needsDeicing, onPad, padUser, startDeicing, updateDeicing } from './deicing';
 import { clearStopBarsFor } from './stopbars';
@@ -1552,6 +1552,8 @@ function holdShortStop(sim: Simulation, ac: Aircraft, name: string, fromS: numbe
 }
 
 function execHoldShort(sim: Simulation, ac: Aircraft, target: HoldShortTarget): ExecResult {
+  const landing = ['approach', 'landing', 'vacating'].includes(ac.phase) || (ac.phase === 'taxi' && !ac.route && ac.request === 'vacated');
+  if (target.kind === 'taxiway' && ac.category === 'arrival' && landing) return execVacateHoldShort(sim, ac, target.name);
   if (!ac.path || !ac.route) return { unable: 'we are not taxiing' };
   if (target.kind === 'runway') {
     const name = sim.airport.runwayNameFor(target.runway);
@@ -1565,6 +1567,34 @@ function execHoldShort(sim: Simulation, ac: Aircraft, target: HoldShortTarget): 
   if (!st) return { unable: `taxiway ${target.name} is not on our route` };
   ac.stops = [...ac.stops, st].sort((a, b) => a.s - b.s);
   return { readback: formatHoldShort(target) };
+}
+
+/**
+ * Tower's "hold short of B" to a landing arrival ("turn left at B7, hold short of B"): after vacating it stops with its
+ * nose clear of B - if its exit leads there and it fits between the runway holding point and B. San Diego's B lies
+ * 46-59 m behind the holding points: no aircraft fits, the crew says unable.
+ */
+function execVacateHoldShort(sim: Simulation, ac: Aircraft, name: string): ExecResult {
+  const N = name.toUpperCase();
+  const L = ac.type.lengthM;
+  let exit = ac.requestedExit;
+  let results: ('clear' | 'noRoom' | 'notOnExit')[];
+  if (ac.phase === 'approach') {
+    // Before touch-down: the exit Tower gave, or any the crew could take.
+    const exits = sim.airport.exits(ac.runway ?? sim.runway).filter((e) => !exit || e.name.toUpperCase() === exit);
+    results = exits.map((e) => exitHoldShortCheck(sim.airport, e.path, N, L));
+  } else {
+    if (!ac.path) return { unable: 'say again' };
+    exit = ac.exitName;
+    const stopS = ac.phase === 'taxi' ? ac.s : (ac.stops.find((s) => s.kind === 'destination')?.s ?? ac.path.length);
+    results = [vacateHoldShortCheck(sim.airport, ac.path, ac.path.markers.map((m) => m.id), N, L, stopS)];
+  }
+  if (results.includes('clear')) {
+    ac.vacateHoldShort = N;
+    return { readback: formatHoldShort({ kind: 'taxiway', name: N }) };
+  }
+  if (results.includes('noRoom')) return { unable: `unable to hold short of ${N}${exit ? ` at ${exit}` : ''}, we would not be clear of the runway` };
+  return { unable: `confirm hold short of ${N}, ${exit ? `${exit} does not lead to it` : 'it is not on our way off the runway'}` };
 }
 
 function execCross(sim: Simulation, ac: Aircraft, runway: string): ExecResult {

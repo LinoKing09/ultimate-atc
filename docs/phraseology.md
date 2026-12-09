@@ -299,6 +299,7 @@ A follow-me only drives onto the taxiways after your `proceed`; the aircraft wai
 | `vacate via E` | The exit to take after landing (used if it can still be reached; an exit marked for backtracking behind the aircraft is reached by turning around on the runway) |
 | `backtrack runway 24, line up and wait` / `backtrack runway 24` / `enter runway 24 and backtrack` / `backtrack runway 24, cleared for take-off` | **Backtrack**: the departure enters the runway at an intersection, taxis along it against the take-off direction to the runway end, turns around on the runway and lines up for a full-length departure. The runway is occupied all the time. From a holding point at the runway end: `unable to backtrack from W, we are at the runway end`. Where the airport uses an entry with a backtrack (Memmingen N for 24) the crew asks for it (`holding point N, ready for departure, request backtrack`) and refuses a plain line-up if the runway ahead is too short (`unable, we require a backtrack for departure, 1009 metres available from N`) |
 | `backtrack, vacate via N` | Arrival: after landing turn around on the runway and backtrack to N (the exit is behind it) |
+| `vacate via F, hold short of S` | Arrival: after vacating stop clear of S (nose 40 m from its centre line) - `unable` when the exit does not leave room for that between the runway holding point and S. The crew reports `runway 25 vacated via F, holding short of S` |
 | `contact radar [125.050]` / `contact Langen Radar 119.200` / `contact departure` | Departure to Radar after take-off (`confirm contact Radar, we are not airborne yet` on the ground). Every radar frequency of the airport is accepted (Stuttgart: 125.050, and 119.200 for the southern SIDs); without a frequency the crew reads back the one of its SID |
 | `contact ground [118.605]` | Arrival to Ground - from touchdown on (it calls Ground once vacated) - or a crossing aircraft once it has vacated |
 | `cross runway 25` | Crossing for an aircraft Ground handed over at the runway holding point |
@@ -543,6 +544,8 @@ At US airports (`phraseology: 'faa'` in the airport data, so far San Diego KSAN)
 | `wind 250 at 8, runway 27, cleared for takeoff` | Take-off clearance (wind in the FAA form `250 at 8`) |
 | `cross runway 27 at C6` | Crossing where the crew holds |
 | `turn left at B5` | Vacate via B5 (a landing aircraft) |
+| `turn left at B5, hold short of A` | Vacate via B5 and stop clear of A (see `hold short of` after `vacate via`); San Diego's B lies too close behind the runway for that: `unable to hold short of B` |
+| `remain this frequency` / `stay with me` | Understood, nothing to read back: the crew stays with you anyway until you hand it over |
 | `contact ground point niner` | Hand-off with the abbreviated frequency |
 | `contact SoCal Departure` / `contact departure` | Hand-off to Departure (Approach) |
 | `altimeter 2992` / `altimeter 29.92`, `information K is current, altimeter 2992` | Altimeter setting in inches of mercury |

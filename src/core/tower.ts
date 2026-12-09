@@ -4,7 +4,7 @@ import { wantsFollowMe } from './vehicles';
 import type { RunwayEnd, TaxiNode } from './airport/airport';
 import { moveFree, type Aircraft } from './aircraft';
 import { KT_TO_MS, M_PER_FT, M_PER_NM, add, distance, dot, headingDiff, headingOf, headingVector, length, normalize, projectOnSegment, scale, sub, type Vec2 } from './geo';
-import { vacateStopS } from './holdShort';
+import { exitHoldShortCheck, vacateHoldShortCheck, vacateStopS } from './holdShort';
 import { findRoute, isRouteError } from './airport/routing';
 import { Path } from './path';
 import { call, inform, requiredRunway } from './pilot';
@@ -765,6 +765,12 @@ export class TowerAI {
     // departure on its way to holding point N) - Tower has the arrival roll on to another exit, if there is one ahead.
     const clear = all.filter((c) => !this.exitAgainstTaxiing(c.ex.path, ac));
     if (clear.some((c) => c.along > here + 5)) all = clear;
+    // Tower: "hold short of B" - not an exit from which the crew could not stop clear of B, if another one is left.
+    const hs = ac.vacateHoldShort;
+    if (hs) {
+      const fits = all.filter((c) => exitHoldShortCheck(sim.airport, c.ex.path, hs, ac.type.lengthM) !== 'noRoom');
+      if (fits.some((c) => c.along > here + 5)) all = fits;
+    }
     const candidates = all.filter((c) => c.along > here + 5).sort((a, b) => a.along - b.along);
     let usable = candidates.filter((c) => c.ok);
     // A long landing roll: the first exit that could be made is passed.
@@ -968,11 +974,18 @@ export class TowerAI {
       // it needs (back to the stand for an inspection, or another departure): without a Ground of its own, Tower taxis it.
       const what = ac.rejectedTakeoff ? `${rejectedPhrase(ac)}, ` : ac.emergency === 'medical' ? 'PAN PAN, medical emergency, ' : '';
       const next = ac.rejectedTakeoff ? (this.rejectedBackToStand(ac) ? ', we need to return to the stand' : ', problem solved, request taxi for another departure') : '';
-      call(sim, ac, 'vacated', `${sim.tel(ac)}, ${what}runway ${ac.runway ?? this.end.name} vacated via ${ac.exitName ?? ''}${next}`);
+      call(sim, ac, 'vacated', `${sim.tel(ac)}, ${what}runway ${ac.runway ?? this.end.name} vacated via ${ac.exitName ?? ''}${this.holdingShortText(ac)}${next}`);
       return;
     }
     ac.frequency = sim.stationFor('ground');
     this.callGround(ac);
+  }
+
+  /** ", holding short of B" after vacating on Tower's "hold short of B" (if the crew could stop clear of it). */
+  private holdingShortText(ac: Aircraft): string {
+    const N = ac.vacateHoldShort;
+    if (!N || !ac.path) return '';
+    return vacateHoldShortCheck(this.sim.airport, ac.path, ac.path.markers.map((m) => m.id), N, ac.type.lengthM, ac.s) === 'clear' ? `, holding short of ${N}` : '';
   }
 
   /** After a rejected take-off: true if the crew has to go back to the stand (an inspection); it then has one allocated. */
@@ -991,7 +1004,7 @@ export class TowerAI {
     const sim = this.sim;
     if (!sim.isOnMyFrequency(ac)) return;
     const head = `${sim.stationName(ac.frequency)}, ${sim.tel(ac)}`;
-    const via = `vacated runway ${ac.runway ?? this.end.name} via ${ac.exitName ?? ''}`;
+    const via = `vacated runway ${ac.runway ?? this.end.name} via ${ac.exitName ?? ''}${this.holdingShortText(ac)}`;
     if (ac.rejectedTakeoff) {
       if (this.rejectedBackToStand(ac)) {
         call(sim, ac, 'taxiIn', `${head}, ${rejectedPhrase(ac)}, ${via}, request taxi back to the stand`);
@@ -1424,7 +1437,12 @@ export class TowerAI {
       return;
     }
     ac.speed = Math.min(ac.speed + 1.2 * dt, 200 * KT_TO_MS);
-    if (ac.phase === 'goAround') ac.speed = Math.max(ac.speed, ac.type.approachSpeedKt * KT_TO_MS);
+    if (ac.phase === 'goAround') {
+      ac.speed = Math.max(ac.speed, ac.type.approachSpeedKt * KT_TO_MS);
+      // Tower's exit instructions were for the landing that did not happen.
+      ac.requestedExit = undefined;
+      ac.vacateHoldShort = undefined;
+    }
     moveFree(ac, dt);
     // Passing 4000 ft (or 8 NM) still on Tower frequency: a missed hand-off. The aircraft stays on the
     // scope until it leaves the control zone.

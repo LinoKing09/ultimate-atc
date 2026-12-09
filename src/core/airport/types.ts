@@ -411,10 +411,11 @@ export interface StandData {
   /** Preferred facing after pushback if the controller does not specify one. */
   defaultPushFacing?: Compass;
   /**
-   * Who parks here first: 'airline' (default), 'ga' (business jets prefer these) or 'cargo' (used by
-   * the traffic generator only when no other stand is free).
+   * Who parks here first: 'airline' (default), 'ga' (business jets prefer these), 'cargo' (cargo airlines; others
+   * only when no other stand is free) or 'remote' (overflow positions: for every flight whose own kind of stand is
+   * full - before the cargo stands).
    */
-  use?: 'airline' | 'ga' | 'cargo';
+  use?: 'airline' | 'ga' | 'cargo' | 'remote';
 }
 
 export type Compass = 'north' | 'east' | 'south' | 'west';

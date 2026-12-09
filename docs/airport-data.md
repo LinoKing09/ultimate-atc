@@ -107,7 +107,7 @@ Rules:
   maxWingspanM: 36,
   pushback: true,           // false = taxi-out stand
   defaultPushFacing: 'east', // optional
-  use: 'ga',                // optional: 'airline' (default), 'ga' (business jets first), 'cargo' (cargo airlines first, others only when nothing else is free)
+  use: 'ga',                // optional: 'airline' (default), 'ga' (business jets first), 'cargo' (cargo airlines first, others only when nothing else is free), 'remote' (overflow: for every flight whose own kind of stand is full, before the cargo stands; also where tows go)
 }
 ```
 

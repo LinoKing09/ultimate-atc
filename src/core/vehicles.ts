@@ -65,7 +65,7 @@ const VEHICLE_TURN_RATE = 120;
 const LEAD_M = 35;
 /** Towing speed (knots). */
 export const TOW_SPEED_KT = 10;
-/** Share of arrivals on a stand that needs a pushback that are towed to a remote stand after the turnaround. */
+/** Share of arrivals on a stand that needs a pushback that are towed to a remote (overflow) stand after the turnaround. */
 const TOW_CHANCE = 0.15;
 /** A towed aircraft stays parked on the remote stand this long (seconds). */
 export const TOW_PARK_MIN_S = 20 * 60;
@@ -129,7 +129,9 @@ export function maybeStartTow(sim: Simulation, ac: Aircraft): Aircraft | undefin
   const used = new Set(sim.aircraft.map((a) => a.callsign));
   const n = [1, 2, 3, 4, 5, 6, 7, 8, 9].find((k) => !used.has(`TUG${k}`));
   if (!n) return undefined;
-  const remote = sim.freeStands(ac.type.wingspanM, (s) => !s.pushback && s.id !== stand.id, ac);
+  // To the overflow (remote) positions, otherwise to a stand without pushback of the same kind (not an airliner to the GA ramp).
+  const use = (s: { use?: string }) => s.use ?? 'airline';
+  const remote = sim.freeStands(ac.type.wingspanM, (s) => s.id !== stand.id && (use(s) === 'remote' || (!s.pushback && use(s) === use(stand))), ac);
   if (!remote.length) return undefined;
   const dest = sim.rng.pick(remote);
   const tow = createAircraft({

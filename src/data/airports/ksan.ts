@@ -14,8 +14,8 @@ import { buildLayout, exitVia, type StandSpec } from './osmLayout';
  *
  * Simplifications: the new Terminal 1 (opened in 2025) has no parking positions in OpenStreetMap yet - ten
  * gates are placed approximately along its airside front (numbering and positions approximate); the cargo
- * ramp and the general aviation (FBO) aprons on the north side are drawn but have no parking positions; the
- * north apron N1-N10 takes the cargo flights and business jets.
+ * ramp positions are those of OpenStreetMap (1-5, here F1-F5); the general aviation (FBO) ramp has none - five
+ * business jet positions J1-J5 are drawn by hand; the north apron N1-N10 is for overflow parking.
  */
 
 /** A Terminal 2 / west gate from OpenStreetMap: its size from the spacing of the gates (wide-bodies where there is room). */
@@ -39,6 +39,20 @@ const T1: [string, number, number, number, number][] = [
   ['9', 32.7315693, -117.1911721, 32.732132, -117.1909784],
   ['10', 32.7314674, -117.1907511, 32.7320281, -117.1905581],
 ];
+/**
+ * The general aviation (FBO) ramp north of J has no parking positions in OpenStreetMap and none are published: five
+ * business jet positions drawn by hand along it, 38 m apart, facing J (taxi in and out - the line crew turns the
+ * aircraft), named after the taxiway (J1-J5, no taxiways of that name). J3-J5 lie closer to J: the ramp in front of
+ * the hangar is only about 33 m deep. Approximate.
+ */
+const GA: [string, number, number][] = [
+  ['J1', 32.7336074, -117.178851],
+  ['J2', 32.7335137, -117.1784603],
+  ['J3', 32.733368, -117.1780872],
+  ['J4', 32.7332743, -117.1776965],
+  ['J5', 32.7331806, -117.1773058],
+];
+
 /** Taxiway A from its west end to A4 with the Terminal 1 lane nodes, in order. */
 const A_CHAIN = ['?/A', 'T1.1', 'T1.2', 'T1.3', 'T1.4', 'A/A6', 'T1.5', 'A/A6.2', 'T1.6', 'T1.7', 'T1.8', 'A/A5', 'T1.9', 'A/A5.2', 'T1.10', 'A/A4'];
 
@@ -84,10 +98,14 @@ const built = buildLayout(KSAN_LAYOUT, {
     GATE('W2', 'West remote', 52),
     GATE('W3', 'West remote', 52),
     GATE('W4', 'West remote', 65),
-    // North apron: remote positions; cargo flights and business jets park here.
-    ...['N1', 'N2', 'N3', 'N4', 'N5'].map((g): StandSpec => ({ ...GATE(g, 'North apron'), use: 'ga' })),
-    { ...GATE('N6', 'North apron', 36, 'n6'), use: 'cargo' },
-    ...['N7', 'N8', 'N9', 'N10'].map((g): StandSpec => ({ ...GATE(g, 'North apron', 52), use: 'cargo' })),
+    // North apron: remote positions (overflow and overnight parking) - for flights whose own kind of stand is full.
+    ...['N1', 'N2', 'N3', 'N4', 'N5'].map((g): StandSpec => ({ ...GATE(g, 'North apron'), use: 'remote' })),
+    { ...GATE('N6', 'North apron', 36, 'n6'), use: 'remote' },
+    ...['N7', 'N8', 'N9', 'N10'].map((g): StandSpec => ({ ...GATE(g, 'North apron', 52), use: 'remote' })),
+    // Air cargo ramp: OpenStreetMap positions 1-5 on taxilane F, called F1-F5 here (Terminal 1 has gates 1-10).
+    ...['1', '2', '3', '4', '5'].map((n): StandSpec => ({ ...GATE(`F${n}`, 'Air cargo ramp', 52, n), use: 'cargo' })),
+    // General aviation (FBO) ramp: positions drawn by hand (see GA above), lead-in lines from J.
+    ...GA.map(([id, lat, lon]): StandSpec => ({ id, apron: 'GA ramp', maxWingspanM: 32, pushback: false, pos: { lat, lon }, snap: ['J'], use: 'ga' })),
   ],
 });
 
@@ -135,7 +153,7 @@ export const KSAN: AirportData = {
     source: 'San Diego County Regional Airport Authority Code 9.40 (departure curfew 11:30 pm - 6:30 am)',
   },
   dataNotice:
-    'Layout from OpenStreetMap (© OpenStreetMap contributors, ODbL); runway, thresholds and frequencies after the FAA Chart Supplement, procedures after the VATSIM Los Angeles ARTCC San Diego Tower SOP. Terminal 1 gates approximate (not yet mapped); cargo and FBO ramps without parking positions. Not for real-world navigation.',
+    'Layout from OpenStreetMap (© OpenStreetMap contributors, ODbL); runway, thresholds and frequencies after the FAA Chart Supplement, procedures after the VATSIM Los Angeles ARTCC San Diego Tower SOP. Terminal 1 gates approximate (not yet mapped); cargo ramp positions F1-F5 are OpenStreetMap positions 1-5; GA (FBO) ramp positions J1-J5 drawn by hand, approximate. Not for real-world navigation.',
   runways: [
     {
       name: RWY,
@@ -276,7 +294,7 @@ export const KSAN: AirportData = {
         'One runway **9/27** (9401 ft / 2865 m, 200 ft wide), both thresholds displaced (9: 1000 ft, 27: 1810 ft). **West traffic (27) is preferred**; east traffic (9) only with more than 10 kt tailwind on 27. Runway 27 has no ILS: LOC and RNAV approaches over downtown.',
         'Taxiways: **B** along the south side of the runway (terminals), **C** along the north side, **A** in front of Terminal 1. Connectors B1-B10 and C1-C6 carry the names of the holding positions: `hold short of runway 27 at B4`; B4 / C4 and B6 / C6 are crossings.',
         'Departures 27 from **B1** (south) or **C1** (north) - full length - or the intersections C2, C3, B2, C4 / B4; departures 9 from **B10** / **B9**, intersections B8, B7, B6, B5 / C5. West traffic: departures east on B and C (simulator convention); A both ways.',
-        'Arrivals 27 vacate to the south at B5-B10 and to the north at C5 / C6 (north apron). B7 and B8 are angled (rapid) exits; B6, B8 and B9 end on B heading west, against the departures: Terminal 1 arrivals brake for B7 (then A), Terminal 2 arrivals roll on to B10 and taxi on with the flow.',
+        'Arrivals 27 vacate to the south at B5-B10 and to the north at C5 / C6 (north side: the north apron N1-N10 for overflow parking, the cargo ramp F1-F5, the GA ramp J1-J5 - taxi in and out). B7 and B8 are angled (rapid) exits; B6, B8 and B9 end on B heading west, against the departures: Terminal 1 arrivals brake for B7 (then A), Terminal 2 arrivals roll on to B10 and taxi on with the flow.',
         'SIDs: runway 27 **PADRZ2** (north, west) or **ZZOOO4** (east, south); runway 9 **ECHHO2** (north-west), **MMOTO2** (oceanic) or **SAYOW2** (east). All "climb via SID"; SoCal Departure 119.6 (PADRZ), 125.15 (ZZOOO) or 124.35 (east traffic).',
       ],
     },

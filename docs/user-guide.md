@@ -56,7 +56,7 @@ Below, once you have controlled for a minute, your **totals** over all sessions 
 
 **After an update of the simulator** a saved session can come back differently: it holds its start and your actions, not the positions of the aircraft, and a changed simulation may fly the same actions another way (an aircraft at another altitude, on another stand). The simulator checks the rebuilt traffic against what was saved - positions, phases, score, and since 1.9.1 also altitudes, headings, cleared levels and frequencies - and says so when it differs (a note in the message window and on the scope); the list of saved sessions marks the ones saved by another version. Finish a session you care about before you reload the page for an update, or expect to sort the traffic out again.
 
-The yellow notice shows how accurate the airport data is. Press **Connect** to start. The session begins immediately and the clock runs. Open the [airport briefing](#airport-briefing) (`BRIEFING`) to learn the local procedures.
+The yellow notice shows how accurate the airport data is. While work on the simulator is in progress, a yellow-orange box with a spinning circle in the top right corner of the start screen says **Maintenance ongoing** - the simulator may change while you play (switched in `public/maintenance.json`, read when the start screen opens). Press **Connect** to start. The session begins immediately and the clock runs. Open the [airport briefing](#airport-briefing) (`BRIEFING`) to learn the local procedures.
 
 ## 2. Screen layout
 

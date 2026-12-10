@@ -15,6 +15,7 @@ import { HANDOVER_S, type Density, type Simulation } from '../core/simulation';
 import { regionOf } from '../data/regions';
 import { airportPicker, runwayList, trafficBars } from './airportPicker';
 import { h } from './dom';
+import { showMaintenance } from './maintenance';
 import { renderBriefing } from './briefing';
 import { showScenarioBuilder } from './scenarioBuilder';
 import type { Settings } from './settings';
@@ -349,6 +350,8 @@ export function showLogin(airports: AirportData[], settings: Settings, initialSc
       });
     });
     document.body.append(overlay);
+    // Work on the simulator in progress: a notice in the top right corner of the start screen.
+    showMaintenance(overlay);
     renderAirportField();
     update();
     connect.focus();

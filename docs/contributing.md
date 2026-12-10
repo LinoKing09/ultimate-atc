@@ -4,7 +4,7 @@
 
 ## Workflow
 
-1. Create a branch from `main`.
+1. Create a branch from `main`. While you work on the simulator, set `"active": true` in `public/maintenance.json` on `main` (the start screen shows *Maintenance ongoing* with a spinning circle in its top right corner; the file is read at runtime, `src/ui/maintenance.ts`) and back to `false` when your work is published.
 2. Make your change. Keep the simulation core (`src/core`) free of DOM access.
 3. **Update the documentation** (see below) and add an entry under `## [Unreleased]` in `CHANGELOG.md`.
 4. Run the checks:

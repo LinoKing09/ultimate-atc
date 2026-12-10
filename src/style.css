@@ -1183,6 +1183,65 @@ button.ptt.processing {
 
 /* ------------------------------------------------------------------ connect: airport menu */
 /* The Connect dialog and the airport menu columns to its right, centred together. */
+/* Maintenance notice on the start screen (public/maintenance.json, see ui/maintenance.ts). */
+.maintenance-box {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 101;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 340px;
+  padding: 10px 14px;
+  background: linear-gradient(135deg, #ffd54f, #ffa726);
+  color: #3a2500;
+  border: 1px solid #e08600;
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  font-size: 13px;
+  line-height: 1.35;
+  /* Information only: it never blocks the airport menu below it. */
+  pointer-events: none;
+}
+.maintenance-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.maintenance-title {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.maintenance-spinner {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 3px solid rgba(58, 37, 0, 0.25);
+  border-top-color: #3a2500;
+  animation: maintenance-spin 0.9s linear infinite;
+}
+@keyframes maintenance-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .maintenance-spinner {
+    animation-duration: 3s;
+  }
+}
+@media (max-width: 700px) {
+  .maintenance-box {
+    top: 8px;
+    right: 8px;
+    left: 8px;
+    max-width: none;
+  }
+}
+
 .login-row {
   display: flex;
   align-items: center;

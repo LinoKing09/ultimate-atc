@@ -6,6 +6,7 @@ import { KT_TO_MS, M_PER_NM, add, headingVector, scale, sub, type Vec2 } from '.
 import { lvpInForce } from '../core/met';
 import { stopBarLit, stopBarsInOperation, stopBarsOf, type StopBar } from '../core/stopbars';
 import type { Simulation } from '../core/simulation';
+import { circuitOutline, pointPos, pointWord, standLabel, vfrDataOf, vfrEnabled } from '../core/vfr';
 import { clearedTo, shownRequest, statusCode, type StatusStyle } from './labels';
 
 /**
@@ -792,6 +793,44 @@ export class Scope {
     ctx.restore();
   }
 
+  /**
+   * VFR (with VFR flights on): the reporting points of the control zone (a diamond with the name as it is said) and
+   * the standard traffic circuit of the runway in use (dashed).
+   */
+  private drawVfr(): void {
+    const sim = this.sim;
+    const data = vfrDataOf(sim);
+    if (!data || !vfrEnabled(sim)) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.strokeStyle = this.t.centrelineOther;
+    ctx.fillStyle = this.t.centrelineOther;
+    ctx.lineWidth = 1;
+    ctx.font = '10px Consolas, Menlo, monospace';
+    ctx.textBaseline = 'middle';
+    for (const p of data.points) {
+      const s = this.toScreen(pointPos(sim, p));
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y - 5);
+      ctx.lineTo(s.x + 5, s.y);
+      ctx.lineTo(s.x, s.y + 5);
+      ctx.lineTo(s.x - 5, s.y);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fillText(sim.faa ? p.name : pointWord(p.name), s.x + 8, s.y);
+    }
+    ctx.setLineDash([4, 6]);
+    for (const end of sim.airport.runwayEnds.values()) {
+      if (!sim.isRunwayInUse(end.name)) continue;
+      const pts = circuitOutline(sim, end.name);
+      if (pts) {
+        this.polylinePath(pts);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   /** Starts a canvas path along an edge, through its shape points. */
   private edgePath(e: TaxiEdge): void {
     this.polylinePath(edgeVertices(e));
@@ -933,6 +972,7 @@ export class Scope {
       poly([add(a, scale(n, w)), add(b, scale(n, w)), sub(b, scale(n, w)), sub(a, scale(n, w))], this.t.runway);
     }
     this.drawExtendedCentrelines();
+    this.drawVfr();
 
     this.drawClosedTaxiways();
     this.drawOutOfService();
@@ -1472,7 +1512,7 @@ export class Scope {
     const lines: Part[][] = [];
     const head: Part[] = [{ text: ac.callsign, item: 'callsign' }];
     if (!compact && ac.onGround) {
-      const where = dep ? ac.runway ?? ac.flightPlan.runway : ac.category === 'arrival' ? ac.stand ?? ac.assignedStand : undefined;
+      const where = dep ? ac.runway ?? ac.flightPlan.runway : ac.category === 'arrival' ? standLabel(this.sim, ac.stand ?? ac.assignedStand) : undefined;
       if (where) head.push({ text: ` ${where}`, item: dep ? undefined : 'target' });
     }
     if (ac.emergency) head.push({ text: ' PAN', color: this.t.emergency });
@@ -1484,7 +1524,7 @@ export class Scope {
       const kt = Math.round(ac.speed / KT_TO_MS);
       if (ac.onGround) {
         lines.push([{ text: `${ac.type.icao} ${ac.type.wake}`, item: 'type' }, { text: ' ' }, { text: statusCode(ac, this.statusStyle, this.manualStrips), item: 'status' }]);
-        const target = clearedTo(ac, this.manualStrips) || (!dep && ac.assignedStand ? `>${ac.assignedStand}` : '');
+        const target = clearedTo(ac, this.manualStrips) || (!dep && ac.assignedStand ? `>${standLabel(this.sim, ac.assignedStand)}` : '');
         const third: Part[] = [];
         if (dep && ac.flightPlan.sid) third.push({ text: ac.flightPlan.sid, item: 'sid' }, { text: ' ' });
         third.push({ text: target || '---', item: 'target' });

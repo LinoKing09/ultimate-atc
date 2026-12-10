@@ -61,7 +61,9 @@ export type SessionAction =
   | { k: 'mix'; mix: TrafficMix }
   | { k: 'heavyLevel'; level: number }
   /** Traffic by time of day (the airport's daily profile) on or off. */
-  | { k: 'dailyTraffic'; on: boolean };
+  | { k: 'dailyTraffic'; on: boolean }
+  /** VFR flights on or off (from now on). */
+  | { k: 'vfrTraffic'; on: boolean };
 
 /** What an action returns to the UI: a transmission's result, or an error text. */
 export type ActionResult = TransmitResult | string | undefined;
@@ -169,6 +171,9 @@ function apply(sim: Simulation, a: SessionAction): ActionResult {
     case 'dailyTraffic':
       sim.config.dailyTraffic = a.on;
       return undefined;
+    case 'vfrTraffic':
+      sim.config.vfrTraffic = a.on;
+      return undefined;
   }
 }
 
@@ -198,6 +203,7 @@ export interface SavedSession {
     slots?: SlotLevel;
     windChanges?: boolean;
     dailyTraffic?: boolean;
+    vfrTraffic?: boolean;
     start?: 'empty' | 'handover';
     seed: number;
     /** Start of the session (Unix ms) as passed to the simulation. */
@@ -262,6 +268,7 @@ export function saveSession(sim: Simulation, name: string, controlSeconds: numbe
       slots: c.slots,
       windChanges: c.windChanges,
       dailyTraffic: c.dailyTraffic,
+      vfrTraffic: c.vfrTraffic,
       start: c.start,
       seed: sim.seed,
       // The simulation shifts its clock back for a 'handover' start: undo that to get what was passed in.

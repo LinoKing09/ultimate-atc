@@ -70,6 +70,7 @@ async function start(): Promise<void> {
   if (login.crewMistakes !== undefined) settings.crewMistakes = login.crewMistakes;
   if (login.radioMishaps !== undefined) settings.radioMishaps = login.radioMishaps;
   if (login.dailyTraffic !== undefined && !login.scenario) settings.dailyTraffic = login.dailyTraffic;
+  if (login.vfrTraffic !== undefined && !login.scenario) settings.vfrTraffic = login.vfrTraffic;
   settings.start = login.start;
   saveSettings(settings);
 
@@ -92,6 +93,8 @@ async function start(): Promise<void> {
     windChanges: settings.windChanges,
     // Traffic by time of day: a scenario code brings its own, otherwise your choice in the settings.
     dailyTraffic: login.scenario ? !!login.scenario.dailyTraffic : settings.dailyTraffic,
+    // VFR flights: likewise.
+    vfrTraffic: login.scenario ? !!login.scenario.vfrTraffic : settings.vfrTraffic,
     start: login.start,
     seed: login.seed,
     runway: login.scenario?.runway,

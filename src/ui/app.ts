@@ -35,6 +35,7 @@ import { offered } from '../core/radar';
 import { shownRequest, styledStatus } from './labels';
 import { vehicleTel, type Vehicle } from '../core/vehicles';
 import { PopupMenu, type MenuItem } from './menu';
+import { circuitSides, pointWord, usablePoints, vfrDataOf } from '../core/vfr';
 import { Scope, type TagItem } from './scope';
 import { RadarScope, type RadarTagItem } from './radarScope';
 import { PerfMonitor, overlayText, showPerformance } from './perfStats';
@@ -817,6 +818,10 @@ export class App {
           dailyTraffic: () => !!this.sim.config.dailyTraffic,
           setDailyTraffic: (on) => {
             if (on !== !!this.sim.config.dailyTraffic) this.act({ k: 'dailyTraffic', on });
+          },
+          vfrTraffic: () => !!this.sim.config.vfrTraffic,
+          setVfrTraffic: (on) => {
+            if (on !== !!this.sim.config.vfrTraffic) this.act({ k: 'vfrTraffic', on });
           },
         } });
   }
@@ -2325,6 +2330,12 @@ export class App {
     const radar = sim.airport.station('APP');
     const eta = sim.tower.nextArrivalEta(rwyEnd);
     const arrival = Number.isFinite(eta) ? `next arrival ${Math.round(eta)} s` : 'no arrival';
+    // VFR flights in the air: entering, the circuit, leaving.
+    if (ac.vfr && !ac.onGround && ac.phase === 'vfr') items.push(...this.vfrItems(ac));
+    if (ac.vfr && ac.phase === 'approach' && ac.vfr.intention === 'touchAndGo') {
+      const phrase = sim.faa ? `runway ${ac.vfr.runway}, cleared for the option` : `cleared touch and go runway ${ac.vfr.runway}`;
+      items.push({ label: sim.faa ? `Runway ${ac.vfr.runway}, cleared for the option` : `Cleared touch and go runway ${ac.vfr.runway}`, disabled: !!ac.vfr.touchAndGoCleared, hint: sim.tower.runwayBusy(ac, rwyEnd) ? 'runway occupied!' : 'requested', action: () => this.say(ac, phrase) });
+    }
     // Tower may give taxi instructions too: a vacated arrival on to a point short of the next taxiway (the stand is Ground's).
     if (ac.onGround && ac.phase === 'taxi' && (ac.category !== 'departure' || ac.returnToStand)) {
       items.push({ label: 'Taxi, hold short of', hint: ac.assignedStand ? `towards stand ${ac.assignedStand}` : undefined, submenu: () => this.towerTaxiLimits(ac) });
@@ -2431,6 +2442,91 @@ export class App {
     if (ac.rejectedTakeoff) items.push({ label: 'Say reason', hint: 'rejected take-off', action: () => this.say(ac, 'say reason') });
     if (ac.request) items.push({ label: 'Standby', action: () => this.say(ac, 'standby') });
     items.push({ label: 'Say again', action: () => this.say(ac, 'say again') });
+    return items;
+  }
+
+  /**
+   * Tower instructions for a VFR flight in the air: the entry clearance (ICAO via a reporting point, FAA the pattern
+   * entry), joining the circuit, reports, extending, orbits, the touch-and-go or landing clearance, leaving the zone.
+   */
+  private vfrItems(ac: Aircraft): MenuItem[] {
+    const sim = this.sim;
+    const v = ac.vfr!;
+    const data = vfrDataOf(sim);
+    if (!data) return [];
+    const rwy = v.runway;
+    const items: MenuItem[] = [];
+    const sides = circuitSides(sim, rwy);
+    const word = (name: string) => (sim.faa ? name.toLowerCase() : pointWord(name));
+    if (v.stage === 'inbound' || v.stage === 'joining') {
+      if (!sim.faa) {
+        const points = usablePoints(sim, 'entry').sort((a, b) => (a.name === v.point ? -1 : b.name === v.point ? 1 : 0));
+        items.push({
+          label: 'Enter control zone via',
+          hint: v.entryCleared ? 'cleared' : ac.request === 'vfrEntry' ? `requested ${pointWord(v.point)}` : undefined,
+          disabled: v.stage !== 'inbound',
+          submenu: () =>
+            points.flatMap((p) => [
+              { label: `${pointWord(p.name)}, not above ${data.maxAltitudeFt} feet`, action: () => this.say(ac, `enter control zone via ${pointWord(p.name)}, not above ${data.maxAltitudeFt} feet`) },
+              { label: `${pointWord(p.name)}, ..., report ${pointWord(p.name)}`, action: () => this.say(ac, `enter control zone via ${pointWord(p.name)}, not above ${data.maxAltitudeFt} feet, report ${pointWord(p.name)}`) },
+            ]),
+        });
+      }
+      items.push({
+        label: sim.faa ? 'Enter' : 'Join',
+        hint: ac.request === 'vfrEntry' || ac.request === 'vfrReport' ? 'requested' : undefined,
+        submenu: () => [
+          ...sides.map((side) => ({ label: `${side} downwind runway ${rwy}`, hint: side === sides[0] ? 'standard' : undefined, action: () => this.say(ac, `${sim.faa ? 'enter' : 'join'} ${side} downwind runway ${rwy}`) })),
+          ...sides.map((side) => ({ label: `${side} base runway ${rwy}`, action: () => this.say(ac, `${sim.faa ? 'enter' : 'join'} ${side} base runway ${rwy}`) })),
+          { label: `Straight-in runway ${rwy}`, action: () => this.say(ac, `make straight-in runway ${rwy}`) },
+        ],
+      });
+    }
+    if (v.stage !== 'outbound') {
+      items.push({
+        label: 'Report',
+        submenu: () => [
+          { label: sim.faa ? 'Midfield downwind' : 'Downwind', action: () => this.say(ac, sim.faa ? `report midfield ${v.side} downwind` : 'report downwind') },
+          { label: 'Base', action: () => this.say(ac, 'report base') },
+          { label: 'Final', action: () => this.say(ac, 'report final') },
+          ...(v.stage === 'inbound' ? [{ label: word(v.point), action: () => this.say(ac, `report ${word(v.point)}`) }] : []),
+        ],
+      });
+    }
+    if (v.stage === 'circuit') {
+      items.push({ label: 'Extend downwind', disabled: v.leg !== 'downwind' && v.leg !== 'crosswind' && v.leg !== 'upwind', action: () => this.say(ac, sim.faa ? "extend downwind, I'll call your base" : 'extend downwind') });
+      items.push({ label: 'Turn base now', disabled: v.leg !== 'downwind', hint: ac.request === 'vfrJoin' ? 'requested' : undefined, action: () => this.say(ac, 'turn base now') });
+      const ahead = sim.aircraft.filter((o) => o !== ac && !o.onGround && (o.phase === 'approach' || (!!o.vfr && o.phase === 'vfr' && o.vfr.stage === 'circuit')));
+      items.push({
+        label: 'Number 2, follow',
+        disabled: !ahead.length,
+        submenu: () => ahead.map((o) => ({ label: o.callsign, hint: `${o.type.icao} ${o.vfr?.leg ?? 'final'}`, action: () => this.say(ac, `number 2, follow ${o.callsign}`) })),
+      });
+      const touch = v.intention === 'touchAndGo';
+      const touchPhrase = sim.faa ? `runway ${rwy}, cleared for the option` : `cleared touch and go runway ${rwy}`;
+      items.push({
+        label: touch ? (sim.faa ? `Runway ${rwy}, cleared for the option` : `Cleared touch and go runway ${rwy}`) : `Cleared to land runway ${rwy}`,
+        hint: ac.request === 'vfrReport' || ac.request === 'landing' ? (touch ? 'touch and go' : 'full stop') : undefined,
+        disabled: touch ? !!v.touchAndGoCleared : !!ac.landingCleared,
+        action: () => this.say(ac, touch ? touchPhrase : `${this.windPhrase()}, runway ${rwy}, cleared to land`),
+      });
+      if (touch) items.push({ label: `Cleared to land runway ${rwy} (full stop)`, action: () => this.say(ac, `${this.windPhrase()}, runway ${rwy}, cleared to land`) });
+      items.push({
+        label: sim.faa ? 'Make ... traffic' : 'Make ... circuits',
+        submenu: () => sides.map((side) => ({ label: sim.faa ? `${side} closed traffic` : `${side}-hand circuits`, hint: side === v.side ? 'flying' : undefined, action: () => this.say(ac, sim.faa ? `make ${side} closed traffic` : `make ${side}-hand circuits`) })),
+      });
+    }
+    items.push({
+      label: sim.faa ? 'Three sixty' : 'Orbit',
+      submenu: () => (['right', 'left'] as const).map((side) => ({ label: sim.faa ? `Make ${side} three sixty` : `Make one orbit ${side}`, action: () => this.say(ac, sim.faa ? `make ${side} three sixty` : `make one orbit ${side}`) })),
+    });
+    if (v.kind !== 'circuits' && v.stage === 'outbound') {
+      const exits = usablePoints(sim, 'exit');
+      if (!sim.faa && exits.length) items.push({ label: 'Leave control zone via', submenu: () => exits.map((p) => ({ label: pointWord(p.name), hint: p.name === v.point ? 'flight plan' : undefined, action: () => this.say(ac, `leave control zone via ${pointWord(p.name)}`) })) });
+      items.push({ label: 'Frequency change approved', hint: ac.request === 'vfrLeave' ? 'requested' : undefined, action: () => this.say(ac, 'squawk VFR, frequency change approved') });
+    }
+    items.push({ label: 'Go around', disabled: v.stage !== 'circuit' || (v.leg !== 'final' && v.leg !== 'base'), action: () => this.say(ac, 'go around') });
+    if (ac.request) items.push({ label: 'Roger', action: () => this.say(ac, 'roger') });
     return items;
   }
 

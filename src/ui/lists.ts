@@ -1,3 +1,4 @@
+import { standLabel } from '../core/vfr';
 import type { Aircraft } from '../core/aircraft';
 import type { Simulation } from '../core/simulation';
 import { formatDuration, h } from './dom';
@@ -335,7 +336,7 @@ export function departureList(cb: ConstructorParameters<typeof TrafficList>[3]):
     [
       { key: 'req', label: 'REQ', cls: 'req', item: 'request', get: reqCell },
       { key: 'cs', label: 'C/S', cls: 'cs', item: 'callsign', get: csCell },
-      { key: 'stand', label: 'STND', get: (a) => a.stand ?? '' },
+      { key: 'stand', label: 'STND', get: (a, sim) => standLabel(sim, a.stand) },
       { key: 'tsat', label: 'TSAT', get: (a, sim) => (a.tsat !== undefined && sim.systemOn('acdm') ? hhmm(sim, a.tsat) : '') },
       { key: 'ctot', label: (sim) => slotName(sim), cls: 'ctot', get: (a, sim) => (a.ctot !== undefined ? hhmm(sim, a.ctot) : '') },
       { key: 'type', label: 'ATYP', item: 'type', get: (a) => a.type.icao },
@@ -481,7 +482,7 @@ export function arrivalList(cb: ConstructorParameters<typeof TrafficList>[3]): T
         label: 'DIST',
         get: (a, sim) => (a.phase === 'approach' ? `${sim.distanceToThresholdNm(a).toFixed(1)}nm` : a.exitName ?? ''),
       },
-      { key: 'std', label: 'STND', item: 'target', get: (a, _sim, v) => (a.phase === 'arrived' ? a.stand ?? '' : clearedTo(a, v.manual) || (a.assignedStand ? `(${a.assignedStand})` : '')) },
+      { key: 'std', label: 'STND', item: 'target', get: (a, sim, v) => (a.phase === 'arrived' ? standLabel(sim, a.stand) : clearedTo(a, v.manual) || (a.assignedStand ? `(${standLabel(sim, a.assignedStand)})` : '')) },
       { key: 'sts', label: 'STS', item: 'status', get: (a, _sim, v) => statusCode(a, v.style, v.manual) },
       { key: 'rmk', label: 'RMK', cls: 'rmk', item: 'note', get: (a) => a.strip?.note ?? '' },
       { key: 'freq', label: 'FRQ', get: (a) => a.frequency },

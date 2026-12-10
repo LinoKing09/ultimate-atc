@@ -77,7 +77,8 @@ export function clearedTo(ac: Aircraft, manual = false): string {
     if (d.kind === 'holdShort') return `HS ${d.name}`;
     if (d.kind === 'deicing') return d.pad ?? 'DEICE';
     if (d.kind === 'entry') return d.name;
-    return `S${d.stand}`;
+    // A GA position of a parking area (GA2/3) is shown by its area (GA2), as it is said.
+    return `S${ac.vfr ? d.stand.replace(/\/\d+$/, '') : d.stand}`;
   }
   return '';
 }

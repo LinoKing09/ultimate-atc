@@ -29,6 +29,8 @@ export interface Settings {
   windChanges: boolean;
   /** Traffic by time of day (the airport's daily profile) in new sessions without a scenario code. */
   dailyTraffic: boolean;
+  /** VFR flights (light aircraft: circuits, reporting points, local flights) at airports with VFR data. */
+  vfrTraffic: boolean;
   /** Pause the simulation by itself when something goes wrong: never, on a collision or runway incursion, or also on a go-around. */
   pauseOn: PauseOn;
   /** Session start: an empty airport, or taking over traffic in progress from the controller before you. */
@@ -114,6 +116,7 @@ const DEFAULTS: Settings = {
   slots: 'normal',
   windChanges: true,
   dailyTraffic: false,
+  vfrTraffic: true,
   pauseOn: 'off',
   start: 'empty',
   tts: true,
@@ -171,6 +174,7 @@ export function loadSettings(): Settings {
       s.wrongReadbacks = s.wrongReadbacks !== false;
       s.windChanges = s.windChanges !== false;
       s.dailyTraffic = s.dailyTraffic === true;
+      s.vfrTraffic = s.vfrTraffic !== false;
       return s;
     }
   } catch {

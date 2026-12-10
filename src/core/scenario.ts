@@ -20,7 +20,7 @@ import { defaultRunwayKey, runwayEndsOf, runwayWords } from './runways';
  *  |    |  |||  |              options (optional part, tokens separated by "."):
  *  |    |  |||  |                T2215 start at 22:15 local time, N night flying restrictions,
  *  |    |  |||  |                CF taxiway F closed (one C token per taxiway), I de-icing (winter),
- *  |    |  |||  |                F fog (low visibility procedures), D traffic by time of day
+ *  |    |  |||  |                F fog (low visibility procedures), D traffic by time of day, V VFR flights
  *  |    |  |||  events: letter + minute (M medical arrival, D medical departure,
  *  |    |  |||          R rejected take-off, W wind shift, S thunderstorm), X = none
  *  |    |  ||flags: 1 = more heavies (35 %), 2 = random special events (rare), 3 = both, 0 = none
@@ -70,6 +70,8 @@ export interface Scenario {
   lowVisibility?: boolean;
   /** Traffic by time of day: the rates follow the airport's daily profile (the start time matters). */
   dailyTraffic?: boolean;
+  /** VFR flights (at airports with VFR data). */
+  vfrTraffic?: boolean;
   seed: number;
 }
 
@@ -151,6 +153,7 @@ function formatOptions(s: Scenario): string {
   if (s.deicing) tokens.push('I');
   if (s.lowVisibility) tokens.push('F');
   if (s.dailyTraffic) tokens.push('D');
+  if (s.vfrTraffic) tokens.push('V');
   return tokens.join('.');
 }
 
@@ -161,19 +164,20 @@ export function formatScenarioCode(s: Scenario): string {
 }
 
 /** Parses the options part ("T2215.N.CF.CE"). */
-function parseOptions(part: string): Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility' | 'dailyTraffic'> | { error: string } {
-  const out: Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility' | 'dailyTraffic'> = {};
+function parseOptions(part: string): Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility' | 'dailyTraffic' | 'vfrTraffic'> | { error: string } {
+  const out: Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility' | 'dailyTraffic' | 'vfrTraffic'> = {};
   for (const tok of part.split('.')) {
     if (/^T\d{4}$/.test(tok) && hhmmToMinutes(tok.slice(1)) !== undefined) out.startLocal = tok.slice(1);
     else if (tok === 'N') out.nightRules = true;
     else if (tok === 'I') out.deicing = true;
     else if (tok === 'F') out.lowVisibility = true;
     else if (tok === 'D') out.dailyTraffic = true;
+    else if (tok === 'V') out.vfrTraffic = true;
     else if (/^C[A-Z][A-Z0-9]{0,3}$/.test(tok)) {
       const list = (out.closedTaxiways ??= []);
       if (!list.includes(tok.slice(1))) list.push(tok.slice(1));
     }
-    else return { error: `Invalid option "${tok}" (T2215 start time, N night rules, CF taxiway F closed, I de-icing, F fog / low visibility, D traffic by time of day)` };
+    else return { error: `Invalid option "${tok}" (T2215 start time, N night rules, CF taxiway F closed, I de-icing, F fog / low visibility, D traffic by time of day, V VFR flights)` };
   }
   return out;
 }
@@ -225,6 +229,7 @@ export function describeScenario(s: Scenario): string {
   if (s.deicing) parts.push('de-icing');
   if (s.lowVisibility) parts.push('fog (low visibility procedures)');
   if (s.dailyTraffic) parts.push('traffic by time of day');
+  if (s.vfrTraffic) parts.push('VFR flights');
   const evs = [...s.events].sort((a, b) => a.atMin - b.atMin).map((e) => `${EVENT_LABEL[e.kind].toLowerCase()} at ${e.atMin} min`);
   return `${parts.join(', ')}${evs.length ? `; ${evs.join(', ')}` : ''}.`;
 }

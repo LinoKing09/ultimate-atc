@@ -53,6 +53,8 @@ export function showSettings(
       setHeavyLevel: (level: number) => void;
       dailyTraffic: () => boolean;
       setDailyTraffic: (on: boolean) => void;
+      vfrTraffic: () => boolean;
+      setVfrTraffic: (on: boolean) => void;
     };
   },
 ): void {
@@ -79,6 +81,17 @@ export function showSettings(
     el.addEventListener('change', () => {
       settings.dailyTraffic = el.checked;
       opts.session?.setDailyTraffic(el.checked);
+      changed();
+    });
+    return el;
+  };
+  // VFR flights: this session's (and kept for new ones), or only the choice for new sessions.
+  const vfrTrafficBox = () => {
+    const el = h('input', { type: 'checkbox' });
+    el.checked = opts.session ? opts.session.vfrTraffic() : settings.vfrTraffic;
+    el.addEventListener('change', () => {
+      settings.vfrTraffic = el.checked;
+      opts.session?.setVfrTraffic(el.checked);
       changed();
     });
     return el;
@@ -343,6 +356,11 @@ export function showSettings(
           'Traffic by time of day',
           dailyTrafficBox(),
           'Off (default): the density applies all day. On: the traffic follows the clock at the airport (local time) - the density is that of its busy hours: the morning wave of departures, the evening wave of arrivals, quiet hours and little or nothing at night (San Diego: no departures 2330-0630; Leipzig/Halle and Cologne/Bonn: the cargo hub at night, almost only freighters). Changes this session from now on and is kept for new sessions (a scenario code brings its own: D)',
+        ],
+        [
+          'VFR flights',
+          vfrTrafficBox(),
+          'On (default): at airports with VFR data (Stuttgart, Jackson Hole) light aircraft fly VFR between 07:00 and 20:00 local time - departures and arrivals via the reporting points of the control zone, circuits with touch-and-go and local flights that come back later. They call Tower outside the zone and Ground on the GA apron. Changes this session from now on and is kept for new sessions (a scenario code brings its own: V)',
         ],
         ...(opts.session
           ? ([

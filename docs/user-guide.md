@@ -694,7 +694,9 @@ Not modelled yet on the radar: wind on the final approach, altitude and speed co
 | Tow brought to its stand                                    |     +5 |
 | Tower: departure handed to Radar after take-off             |    +10 |
 | Tower: arrival handed to Ground after vacating              |    +10 |
-| Tower: departure left the control zone on your frequency    |     -5 |
+| Tower: departure left the control zone on your frequency (also a VFR flight without "frequency change approved") |     -5 |
+| Tower: VFR flight released at the edge of the control zone (`frequency change approved`) |     +5 |
+| Tower: touch-and-go in the circuit on your frequency        |     +3 |
 | Tower: take-off with too little departure spacing           |    -10 |
 | Tower: go-around you instructed                             |     -5 |
 | Approach: arrival handed to Tower on final                  |    +10 |

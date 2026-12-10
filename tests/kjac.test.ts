@@ -10,7 +10,7 @@ describe('Jackson Hole (KJAC) after the FAA airport diagram', () => {
     expect(KJAC.taxiNodes.filter((n) => n.holdingPoint).map((n) => n.holdingPoint!.name).sort()).toEqual(['A1', 'A2', 'A3', 'A4']);
     const names = new Set(KJAC.taxiEdges.map((e) => e.name));
     for (const t of ['A', 'A1', 'A2', 'A3', 'A4', 'B', 'B1', 'B2', 'C', 'D']) expect(names.has(t), t).toBe(true);
-    expect(KJAC.stands.map((s) => s.id)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']);
+    expect(KJAC.stands.filter((s) => s.use !== 'ga').map((s) => s.id)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']);
     // Runway 19 has the ILS, runway 1 RNAV only.
     expect(KJAC.runways[0].ends.map((e) => [e.name, !!e.approaches?.includes('ILS')])).toEqual([
       ['01', false],

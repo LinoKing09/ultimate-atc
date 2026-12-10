@@ -115,6 +115,52 @@ export interface AirportData {
    * the holdings and the Center sectors the departures go to. Without it the airport has no radar position.
    */
   airspace?: AirspaceData;
+  /** VFR traffic of the control zone: reporting points, traffic circuits, altitudes (see core/vfr.ts). Without it: no VFR flights. */
+  vfr?: VfrData;
+}
+
+/**
+ * VFR flights at a controlled aerodrome: the reporting points through which they enter and leave the control zone
+ * (Class D surface area), the traffic circuit of each runway end and the altitudes. See core/vfr.ts.
+ */
+export interface VfrData {
+  /** Where the data comes from and what is estimated (shown in the airport documentation). */
+  source: string;
+  /**
+   * Reporting points. Germany: the compulsory reporting points of the control zone, designated with a letter and said
+   * with the spelling alphabet ("E" is "ECHO"). FAA airports have none: the points there are the directions VFR
+   * flights come from and leave to ("NORTH" - "10 miles north"), at about the distance of their first call.
+   */
+  points: VfrPointData[];
+  /** Traffic circuit per runway end: the standard side first, another side the controller may give second. */
+  circuits: Record<string, ('left' | 'right')[]>;
+  /** Circuit (traffic pattern) altitude, ft AMSL. */
+  circuitAltitudeFt: number;
+  /** VFR flights in the control zone stay at or below this altitude (ft AMSL): "not above 3000 feet". */
+  maxAltitudeFt: number;
+  /** Radius of the control zone around the aerodrome reference point (NM): VFR flights leave the scope beyond it. */
+  zoneRadiusNm: number;
+  /** Airfields the VFR flights come from and go to (ICAO codes with a position in data/destinations.ts). */
+  airfields: string[];
+  /** VFR flights per hour at the density "medium" (scaled with the density like the IFR traffic). Default 4. */
+  ratePerHour?: number;
+  /** Shares of the kinds of VFR flight. Default: 3 departures, 3 arrivals, 2 circuit training flights, 2 local flights. */
+  mix?: { departures: number; arrivals: number; circuits: number; local: number };
+}
+
+/** A VFR reporting point (or, at FAA airports, a direction). */
+export interface VfrPointData {
+  /** Designator: a letter (and digit) said with the spelling alphabet ("E", "S1"), or a direction ("NORTH"). */
+  name: string;
+  pos: LatLon;
+  /** What is there (landmark), for the airport documentation. */
+  landmark?: string;
+  /** VFR flights enter the control zone here, leave it here, or both (default). */
+  use?: 'entry' | 'exit' | 'both';
+  /** Used only while one of these runway ends is in use (Stuttgart: LIMA with runway 25); default always. */
+  runways?: string[];
+  /** The position is approximate (no exact published coordinates). */
+  approximate?: boolean;
 }
 
 /** A navaid or fix shown on the radar scope and usable in "proceed direct". */
@@ -441,6 +487,14 @@ export interface StandData {
    * full - before the cargo stands).
    */
   use?: 'airline' | 'ga' | 'cargo' | 'remote';
+  /**
+   * A parking area for light aircraft without numbered positions (a general aviation apron, an FBO ramp): several
+   * aircraft may be allocated to it at the same time, only an aircraft standing on its position occupies it. Used by
+   * the VFR flights (core/vfr.ts).
+   */
+  shared?: boolean;
+  /** How the controller and the pilots name a shared parking area ("apron GA2", "the FBO"); default "stand <id>". */
+  phrase?: string;
 }
 
 export type Compass = 'north' | 'east' | 'south' | 'west';

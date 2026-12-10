@@ -4,7 +4,7 @@
  * engineering.
  */
 export type WakeCategory = 'L' | 'M' | 'H' | 'J';
-export type Silhouette = 'jet' | 'widebody' | 'turboprop' | 'bizjet' | 'regional';
+export type Silhouette = 'jet' | 'widebody' | 'turboprop' | 'bizjet' | 'regional' | 'piston';
 
 export interface AircraftType {
   icao: string;
@@ -26,6 +26,10 @@ export interface AircraftType {
    * Rough planning figure (not performance data); each flight varies it by -10 % / +15 %.
    */
   minRunwayM: number;
+  /** Cruise speed in knots (light aircraft flying VFR, see core/vfr.ts). */
+  cruiseKt?: number;
+  /** How the crew names its type on the first call ("Cessna 172"), light aircraft only. */
+  radioName?: string;
 }
 
 const types: AircraftType[] = [
@@ -65,6 +69,11 @@ const types: AircraftType[] = [
   { icao: 'B789', name: 'Boeing 787-9', wake: 'H', wingspanM: 60.1, lengthM: 62.8, silhouette: 'widebody', taxiSpeedKt: 16, vrKt: 155, approachSpeedKt: 145, climbFpm: 2200, minRunwayM: 2900 },
   { icao: 'B77W', name: 'Boeing 777-300ER', wake: 'H', wingspanM: 64.8, lengthM: 73.9, silhouette: 'widebody', taxiSpeedKt: 16, vrKt: 165, approachSpeedKt: 150, climbFpm: 2000, minRunwayM: 3000 },
   { icao: 'C56X', name: 'Cessna Citation Excel', wake: 'L', wingspanM: 17.2, lengthM: 16.0, silhouette: 'bizjet', taxiSpeedKt: 15, vrKt: 105, approachSpeedKt: 115, climbFpm: 3500, minRunwayM: 1200 },
+  // Light piston aircraft (VFR flights, see core/vfr.ts).
+  { icao: 'C172', name: 'Cessna 172 Skyhawk', wake: 'L', wingspanM: 11.0, lengthM: 8.3, silhouette: 'piston', taxiSpeedKt: 10, vrKt: 55, approachSpeedKt: 65, climbFpm: 700, minRunwayM: 450, cruiseKt: 110, radioName: 'Cessna 172' },
+  { icao: 'P28A', name: 'Piper PA-28 Archer', wake: 'L', wingspanM: 10.8, lengthM: 7.3, silhouette: 'piston', taxiSpeedKt: 10, vrKt: 60, approachSpeedKt: 70, climbFpm: 650, minRunwayM: 500, cruiseKt: 115, radioName: 'Piper Archer' },
+  { icao: 'DA40', name: 'Diamond DA40 Diamond Star', wake: 'L', wingspanM: 11.6, lengthM: 8.1, silhouette: 'piston', taxiSpeedKt: 10, vrKt: 59, approachSpeedKt: 70, climbFpm: 900, minRunwayM: 450, cruiseKt: 130, radioName: 'Diamond Star' },
+  { icao: 'SR22', name: 'Cirrus SR22', wake: 'L', wingspanM: 11.7, lengthM: 7.9, silhouette: 'piston', taxiSpeedKt: 11, vrKt: 70, approachSpeedKt: 80, climbFpm: 1200, minRunwayM: 550, cruiseKt: 170, radioName: 'Cirrus SR22' },
   { icao: 'CL35', name: 'Bombardier Challenger 350', wake: 'M', wingspanM: 21.0, lengthM: 20.9, silhouette: 'bizjet', taxiSpeedKt: 15, vrKt: 115, approachSpeedKt: 120, climbFpm: 3500, minRunwayM: 1500 },
 ];
 

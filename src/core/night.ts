@@ -40,9 +40,9 @@ export function nightRules(sim: Simulation): NightRestrictions | undefined {
   return sim.config.scenario?.nightRules ? sim.config.airport.nightRestrictions : undefined;
 }
 
-/** Jets (everything but turboprops). */
+/** Jets (everything but turboprops and piston aircraft). */
 export function isJet(type: AircraftType): boolean {
-  return type.silhouette !== 'turboprop';
+  return type.silhouette !== 'turboprop' && type.silhouette !== 'piston';
 }
 
 /** True if a departure of this type is subject to the departure curfew of the session (jets only, or every aircraft). */

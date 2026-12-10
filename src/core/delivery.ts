@@ -186,7 +186,7 @@ export function fromHhmm(sim: Simulation, s: string): number | undefined {
  * sectors in their data (or unknown destinations) get all SIDs of the runway.
  */
 export function sidsForDestination(airport: AirportData, runway: string, destination: string, type?: AircraftType): SidData[] {
-  const prop = type?.silhouette === 'turboprop';
+  const prop = type?.silhouette === 'turboprop' || type?.silhouette === 'piston';
   const sids = airport.sids.filter((s) => s.runway === runway && (!type || !s.aircraft || (s.aircraft === 'prop') === prop));
   const dest = destination.toUpperCase();
   const named = sids.filter((s) => s.destinations?.includes(dest));

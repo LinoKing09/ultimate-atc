@@ -57,7 +57,12 @@ const built = buildLayout(KJAC_LAYOUT, {
     'RWY.A2>A2.1', 'A2.1>A2.2', 'A2.2>A2.3', 'RWY.A2.2>A2.7', 'A2.7>A2.8', 'A2.8>A2.9', 'A2.9>A2.3', 'A2.3>A2.4',
     'A3.4>RWY.A3', 'A3.3>A3.4', 'A3.2>A3.3', 'A3.1>A3.2', 'RWY.A3.2>A3.7', 'A3.7>A3.8', 'A3.8>A3.1', 'A3.5>A3.1',
   ],
-  stands: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'].map(GATE),
+  stands: [
+    ...['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'].map(GATE),
+    // The FBO (labelled on the FAA airport diagram) on the South GA ramp: light aircraft park there without numbered
+    // positions ("taxi to the FBO") - a shared parking area for the VFR flights (core/vfr.ts).
+    { id: 'FBO', apron: 'South GA ramp', maxWingspanM: 12, pushback: false, lanes: ['?.5'], pos: { lat: 43.59915, lon: -110.7388 }, heading: 290, use: 'ga', shared: true, phrase: 'the FBO' },
+  ],
 });
 
 /**

@@ -1330,7 +1330,7 @@ export class Scope {
     // simple top-down silhouette, nose towards -y
     const fw = ac.type.silhouette === 'widebody' ? 3.2 : 2.0;
     const wingY = -L * 0.02;
-    const sweep = ac.type.silhouette === 'turboprop' ? 0.02 * L : 0.14 * L;
+    const sweep = ac.type.silhouette === 'turboprop' || ac.type.silhouette === 'piston' ? 0.02 * L : 0.14 * L;
     const chord = 0.16 * L;
     ctx.beginPath();
     ctx.moveTo(0, -L / 2);

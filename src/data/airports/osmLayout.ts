@@ -42,6 +42,9 @@ export interface StandSpec {
   heading?: number;
   /** Who parks here first (see StandData.use). */
   use?: StandData['use'];
+  /** A parking area for light aircraft without numbered positions, and how it is named (see StandData.shared). */
+  shared?: boolean;
+  phrase?: string;
   /**
    * `pos` is where the nose wheel stops (the AIP stand coordinates): the aircraft reference point is placed this
    * many metres behind it, along the stand heading.
@@ -314,7 +317,7 @@ export function buildLayout(layout: OsmLayout, o: LayoutOptions): BuiltLayout {
       edges.push({ from: lanes[0], to: node, name: spec.id, kind: 'stand', oneWay: true });
       edges.push({ from: node, to: out, name: spec.id, kind: 'stand', oneWay: true });
     }
-    stands.push({ id: spec.id, apron: spec.apron, pos: at, heading, laneNode: lanes[0], maxWingspanM: spec.maxWingspanM, pushback: spec.pushback, ...(spec.use ? { use: spec.use } : {}) });
+    stands.push({ id: spec.id, apron: spec.apron, pos: at, heading, laneNode: lanes[0], maxWingspanM: spec.maxWingspanM, pushback: spec.pushback, ...(spec.use ? { use: spec.use } : {}), ...(spec.shared ? { shared: true } : {}), ...(spec.phrase ? { phrase: spec.phrase } : {}) });
   }
 
   // Every way onto the runway goes through a holding point: other taxiway edges that touch the runway

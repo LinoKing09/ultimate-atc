@@ -335,6 +335,19 @@ for (const [name, onN, , , onS] of DEICING) {
   sNodes.push([`S_${name}`, onS]);
 }
 
+// General aviation apron GA2 (aircraft below 2000 kg MTOM; VATSIM Germany knowledge base, Stuttgart): light aircraft
+// park there without numbered positions - one shared parking area for the VFR flights (core/vfr.ts), reached from N
+// (a GAT exit). Position estimated in the drawn general aviation area.
+{
+  const along = 1180;
+  const lat = 395;
+  n('N_GA2', along, N_LAT);
+  nNodes.push(['N_GA2', along]);
+  n('STAND_GA2', along, lat);
+  b.chain('GA2', 'stand', ['N_GA2', 'STAND_GA2']);
+  stands.push({ id: 'GA2', apron: 'General aviation', pos: b.ll(along * K, lat), heading: SOUTH, laneNode: 'N_GA2', maxWingspanM: 12, pushback: false, use: 'ga', shared: true, phrase: 'apron GA2' });
+}
+
 chainSorted('N', 'taxiway', nNodes, () => N_LAT, [CIRCLE]);
 n('A_TOP', 3324, S_LAT);
 b.chain('N', 'taxiway', ['N_END', 'A_TOP']);

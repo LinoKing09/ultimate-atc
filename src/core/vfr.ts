@@ -1,32 +1,17 @@
-import type { Aircraft } from "./aircraft";
-import { createAircraft, moveFree, type FlightPlan } from "./aircraft";
-import type { RunwayEnd, Stand } from "./airport/airport";
-import type { VfrData, VfrPointData } from "./airport/types";
-import { aircraftType, type AircraftType } from "../data/aircraftTypes";
-import { DESTINATION_POSITIONS, destinationName } from "../data/destinations";
-import {
-  KT_TO_MS,
-  M_PER_FT,
-  M_PER_NM,
-  add,
-  distance,
-  dot,
-  headingDiff,
-  headingOf,
-  headingVector,
-  length,
-  normHeading,
-  scale,
-  sub,
-  type Vec2,
-} from "./geo";
-import { Path } from "./path";
-import { call, inform } from "./pilot";
-import { pointWord } from "./phraseology/speech";
-import type { Command } from "./phraseology/commands";
-import { Rng } from "./random";
-import { DENSITIES, densityIndex } from "./levels";
-import type { Simulation } from "./simulation";
+import type { Aircraft } from './aircraft';
+import { createAircraft, moveFree, type FlightPlan } from './aircraft';
+import type { RunwayEnd, Stand } from './airport/airport';
+import type { VfrData, VfrPointData } from './airport/types';
+import { aircraftType, type AircraftType } from '../data/aircraftTypes';
+import { DESTINATION_POSITIONS, destinationName } from '../data/destinations';
+import { KT_TO_MS, M_PER_FT, M_PER_NM, add, distance, dot, headingDiff, headingOf, headingVector, length, normHeading, scale, sub, type Vec2 } from './geo';
+import { Path } from './path';
+import { call, inform } from './pilot';
+import { pointWord } from './phraseology/speech';
+import type { Command } from './phraseology/commands';
+import { Rng } from './random';
+import { DENSITIES, densityIndex } from './levels';
+import type { Simulation } from './simulation';
 
 /**
  * VFR flights at a controlled aerodrome (option "VFR traffic", airports with `vfr` data): light aircraft that leave
@@ -38,9 +23,9 @@ import type { Simulation } from "./simulation";
  * Tower code flies the last mile (landing clearance, go-around, touchdown) - a touch-and-go returns here.
  */
 
-export type VfrKind = "departure" | "arrival" | "circuits" | "local";
-export type CircuitLeg = "upwind" | "crosswind" | "downwind" | "base" | "final";
-export type VfrJoin = "downwind" | "base" | "final";
+export type VfrKind = 'departure' | 'arrival' | 'circuits' | 'local';
+export type CircuitLeg = 'upwind' | 'crosswind' | 'downwind' | 'base' | 'final';
+export type VfrJoin = 'downwind' | 'base' | 'final';
 
 export interface VfrState {
   kind: VfrKind;
@@ -48,25 +33,25 @@ export interface VfrState {
    * ground: before take-off; outbound: to the exit point and out of the zone; inbound: to the entry point;
    * joining: from the entry point to the circuit; circuit: in the traffic circuit (see `leg`).
    */
-  stage: "ground" | "outbound" | "inbound" | "joining" | "circuit";
+  stage: 'ground' | 'outbound' | 'inbound' | 'joining' | 'circuit';
   /** Reporting point: the exit point (departures, local flights) or the entry point (arrivals). */
   point: string;
   /** Departure or destination airfield (ICAO), none for circuits and local flights. */
   airfield?: string;
   /** Circuit runway end and side (the airport's standard side unless told otherwise). */
   runway: string;
-  side: "left" | "right";
+  side: 'left' | 'right';
   leg?: CircuitLeg;
   /** Circuits still to fly (circuit training): a touch-and-go each, the last one a full stop. */
   circuitsLeft: number;
   /** What the crew does at the end of this circuit. */
-  intention: "touchAndGo" | "fullStop";
+  intention: 'touchAndGo' | 'fullStop';
   /** Arrivals: cleared to enter the control zone (FAA: told how to enter the traffic pattern). */
   entryCleared?: boolean;
   /** How the arrival joins the circuit (Tower's instruction; default the downwind). */
   join?: VfrJoin;
   /** Tower asked for a report ("report downwind", "report final", "report ECHO"). */
-  report?: "downwind" | "base" | "final" | "point";
+  report?: 'downwind' | 'base' | 'final' | 'point';
   /** Reports made in this circuit. */
   reportedDownwind?: boolean;
   reportedFinal?: boolean;
@@ -141,10 +126,10 @@ const VFR_SEED = 0x5f3759df;
 
 /** The aircraft types of the VFR flights (light single-engine aircraft) and how often they come. */
 const VFR_TYPES: [string, number][] = [
-  ["C172", 4],
-  ["P28A", 2],
-  ["DA40", 2],
-  ["SR22", 1],
+  ['C172', 4],
+  ['P28A', 2],
+  ['DA40', 2],
+  ['SR22', 1],
 ];
 
 // ====================================================================== data helpers
@@ -158,13 +143,8 @@ export function vfrEnabled(sim: Simulation): boolean {
   return !!sim.config.vfrTraffic && !!sim.config.airport.vfr;
 }
 
-export function vfrPoint(
-  sim: Simulation,
-  name: string | undefined,
-): VfrPointData | undefined {
-  return name
-    ? vfrDataOf(sim)?.points.find((p) => p.name === name.toUpperCase())
-    : undefined;
+export function vfrPoint(sim: Simulation, name: string | undefined): VfrPointData | undefined {
+  return name ? vfrDataOf(sim)?.points.find((p) => p.name === name.toUpperCase()) : undefined;
 }
 
 /** Local position of a reporting point. */
@@ -173,16 +153,8 @@ export function pointPos(sim: Simulation, p: VfrPointData): Vec2 {
 }
 
 /** Points usable with the runway in use for entering (`entry`) or leaving the zone. */
-export function usablePoints(
-  sim: Simulation,
-  use: "entry" | "exit",
-  runway = sim.runway,
-): VfrPointData[] {
-  return (vfrDataOf(sim)?.points ?? []).filter(
-    (p) =>
-      (p.use ?? "both") !== (use === "entry" ? "exit" : "entry") &&
-      (!p.runways || p.runways.includes(runway)),
-  );
+export function usablePoints(sim: Simulation, use: 'entry' | 'exit', runway = sim.runway): VfrPointData[] {
+  return (vfrDataOf(sim)?.points ?? []).filter((p) => (p.use ?? 'both') !== (use === 'entry' ? 'exit' : 'entry') && (!p.runways || p.runways.includes(runway)));
 }
 
 export { pointWord };
@@ -193,88 +165,53 @@ function faaDirection(name: string): string {
 }
 
 /** The standard circuit side of a runway end (and the other one). */
-export function circuitSides(
-  sim: Simulation,
-  runway: string,
-): ("left" | "right")[] {
-  return vfrDataOf(sim)?.circuits[runway] ?? ["left"];
+export function circuitSides(sim: Simulation, runway: string): ('left' | 'right')[] {
+  return vfrDataOf(sim)?.circuits[runway] ?? ['left'];
 }
 
 /** GA parking positions for light aircraft (`use: 'ga'`, up to 15 m). */
 export function gaPositions(sim: Simulation): Stand[] {
-  return [...sim.airport.stands.values()].filter(
-    (s) => s.use === "ga" && s.maxWingspanM <= 15,
-  );
+  return [...sim.airport.stands.values()].filter((s) => s.use === 'ga' && s.maxWingspanM <= 15);
 }
 
 /** A free GA position for a light aircraft (the first of its area, or any). */
-export function freeGaPosition(
-  sim: Simulation,
-  ac: Aircraft | undefined,
-  type: AircraftType,
-  area?: string,
-): Stand | undefined {
-  const free = sim.freeStands(
-    type.wingspanM,
-    (s) => s.use === "ga" && s.maxWingspanM <= 15 && (!area || s.area === area),
-    ac,
-  );
+export function freeGaPosition(sim: Simulation, ac: Aircraft | undefined, type: AircraftType, area?: string): Stand | undefined {
+  const free = sim.freeStands(type.wingspanM, (s) => s.use === 'ga' && s.maxWingspanM <= 15 && (!area || s.area === area), ac);
   return free[0];
 }
 
 /** How the controller and the pilots name a stand: "apron GA2", "the FBO", or "stand 14". */
 export function standPhrase(sim: Simulation, id: string | undefined): string {
-  if (!id) return "the stand";
+  if (!id) return 'the stand';
   const s = sim.airport.stand(id);
   return s?.phrase ?? `stand ${id}`;
 }
 
 /** The area a stand belongs to ("GA2"), or its id: for lists and labels. */
 export function standLabel(sim: Simulation, id: string | undefined): string {
-  if (!id) return "";
+  if (!id) return '';
   return sim.airport.stand(id)?.area ?? id;
 }
 
 /** Parking areas without numbered positions, by name (upper case): for the parser. */
 export function parkingAreaNames(sim: Simulation): string[] {
-  return [
-    ...new Set(
-      [...sim.airport.stands.values()]
-        .map((s) => s.area)
-        .filter((a): a is string => !!a),
-    ),
-  ].map((a) => a.toUpperCase());
+  return [...new Set([...sim.airport.stands.values()].map((s) => s.area).filter((a): a is string => !!a))].map((a) => a.toUpperCase());
 }
 
 /**
  * A stand destination that names an area ("GA2", "FBO"): the aircraft's own position there if it has one, else a free
  * one (the first that is not occupied). Undefined if `id` is no area.
  */
-export function resolveArea(
-  sim: Simulation,
-  ac: Aircraft,
-  id: string,
-): Stand | undefined {
-  const all = [...sim.airport.stands.values()].filter(
-    (s) => s.area?.toUpperCase() === id.toUpperCase(),
-  );
+export function resolveArea(sim: Simulation, ac: Aircraft, id: string): Stand | undefined {
+  const all = [...sim.airport.stands.values()].filter((s) => s.area?.toUpperCase() === id.toUpperCase());
   if (!all.length) return undefined;
   const own = all.find((s) => s.id === ac.assignedStand || s.id === ac.stand);
   if (own && !sim.standOccupant(own.id, ac)) return own;
-  return (
-    all.find(
-      (s) =>
-        !sim.standOccupant(s.id, ac) && s.maxWingspanM >= ac.type.wingspanM,
-    ) ??
-    own ??
-    all[0]
-  );
+  return all.find((s) => !sim.standOccupant(s.id, ac) && s.maxWingspanM >= ac.type.wingspanM) ?? own ?? all[0];
 }
 
 export function isAreaName(sim: Simulation, id: string): boolean {
-  return [...sim.airport.stands.values()].some(
-    (s) => s.area?.toUpperCase() === id.toUpperCase(),
-  );
+  return [...sim.airport.stands.values()].some((s) => s.area?.toUpperCase() === id.toUpperCase());
 }
 
 // ====================================================================== circuit geometry
@@ -293,7 +230,7 @@ function frameOf(sim: Simulation, v: VfrState): Frame {
   const end = sim.tower.endFor(v.runway);
   const u = headingVector(end.heading);
   const left = { x: -u.y, y: u.x };
-  const c = v.side === "left" ? left : scale(left, -1);
+  const c = v.side === 'left' ? left : scale(left, -1);
   const len = end.length - dot(sub(end.threshold, end.start), u);
   return { end, t: end.threshold, u, c, len };
 }
@@ -302,29 +239,15 @@ function frameOf(sim: Simulation, v: VfrState): Frame {
  * The standard traffic circuit of a runway end as the scope draws it: from the crosswind turn round the downwind and
  * the base leg to the final (corners in local metres).
  */
-export function circuitOutline(
-  sim: Simulation,
-  runway: string,
-): Vec2[] | undefined {
+export function circuitOutline(sim: Simulation, runway: string): Vec2[] | undefined {
   if (!vfrDataOf(sim) || !sim.airport.runwayEnd(runway)) return undefined;
   const end = sim.tower.endFor(runway);
   const u = headingVector(end.heading);
   const left = { x: -u.y, y: u.x };
-  const c = circuitSides(sim, runway)[0] === "left" ? left : scale(left, -1);
-  const f: Frame = {
-    end,
-    t: end.threshold,
-    u,
-    c,
-    len: end.length - dot(sub(end.threshold, end.start), u),
-  };
+  const c = circuitSides(sim, runway)[0] === 'left' ? left : scale(left, -1);
+  const f: Frame = { end, t: end.threshold, u, c, len: end.length - dot(sub(end.threshold, end.start), u) };
   const up = Math.min(f.len, 1800) + 250;
-  return [
-    at(f, up, 0),
-    at(f, up, DOWNWIND_M),
-    at(f, -BASE_M, DOWNWIND_M),
-    at(f, -BASE_M, 0),
-  ];
+  return [at(f, up, 0), at(f, up, DOWNWIND_M), at(f, -BASE_M, DOWNWIND_M), at(f, -BASE_M, 0)];
 }
 
 /** Along (m past the threshold) and lateral (m towards the circuit side) of a position. */
@@ -340,14 +263,14 @@ function at(f: Frame, a: number, l: number): Vec2 {
 /** The line a circuit leg flies along: a point on it and its direction. */
 function legLine(f: Frame, v: VfrState, leg: CircuitLeg): { p: Vec2; d: Vec2 } {
   switch (leg) {
-    case "upwind":
-    case "final":
+    case 'upwind':
+    case 'final':
       return { p: f.t, d: f.u };
-    case "crosswind":
+    case 'crosswind':
       return { p: at(f, v.crosswindAlong ?? f.len, 0), d: f.c };
-    case "downwind":
+    case 'downwind':
       return { p: at(f, 0, DOWNWIND_M), d: scale(f.u, -1) };
-    case "base":
+    case 'base':
       return { p: at(f, -(v.baseAlong ?? BASE_M), 0), d: scale(f.c, -1) };
   }
 }
@@ -357,19 +280,11 @@ function steerToLine(ac: Aircraft, line: { p: Vec2; d: Vec2 }): number {
   const r = sub(ac.pos, line.p);
   // Positive: the aircraft is left of the line - it turns right onto it.
   const cross = line.d.x * r.y - line.d.y * r.x;
-  const intercept = Math.max(
-    -MAX_INTERCEPT,
-    Math.min(MAX_INTERCEPT, (Math.atan(cross / STEER_M) * 180) / Math.PI),
-  );
+  const intercept = Math.max(-MAX_INTERCEPT, Math.min(MAX_INTERCEPT, (Math.atan(cross / STEER_M) * 180) / Math.PI));
   return normHeading(headingOf(line.d) + intercept);
 }
 
-function turnTowards(
-  ac: Aircraft,
-  desired: number,
-  rate: number,
-  dt: number,
-): void {
+function turnTowards(ac: Aircraft, desired: number, rate: number, dt: number): void {
   const d = headingDiff(ac.heading, desired);
   const step = rate * dt;
   ac.heading = normHeading(ac.heading + Math.max(-step, Math.min(step, d)));
@@ -387,17 +302,9 @@ function setSpeed(ac: Aircraft, kt: number, dt: number): void {
 }
 
 /** Climbs or descends towards `targetFt` (at most `descentFpm` down). */
-function setAltitude(
-  ac: Aircraft,
-  targetFt: number,
-  dt: number,
-  descentFpm = DESCENT_FPM,
-): void {
+function setAltitude(ac: Aircraft, targetFt: number, dt: number, descentFpm = DESCENT_FPM): void {
   const diff = targetFt - ac.altitudeFt;
-  const fpm =
-    diff > 0
-      ? Math.min(ac.type.climbFpm, (diff / Math.max(dt, 1e-3)) * 60)
-      : Math.max(-descentFpm, (diff / Math.max(dt, 1e-3)) * 60);
+  const fpm = diff > 0 ? Math.min(ac.type.climbFpm, (diff / Math.max(dt, 1e-3)) * 60) : Math.max(-descentFpm, (diff / Math.max(dt, 1e-3)) * 60);
   ac.verticalSpeedFpm = Math.abs(diff) < 1 ? 0 : fpm;
 }
 
@@ -410,44 +317,33 @@ function cruiseAltitude(sim: Simulation, v: VfrState): number {
 
 /** On the glide path (3 degrees) at `toThreshold` metres before the threshold. */
 function glideAltitude(f: Frame, toThreshold: number): number {
-  return (
-    f.end.elevationFt +
-    50 +
-    (Math.max(0, toThreshold) * Math.tan((3 * Math.PI) / 180)) / M_PER_FT
-  );
+  return f.end.elevationFt + 50 + (Math.max(0, toThreshold) * Math.tan((3 * Math.PI) / 180)) / M_PER_FT;
 }
 
 // ====================================================================== flying
 
 /** Flies a VFR flight in phase 'vfr' (called every step by the Tower code). */
-export function updateVfrFlight(
-  sim: Simulation,
-  ac: Aircraft,
-  dt: number,
-): void {
+export function updateVfrFlight(sim: Simulation, ac: Aircraft, dt: number): void {
   const v = ac.vfr;
   if (!v) return;
   // The runway changed: arrivals and circuits fly to the runway in use (the circuit of its end).
-  if (
-    (v.stage === "circuit" || v.stage === "joining" || v.stage === "inbound") &&
-    !sim.isArrivalRunway(v.runway)
-  ) {
+  if ((v.stage === 'circuit' || v.stage === 'joining' || v.stage === 'inbound') && !sim.isArrivalRunway(v.runway)) {
     const runway = sim.arrivalRunways[0] ?? sim.runway;
     v.runway = runway;
     v.side = circuitSides(sim, runway)[0];
-    if (v.stage === "circuit") {
-      v.stage = "joining";
-      v.join = "downwind";
+    if (v.stage === 'circuit') {
+      v.stage = 'joining';
+      v.join = 'downwind';
     }
     v.touchAndGoCleared = false;
     ac.landingCleared = false;
   }
   if (v.orbit) {
     flyOrbit(ac, v, dt);
-  } else if (v.stage === "outbound") flyOutbound(sim, ac, v, dt);
-  else if (v.stage === "inbound") flyInbound(sim, ac, v, dt);
-  else if (v.stage === "joining") flyJoin(sim, ac, v, dt);
-  else if (v.stage === "circuit") flyCircuit(sim, ac, v, dt);
+  } else if (v.stage === 'outbound') flyOutbound(sim, ac, v, dt);
+  else if (v.stage === 'inbound') flyInbound(sim, ac, v, dt);
+  else if (v.stage === 'joining') flyJoin(sim, ac, v, dt);
+  else if (v.stage === 'circuit') flyCircuit(sim, ac, v, dt);
   moveFree(ac, dt);
 }
 
@@ -463,102 +359,58 @@ function flyOrbit(ac: Aircraft, v: VfrState, dt: number): void {
 }
 
 /** To the exit point, then out of the zone; the crew asks for the frequency change at the point. */
-function flyOutbound(
-  sim: Simulation,
-  ac: Aircraft,
-  v: VfrState,
-  dt: number,
-): void {
+function flyOutbound(sim: Simulation, ac: Aircraft, v: VfrState, dt: number): void {
   const d = vfrDataOf(sim)!;
   const point = vfrPoint(sim, v.point);
-  const p = point
-    ? pointPos(sim, point)
-    : scale(headingVector(ac.heading), 50 * M_PER_NM);
+  const p = point ? pointPos(sim, point) : scale(headingVector(ac.heading), 50 * M_PER_NM);
   const agl = ac.altitudeFt - sim.airport.data.elevationFt;
   const toPoint = distance(ac.pos, p);
   const fromArp = length(ac.pos);
   const pointNm = length(p) / M_PER_NM;
   // Climb straight ahead to 500 ft, then direct to the point (beyond it: on the course from the airport).
   if (agl > CROSSWIND_AGL_FT) {
-    const target =
-      fromArp < length(p) ? headingOf(sub(p, ac.pos)) : headingOf(p);
+    const target = fromArp < length(p) ? headingOf(sub(p, ac.pos)) : headingOf(p);
     turnTowards(ac, target, ROUTE_TURN_RATE, dt);
   }
-  setSpeed(
-    ac,
-    Math.min(ac.type.cruiseKt ?? 110, ac.type.approachSpeedKt + 50),
-    dt,
-  );
+  setSpeed(ac, Math.min(ac.type.cruiseKt ?? 110, ac.type.approachSpeedKt + 50), dt);
   setAltitude(ac, cruiseAltitude(sim, v), dt);
   const leaveNm = Math.min(pointNm, d.zoneRadiusNm);
-  const user = sim.userTower && ac.frequency === sim.stationFor("tower");
-  if (
-    !v.leaveAsked &&
-    (toPoint < LEAVE_CALL_NM * M_PER_NM || fromArp > leaveNm * M_PER_NM)
-  ) {
+  const user = sim.userTower && ac.frequency === sim.stationFor('tower');
+  if (!v.leaveAsked && (toPoint < LEAVE_CALL_NM * M_PER_NM || fromArp > leaveNm * M_PER_NM)) {
     v.leaveAsked = true;
     if (user) {
-      const where = sim.faa
-        ? `leaving the Class Delta to the ${faaDirection(v.point)}`
-        : `${pointWord(v.point)}, leaving the control zone`;
-      call(
-        sim,
-        ac,
-        "vfrLeave",
-        `${sim.tel(ac)}, ${where}, request frequency change`,
-      );
+      const where = sim.faa ? `leaving the Class Delta to the ${faaDirection(v.point)}` : `${pointWord(v.point)}, leaving the control zone`;
+      call(sim, ac, 'vfrLeave', `${sim.tel(ac)}, ${where}, request frequency change`);
     } else v.leaveApproved = true;
   }
-  if (fromArp > (Math.max(pointNm, d.zoneRadiusNm) + GONE_BEYOND_NM) * M_PER_NM)
-    leaveZone(sim, ac, v);
+  if (fromArp > (Math.max(pointNm, d.zoneRadiusNm) + GONE_BEYOND_NM) * M_PER_NM) leaveZone(sim, ac, v);
 }
 
 /** The flight leaves the scope; a local flight is planned to come back. */
 function leaveZone(sim: Simulation, ac: Aircraft, v: VfrState): void {
-  if (
-    !v.leaveApproved &&
-    ac.frequency === sim.stationFor("tower") &&
-    sim.userTower
-  ) {
+  if (!v.leaveApproved && ac.frequency === sim.stationFor('tower') && sim.userTower) {
     sim.stats.handoffsMissed++;
     sim.updateScore();
-    sim.system(
-      `${ac.callsign} (VFR) left the control zone without a frequency change.`,
-      "warning",
-      ac.callsign,
-    );
+    sim.system(`${ac.callsign} (VFR) left the control zone without a frequency change.`, 'warning', ac.callsign);
   }
   sim.frequency.release(ac.callsign);
-  if (v.kind === "local") sim.vfr?.planReturn(ac);
-  ac.phase = "gone";
+  if (v.kind === 'local') sim.vfr?.planReturn(ac);
+  ac.phase = 'gone';
 }
 
 /** To the entry point; without an entry clearance the arrival orbits outside the zone. */
-function flyInbound(
-  sim: Simulation,
-  ac: Aircraft,
-  v: VfrState,
-  dt: number,
-): void {
+function flyInbound(sim: Simulation, ac: Aircraft, v: VfrState, dt: number): void {
   const point = vfrPoint(sim, v.point);
   if (!point) {
-    v.stage = "joining";
+    v.stage = 'joining';
     return;
   }
   const p = pointPos(sim, point);
   const toPoint = distance(ac.pos, p);
-  setSpeed(
-    ac,
-    Math.min(ac.type.cruiseKt ?? 110, ac.type.approachSpeedKt + 45),
-    dt,
-  );
+  setSpeed(ac, Math.min(ac.type.cruiseKt ?? 110, ac.type.approachSpeedKt + 45), dt);
   setAltitude(ac, cruiseAltitude(sim, v), dt);
   // The AI Tower clears the arrival in (FAA: there is no entry clearance - the instruction how to enter is given).
-  if (
-    !v.entryCleared &&
-    !(sim.userTower && ac.frequency === sim.stationFor("tower"))
-  )
-    aiClearEntry(sim, v);
+  if (!v.entryCleared && !(sim.userTower && ac.frequency === sim.stationFor('tower'))) aiClearEntry(sim, v);
   if (!v.entryCleared && toPoint < 0.8 * M_PER_NM) {
     // Holding outside the zone (orbits right) until cleared in.
     v.orbit = { left: 360, dir: 1, hold: true };
@@ -566,22 +418,18 @@ function flyInbound(
   }
   turnTowards(ac, headingOf(sub(p, ac.pos)), ROUTE_TURN_RATE, dt);
   if (toPoint < 400) {
-    v.stage = "joining";
-    if (
-      v.report === "point" &&
-      sim.userTower &&
-      ac.frequency === sim.stationFor("tower")
-    ) {
+    v.stage = 'joining';
+    if (v.report === 'point' && sim.userTower && ac.frequency === sim.stationFor('tower')) {
       v.report = undefined;
-      call(sim, ac, "vfrReport", `${sim.tel(ac)}, ${pointWord(v.point)}`);
+      call(sim, ac, 'vfrReport', `${sim.tel(ac)}, ${pointWord(v.point)}`);
     }
   }
 }
 
 /** The point the arrival flies to before it turns onto its joining leg. */
 function joinTarget(f: Frame, join: VfrJoin): Vec2 {
-  if (join === "base") return at(f, -BASE_M, DOWNWIND_M + 700);
-  if (join === "final") return at(f, -2.5 * M_PER_NM, 0);
+  if (join === 'base') return at(f, -BASE_M, DOWNWIND_M + 700);
+  if (join === 'final') return at(f, -2.5 * M_PER_NM, 0);
   // Downwind: a 45-degree entry to the middle of the downwind.
   return at(f, f.len / 2 + 900, DOWNWIND_M + 900);
 }
@@ -589,85 +437,64 @@ function joinTarget(f: Frame, join: VfrJoin): Vec2 {
 function flyJoin(sim: Simulation, ac: Aircraft, v: VfrState, dt: number): void {
   const f = frameOf(sim, v);
   const d = vfrDataOf(sim)!;
-  const join = v.join ?? "downwind";
+  const join = v.join ?? 'downwind';
   const target = joinTarget(f, join);
   const toTarget = distance(ac.pos, target);
   setSpeed(ac, ac.type.approachSpeedKt + 30, dt);
-  setAltitude(
-    ac,
-    join === "final"
-      ? Math.min(cruiseAltitude(sim, v), d.circuitAltitudeFt)
-      : d.circuitAltitudeFt,
-    dt,
-  );
+  setAltitude(ac, join === 'final' ? Math.min(cruiseAltitude(sim, v), d.circuitAltitudeFt) : d.circuitAltitudeFt, dt);
   turnTowards(ac, headingOf(sub(target, ac.pos)), ROUTE_TURN_RATE, dt);
   // Close to the joining point: onto the leg (also when passing it a little to the side).
   const c = coords(f, ac.pos);
   const reached =
     toTarget < 500 ||
-    (join === "downwind" &&
-      c.l > DOWNWIND_M * 0.6 &&
-      c.a < f.len / 2 + 400 &&
-      c.a > -BASE_M) ||
-    (join === "base" && c.a < -BASE_M + 300 && c.l > 0) ||
-    (join === "final" &&
-      Math.abs(c.l) < 600 &&
-      c.a < -M_PER_NM &&
-      c.a > -3.5 * M_PER_NM);
+    (join === 'downwind' && c.l > DOWNWIND_M * 0.6 && c.a < f.len / 2 + 400 && c.a > -BASE_M) ||
+    (join === 'base' && c.a < -BASE_M + 300 && c.l > 0) ||
+    (join === 'final' && Math.abs(c.l) < 600 && c.a < -M_PER_NM && c.a > -3.5 * M_PER_NM);
   if (!reached) return;
-  v.stage = "circuit";
+  v.stage = 'circuit';
   v.leg = join;
   v.baseAlong = BASE_M;
 }
 
 /** The traffic circuit: upwind, crosswind, downwind, base, final. */
-function flyCircuit(
-  sim: Simulation,
-  ac: Aircraft,
-  v: VfrState,
-  dt: number,
-): void {
+function flyCircuit(sim: Simulation, ac: Aircraft, v: VfrState, dt: number): void {
   const f = frameOf(sim, v);
   const d = vfrDataOf(sim)!;
   const c = coords(f, ac.pos);
   const r = turnRadius(ac);
   const agl = ac.altitudeFt - f.end.elevationFt;
   const vapp = ac.type.approachSpeedKt;
-  const user = sim.userTower && ac.frequency === sim.stationFor("tower");
-  const leg = (v.leg ??= "downwind");
+  const user = sim.userTower && ac.frequency === sim.stationFor('tower');
+  const leg = (v.leg ??= 'downwind');
   switch (leg) {
-    case "upwind":
+    case 'upwind':
       setSpeed(ac, vapp + 10, dt);
       setAltitude(ac, d.circuitAltitudeFt, dt);
       if (agl >= CROSSWIND_AGL_FT && c.a >= Math.min(f.len, 1800)) {
-        v.leg = "crosswind";
+        v.leg = 'crosswind';
         v.crosswindAlong = c.a + r;
       }
       break;
-    case "crosswind":
+    case 'crosswind':
       setSpeed(ac, vapp + 15, dt);
       setAltitude(ac, d.circuitAltitudeFt, dt);
       if (c.l >= DOWNWIND_M - r) {
-        v.leg = "downwind";
+        v.leg = 'downwind';
         v.reportedDownwind = v.reportedFinal = false;
       }
       break;
-    case "downwind": {
+    case 'downwind': {
       setSpeed(ac, vapp + 25, dt);
       // Level at circuit altitude; abeam the threshold the descent begins.
-      setAltitude(
-        ac,
-        c.a < 0 ? d.circuitAltitudeFt - 300 : d.circuitAltitudeFt,
-        dt,
-      );
+      setAltitude(ac, c.a < 0 ? d.circuitAltitudeFt - 300 : d.circuitAltitudeFt, dt);
       // The downwind report (ICAO: "downwind"; FAA: "midfield downwind").
       if (!v.reportedDownwind && c.a < f.len / 2 && c.l > DOWNWIND_M * 0.6) {
         v.reportedDownwind = true;
         if (user) downwindCall(sim, ac, v);
       }
       if (!user) aiSequence(sim, ac, v, c.a);
-      if (c.a <= -BASE_M + r && mayTurnBase(sim, v, c.a)) {
-        v.leg = "base";
+      if (c.a <= -(BASE_M) + r && mayTurnBase(sim, v, c.a)) {
+        v.leg = 'base';
         v.baseAlong = Math.max(BASE_M, -c.a + r);
         v.extend = false;
         v.baseAsked = false;
@@ -675,39 +502,25 @@ function flyCircuit(
       // Extended far out: the crew asks for the base turn, and turns on its own at last.
       if (user && v.extend && c.a < -EXTENDED_ASK_M && !v.baseAsked) {
         v.baseAsked = true;
-        call(
-          sim,
-          ac,
-          "vfrJoin",
-          `${sim.tel(ac)}, extended downwind runway ${v.runway}, request base`,
-        );
+        call(sim, ac, 'vfrJoin', `${sim.tel(ac)}, extended downwind runway ${v.runway}, request base`);
       }
       break;
     }
-    case "base": {
+    case 'base': {
       setSpeed(ac, vapp + 10, dt);
       const toThreshold = v.baseAlong ?? BASE_M;
-      setAltitude(
-        ac,
-        glideAltitude(f, toThreshold) + 100,
-        dt,
-        BASE_DESCENT_FPM,
-      );
-      if (c.l <= r) v.leg = "final";
+      setAltitude(ac, glideAltitude(f, toThreshold) + 100, dt, BASE_DESCENT_FPM);
+      if (c.l <= r) v.leg = 'final';
       break;
     }
-    case "final":
+    case 'final':
       setSpeed(ac, vapp, dt);
       setAltitude(ac, glideAltitude(f, -c.a), dt, BASE_DESCENT_FPM);
       if (!v.reportedFinal) {
         v.reportedFinal = true;
         if (user) finalCall(sim, ac, v);
       }
-      if (
-        (Math.abs(c.l) < 20 &&
-          Math.abs(headingDiff(ac.heading, f.end.heading)) < 6) ||
-        c.a > -700
-      ) {
+      if ((Math.abs(c.l) < 20 && Math.abs(headingDiff(ac.heading, f.end.heading)) < 6) || c.a > -700) {
         toFinalApproach(ac, v, f);
         return;
       }
@@ -724,14 +537,10 @@ function mayTurnBase(sim: Simulation, v: VfrState, along: number): boolean {
   if (v.follow) {
     const o = sim.find(v.follow);
     // Traffic to follow: turn base once it has passed abeam (closer to the threshold than we are).
-    if (o && o.phase !== "gone" && !o.onGround) {
+    if (o && o.phase !== 'gone' && !o.onGround) {
       const f = frameOf(sim, v);
       const oc = coords(f, o.pos);
-      if (
-        oc.a < along - 300 ||
-        (o.phase === "vfr" && o.vfr?.leg === "downwind" && oc.a < along + 300)
-      )
-        return false;
+      if (oc.a < along - 300 || (o.phase === 'vfr' && o.vfr?.leg === 'downwind' && oc.a < along + 300)) return false;
     }
     v.follow = undefined;
   }
@@ -744,13 +553,13 @@ function toFinalApproach(ac: Aircraft, v: VfrState, f: Frame): void {
   ac.pos = at(f, Math.min(c.a, -650), 0);
   ac.heading = f.end.heading;
   ac.runway = v.runway;
-  ac.phase = "approach";
+  ac.phase = 'approach';
   ac.towerContact = true;
   ac.shortFinalCall = true;
   ac.weatherChecked = ac.weatherChecked ?? false;
   // Its final report was the request for the landing clearance: no "one mile final" call again.
   ac.landingAsked = true;
-  v.leg = "final";
+  v.leg = 'final';
 }
 
 // ====================================================================== take-off, touch-and-go, go-around
@@ -758,7 +567,7 @@ function toFinalApproach(ac: Aircraft, v: VfrState, f: Frame): void {
 /** Lift-off of a VFR flight (take-off or touch-and-go): into the circuit, or out to the exit point. */
 export function vfrAirborne(sim: Simulation, ac: Aircraft): void {
   const v = ac.vfr!;
-  ac.phase = "vfr";
+  ac.phase = 'vfr';
   ac.verticalSpeedFpm = ac.type.climbFpm;
   ac.path = null;
   ac.landingCleared = false;
@@ -768,46 +577,37 @@ export function vfrAirborne(sim: Simulation, ac: Aircraft): void {
   v.touchAndGoCleared = false;
   v.reportedDownwind = v.reportedFinal = false;
   v.follow = undefined;
-  if (v.kind === "circuits") {
-    v.stage = "circuit";
-    v.leg = "upwind";
+  if (v.kind === 'circuits') {
+    v.stage = 'circuit';
+    v.leg = 'upwind';
     v.runway = ac.runway ?? sim.runway;
-    v.intention = v.circuitsLeft > 1 ? "touchAndGo" : "fullStop";
+    v.intention = v.circuitsLeft > 1 ? 'touchAndGo' : 'fullStop';
   } else {
-    v.stage = "outbound";
+    v.stage = 'outbound';
   }
 }
 
 /** Touchdown of a VFR flight: a touch-and-go when cleared for one (returns true), else the normal landing. */
-export function vfrTouchdown(
-  sim: Simulation,
-  ac: Aircraft,
-  end: RunwayEnd,
-): boolean {
+export function vfrTouchdown(sim: Simulation, ac: Aircraft, end: RunwayEnd): boolean {
   const v = ac.vfr;
   if (!v) return false;
-  const cleared = sim.userTower
-    ? v.touchAndGoCleared
-    : v.intention === "touchAndGo";
-  if (!cleared || v.intention !== "touchAndGo") {
+  const cleared = sim.userTower ? v.touchAndGoCleared : v.intention === 'touchAndGo';
+  if (!cleared || v.intention !== 'touchAndGo') {
     // A full stop: the flight ends here and taxis to a GA position.
-    ac.category = "arrival";
+    ac.category = 'arrival';
     ac.assignedStand ??= freeGaPosition(sim, ac, ac.type)?.id;
-    v.stage = "ground";
+    v.stage = 'ground';
     return false;
   }
   v.circuitsLeft = Math.max(1, v.circuitsLeft - 1);
-  v.kind = "circuits";
+  v.kind = 'circuits';
   ac.onGround = true;
   ac.altitudeFt = end.elevationFt;
   ac.verticalSpeedFpm = 0;
-  ac.phase = "takeoff";
+  ac.phase = 'takeoff';
   // Reconfigures and applies power: the take-off roll goes on from a little below the touchdown speed.
   ac.speed = Math.min(ac.speed, (ac.type.vrKt - 15) * KT_TO_MS);
-  ac.path = new Path([
-    ac.pos,
-    add(ac.pos, scale(headingVector(end.heading), 5000)),
-  ]);
+  ac.path = new Path([ac.pos, add(ac.pos, scale(headingVector(end.heading), 5000))]);
   ac.s = 0;
   ac.stops = [];
   ac.heading = end.heading;
@@ -818,25 +618,21 @@ export function vfrTouchdown(
 }
 
 /** A VFR flight goes around: back into the circuit (upwind), it stays with Tower. */
-export function vfrGoAround(
-  sim: Simulation,
-  ac: Aircraft,
-  text?: string,
-): void {
+export function vfrGoAround(sim: Simulation, ac: Aircraft, text?: string): void {
   const v = ac.vfr!;
-  ac.phase = "vfr";
+  ac.phase = 'vfr';
   ac.verticalSpeedFpm = ac.type.climbFpm;
   ac.landingCleared = false;
   ac.landingAsked = ac.towerContact = ac.shortFinalCall = false;
   ac.requestedExit = ac.vacateHoldShort = undefined;
   ac.approachProfile = undefined;
-  v.stage = "circuit";
-  v.leg = "upwind";
+  v.stage = 'circuit';
+  v.leg = 'upwind';
   v.touchAndGoCleared = false;
   v.reportedDownwind = v.reportedFinal = false;
   v.extend = false;
   v.follow = undefined;
-  if (ac.request === "landing") ac.request = null;
+  if (ac.request === 'landing') ac.request = null;
   if (text && sim.isOnMyFrequency(ac)) inform(sim, ac, text);
 }
 
@@ -845,7 +641,7 @@ export function vfrGoAround(
 /** The simulator's Tower clears an arrival in: via its point, the standard circuit, downwind. */
 function aiClearEntry(sim: Simulation, v: VfrState): void {
   v.entryCleared = true;
-  v.join = "downwind";
+  v.join = 'downwind';
   v.side = circuitSides(sim, v.runway)[0];
 }
 
@@ -853,12 +649,7 @@ function aiClearEntry(sim: Simulation, v: VfrState): void {
  * The simulator's Tower fits a VFR flight on the downwind between the IFR arrivals: it extends the downwind while an
  * IFR arrival would land too close before or after it.
  */
-function aiSequence(
-  sim: Simulation,
-  ac: Aircraft,
-  v: VfrState,
-  along: number,
-): void {
+function aiSequence(sim: Simulation, ac: Aircraft, v: VfrState, along: number): void {
   if (along > 0) return;
   const f = frameOf(sim, v);
   // Time from here to the threshold: the rest of the downwind, the base leg and the final.
@@ -869,10 +660,10 @@ function aiSequence(
     if (o.vfr) {
       // Another VFR flight landing ahead (in the circuit, on final or still rolling out): far enough behind it.
       if (o.vfr.runway !== v.runway) return false;
-      const t = o.phase === "landing" ? 0 : etaToLand(sim, o);
+      const t = o.phase === 'landing' ? 0 : etaToLand(sim, o);
       return t !== undefined && t <= tVfr && tVfr - t < AI_VFR_GAP_S;
     }
-    if (o.phase !== "approach" || o.runway !== f.end.name) return false;
+    if (o.phase !== 'approach' || o.runway !== f.end.name) return false;
     const t = sim.tower.timeToThreshold(o);
     return t > tVfr - AI_GAP_AFTER_S && t < tVfr + AI_GAP_BEFORE_S;
   });
@@ -882,20 +673,15 @@ function aiSequence(
 // ====================================================================== estimates
 
 /** Seconds until a VFR flight in the circuit (downwind past the threshold, base, final) crosses the threshold. */
-export function vfrLandingEta(
-  sim: Simulation,
-  ac: Aircraft,
-): number | undefined {
+export function vfrLandingEta(sim: Simulation, ac: Aircraft): number | undefined {
   const v = ac.vfr;
-  if (!v || ac.phase !== "vfr" || v.stage !== "circuit") return undefined;
+  if (!v || ac.phase !== 'vfr' || v.stage !== 'circuit') return undefined;
   const f = frameOf(sim, v);
   const c = coords(f, ac.pos);
   const speed = Math.max(20, ac.speed);
-  if (v.leg === "final") return Math.max(0, -c.a) / speed;
-  if (v.leg === "base")
-    return (Math.max(0, c.l) + (v.baseAlong ?? BASE_M)) / speed;
-  if (v.leg === "downwind" && c.a < 0 && !v.extend)
-    return (Math.max(0, c.a + BASE_M) + DOWNWIND_M + BASE_M) / speed;
+  if (v.leg === 'final') return Math.max(0, -c.a) / speed;
+  if (v.leg === 'base') return (Math.max(0, c.l) + (v.baseAlong ?? BASE_M)) / speed;
+  if (v.leg === 'downwind' && c.a < 0 && !v.extend) return (Math.max(0, c.a + BASE_M) + DOWNWIND_M + BASE_M) / speed;
   return undefined;
 }
 
@@ -908,15 +694,11 @@ function typeWords(ac: Aircraft): string {
 
 function pointNmText(sim: Simulation, ac: Aircraft, v: VfrState): string {
   const point = vfrPoint(sim, v.point);
-  if (!point) return "";
+  if (!point) return '';
   const d = distance(ac.pos, pointPos(sim, point)) / M_PER_NM;
-  if (sim.faa)
-    return `${Math.max(1, Math.round(length(ac.pos) / M_PER_NM))} miles ${faaDirection(v.point)}`;
-  const min = Math.max(
-    1,
-    Math.round((d * M_PER_NM) / Math.max(30, ac.speed) / 60),
-  );
-  return `${min} minute${min === 1 ? "" : "s"} before ${pointWord(v.point)}`;
+  if (sim.faa) return `${Math.max(1, Math.round(length(ac.pos) / M_PER_NM))} miles ${faaDirection(v.point)}`;
+  const min = Math.max(1, Math.round((d * M_PER_NM) / Math.max(30, ac.speed) / 60));
+  return `${min} minute${min === 1 ? '' : 's'} before ${pointWord(v.point)}`;
 }
 
 function altitudeWords(ft: number): string {
@@ -930,54 +712,29 @@ function entryCall(sim: Simulation, ac: Aircraft, v: VfrState): void {
   const alt = altitudeWords(ac.altitudeFt);
   if (sim.faa) {
     // FAA: who, where, altitude, ATIS, intention.
-    const what =
-      v.kind === "local"
-        ? "returning, full stop"
-        : v.intention === "touchAndGo"
-          ? "for touch and go"
-          : "landing";
-    call(
-      sim,
-      ac,
-      "vfrEntry",
-      `${station}, ${sim.tel(ac)}, ${typeWords(ac)}, ${pointNmText(sim, ac, v)}, ${alt}, with ${info}, ${what}`,
-    );
+    const what = v.kind === 'local' ? 'returning, full stop' : v.intention === 'touchAndGo' ? 'for touch and go' : 'landing';
+    call(sim, ac, 'vfrEntry', `${station}, ${sim.tel(ac)}, ${typeWords(ac)}, ${pointNmText(sim, ac, v)}, ${alt}, with ${info}, ${what}`);
     return;
   }
-  const from =
-    v.kind === "local"
-      ? "returning from local flight"
-      : `VFR from ${v.airfield ? destinationName(v.airfield) : "the west"}`;
-  call(
-    sim,
-    ac,
-    "vfrEntry",
-    `${station}, ${sim.tel(ac)}, ${typeWords(ac)}, ${from}, ${pointNmText(sim, ac, v)}, ${alt}, ${info}, request to enter control zone for landing`,
-  );
+  const from = v.kind === 'local' ? 'returning from local flight' : `VFR from ${v.airfield ? destinationName(v.airfield) : 'the west'}`;
+  call(sim, ac, 'vfrEntry', `${station}, ${sim.tel(ac)}, ${typeWords(ac)}, ${from}, ${pointNmText(sim, ac, v)}, ${alt}, ${info}, request to enter control zone for landing`);
 }
 
 function downwindCall(sim: Simulation, ac: Aircraft, v: VfrState): void {
-  const what = v.intention === "touchAndGo" ? "touch and go" : "full stop";
+  const what = v.intention === 'touchAndGo' ? 'touch and go' : 'full stop';
   const tel = sim.tel(ac);
-  if (v.report === "downwind") v.report = undefined;
-  const text = sim.faa
-    ? `${tel}, midfield ${v.side} downwind runway ${v.runway}, ${what}`
-    : `${tel}, downwind runway ${v.runway}, ${what === "full stop" ? "for full stop landing" : "for touch and go"}`;
+  if (v.report === 'downwind') v.report = undefined;
+  const text = sim.faa ? `${tel}, midfield ${v.side} downwind runway ${v.runway}, ${what}` : `${tel}, downwind runway ${v.runway}, ${what === 'full stop' ? 'for full stop landing' : 'for touch and go'}`;
   // Already cleared (e.g. "cleared to land" on the base before): the report needs no answer.
   if (ac.landingCleared || v.touchAndGoCleared) inform(sim, ac, text);
-  else call(sim, ac, "vfrReport", text);
+  else call(sim, ac, 'vfrReport', text);
 }
 
 function finalCall(sim: Simulation, ac: Aircraft, v: VfrState): void {
   if (ac.landingCleared || v.touchAndGoCleared) return;
-  if (v.report === "final") v.report = undefined;
-  const what =
-    v.intention === "touchAndGo"
-      ? ", touch and go"
-      : sim.faa
-        ? ", full stop"
-        : "";
-  call(sim, ac, "landing", `${sim.tel(ac)}, final runway ${v.runway}${what}`);
+  if (v.report === 'final') v.report = undefined;
+  const what = v.intention === 'touchAndGo' ? ', touch and go' : sim.faa ? ', full stop' : '';
+  call(sim, ac, 'landing', `${sim.tel(ac)}, final runway ${v.runway}${what}`);
 }
 
 /**
@@ -985,8 +742,8 @@ function finalCall(sim: Simulation, ac: Aircraft, v: VfrState): void {
  */
 export function vfrTowerCall(sim: Simulation, ac: Aircraft): boolean {
   const v = ac.vfr;
-  if (!v || ac.phase !== "vfr") return false;
-  if (v.stage === "inbound" && !v.called && sim.time - ac.spawnedAt > 4) {
+  if (!v || ac.phase !== 'vfr') return false;
+  if (v.stage === 'inbound' && !v.called && sim.time - ac.spawnedAt > 4) {
     v.called = true;
     entryCall(sim, ac, v);
     return true;
@@ -995,48 +752,24 @@ export function vfrTowerCall(sim: Simulation, ac: Aircraft): boolean {
 }
 
 /** The first call of a VFR departure on the ground (Ground, or Tower where Tower works the ground too). */
-export function vfrTaxiCall(
-  sim: Simulation,
-  ac: Aircraft,
-  stationName: string,
-  tel: string,
-): void {
+export function vfrTaxiCall(sim: Simulation, ac: Aircraft, stationName: string, tel: string): void {
   const v = ac.vfr!;
   const where = standPhrase(sim, ac.stand);
   const at = sim.faa ? `at ${where}` : where;
-  const info = sim.faa
-    ? `with information ${sim.atisLetterOf(ac)}`
-    : `information ${sim.atisLetterOf(ac)}`;
+  const info = sim.faa ? `with information ${sim.atisLetterOf(ac)}` : `information ${sim.atisLetterOf(ac)}`;
   let what: string;
-  if (v.kind === "circuits")
-    what = sim.faa
-      ? "request taxi for closed traffic"
-      : "request taxi for circuits";
-  else if (v.kind === "local")
-    what = sim.faa
-      ? `local flight, departure to the ${faaDirection(v.point)}, request taxi`
-      : `VFR local flight via ${pointWord(v.point)}, request taxi`;
-  else
-    what = sim.faa
-      ? `VFR to ${destinationName(v.airfield ?? "")}, departure to the ${faaDirection(v.point)}, request taxi`
-      : `VFR to ${destinationName(v.airfield ?? "")} via ${pointWord(v.point)}, request taxi`;
-  call(
-    sim,
-    ac,
-    "taxi",
-    `${stationName}, ${tel}, ${typeWords(ac)}, ${at}, ${info}, ${what}`,
-  );
+  if (v.kind === 'circuits') what = sim.faa ? 'request taxi for closed traffic' : 'request taxi for circuits';
+  else if (v.kind === 'local') what = sim.faa ? `local flight, departure to the ${faaDirection(v.point)}, request taxi` : `VFR local flight via ${pointWord(v.point)}, request taxi`;
+  else what = sim.faa ? `VFR to ${destinationName(v.airfield ?? '')}, departure to the ${faaDirection(v.point)}, request taxi` : `VFR to ${destinationName(v.airfield ?? '')} via ${pointWord(v.point)}, request taxi`;
+  call(sim, ac, 'taxi', `${stationName}, ${tel}, ${typeWords(ac)}, ${at}, ${info}, ${what}`);
 }
 
 /** What a VFR departure adds to its "ready for departure" call ("for circuits"). */
 export function vfrDepartureWords(sim: Simulation, ac: Aircraft): string {
   const v = ac.vfr;
-  if (!v) return "";
-  if (v.kind === "circuits")
-    return sim.faa ? ", closed traffic" : ", for circuits";
-  return sim.faa
-    ? `, departure to the ${faaDirection(v.point)}`
-    : `, via ${pointWord(v.point)}`;
+  if (!v) return '';
+  if (v.kind === 'circuits') return sim.faa ? ', closed traffic' : ', for circuits';
+  return sim.faa ? `, departure to the ${faaDirection(v.point)}` : `, via ${pointWord(v.point)}`;
 }
 
 /** Reminders of the VFR requests (pilot.ts). */
@@ -1045,13 +778,13 @@ export function vfrReminder(sim: Simulation, ac: Aircraft): string | undefined {
   if (!v) return undefined;
   const tel = sim.tel(ac);
   switch (ac.request) {
-    case "vfrEntry":
-      return `${sim.stationName(ac.frequency)}, ${tel}, ${pointNmText(sim, ac, v) || "outside the control zone"}, request to enter${sim.faa ? "" : " control zone"}`;
-    case "vfrLeave":
+    case 'vfrEntry':
+      return `${sim.stationName(ac.frequency)}, ${tel}, ${pointNmText(sim, ac, v) || 'outside the control zone'}, request to enter${sim.faa ? '' : ' control zone'}`;
+    case 'vfrLeave':
       return `${tel}, request frequency change`;
-    case "vfrReport":
-      return `${tel}, ${v.leg ?? "downwind"} runway ${v.runway}, ${v.intention === "touchAndGo" ? "touch and go" : "full stop"}`;
-    case "vfrJoin":
+    case 'vfrReport':
+      return `${tel}, ${v.leg ?? 'downwind'} runway ${v.runway}, ${v.intention === 'touchAndGo' ? 'touch and go' : 'full stop'}`;
+    case 'vfrJoin':
       return `${tel}, extended downwind, request base`;
     default:
       return undefined;
@@ -1070,230 +803,133 @@ export interface VfrExec {
 }
 
 /** VFR commands (and the parts of general ones that differ for VFR flights). Undefined: not a VFR matter. */
-export function execVfr(
-  sim: Simulation,
-  ac: Aircraft,
-  c: Command,
-): VfrExec | undefined {
+export function execVfr(sim: Simulation, ac: Aircraft, c: Command): VfrExec | undefined {
   const v = ac.vfr;
   switch (c.type) {
-    case "vfrEnter": {
-      if (!v || ac.phase !== "vfr" || v.stage !== "inbound")
-        return { unable: "say again" };
+    case 'vfrEnter': {
+      if (!v || ac.phase !== 'vfr' || v.stage !== 'inbound') return { unable: 'say again' };
       const point = c.point ? vfrPoint(sim, c.point) : vfrPoint(sim, v.point);
-      if (c.point && !point)
-        return { unable: `unable, we don't know reporting point ${c.point}` };
+      if (c.point && !point) return { unable: `unable, we don't know reporting point ${c.point}` };
       if (point) v.point = point.name;
       v.entryCleared = true;
       if (c.notAboveFt) v.notAboveFt = c.notAboveFt;
       const word = pointWord(v.point);
-      return {
-        readback: sim.faa
-          ? "entering"
-          : `enter control zone via ${word}${c.notAboveFt ? `, not above ${altitudeWords(c.notAboveFt)}` : ""}`,
-        answers: ac.request === "vfrEntry",
-      };
+      return { readback: sim.faa ? 'entering' : `enter control zone via ${word}${c.notAboveFt ? `, not above ${altitudeWords(c.notAboveFt)}` : ''}`, answers: ac.request === 'vfrEntry' };
     }
-    case "vfrJoin": {
-      if (!v || ac.onGround) return { unable: "say again" };
+    case 'vfrJoin': {
+      if (!v || ac.onGround) return { unable: 'say again' };
       if (c.runway && c.runway !== v.runway) {
-        if (!sim.airport.runwayEnd(c.runway))
-          return { unable: `unable, confirm runway ${c.runway}` };
+        if (!sim.airport.runwayEnd(c.runway)) return { unable: `unable, confirm runway ${c.runway}` };
         v.runway = c.runway;
       }
       v.side = c.side ?? circuitSides(sim, v.runway)[0];
       v.entryCleared = true;
       v.join = c.leg;
-      if (v.stage === "circuit" && ac.phase === "vfr") {
+      if (v.stage === 'circuit' && ac.phase === 'vfr') {
         // Already in the circuit: "join base" = turn base now; downwind / final are flown from where it is.
-        if (c.leg === "base" && v.leg === "downwind") {
+        if (c.leg === 'base' && v.leg === 'downwind') {
           v.extend = false;
           v.follow = undefined;
           const f = frameOf(sim, v);
-          v.leg = "base";
+          v.leg = 'base';
           v.baseAlong = Math.max(800, -coords(f, ac.pos).a + turnRadius(ac));
-        } else if (
-          c.leg !==
-          (v.leg === "crosswind" || v.leg === "upwind" ? "downwind" : v.leg)
-        ) {
-          v.stage = "joining";
+        } else if (c.leg !== (v.leg === 'crosswind' || v.leg === 'upwind' ? 'downwind' : v.leg)) {
+          v.stage = 'joining';
         }
-      } else if (v.stage === "outbound")
-        return { unable: "unable, we are leaving the control zone" };
-      const leg =
-        c.leg === "final"
-          ? `straight-in runway ${v.runway}`
-          : `${v.side} ${c.leg} runway ${v.runway}`;
+      } else if (v.stage === 'outbound') return { unable: 'unable, we are leaving the control zone' };
+      const leg = c.leg === 'final' ? `straight-in runway ${v.runway}` : `${v.side} ${c.leg} runway ${v.runway}`;
       // Also the answer to the report at the point ("DEABC, SIERRA").
       return {
-        readback:
-          sim.faa && c.leg !== "final"
-            ? `enter ${leg}`
-            : c.leg === "final"
-              ? `make ${leg}`
-              : `join ${leg}`,
-        answers:
-          ac.request === "vfrEntry" ||
-          ac.request === "vfrJoin" ||
-          ac.request === "vfrReport",
+        readback: sim.faa && c.leg !== 'final' ? `enter ${leg}` : c.leg === 'final' ? `make ${leg}` : `join ${leg}`,
+        answers: ac.request === 'vfrEntry' || ac.request === 'vfrJoin' || ac.request === 'vfrReport',
       };
     }
-    case "vfrLeave": {
-      if (!v) return { unable: "say again" };
+    case 'vfrLeave': {
+      if (!v) return { unable: 'say again' };
       const point = vfrPoint(sim, c.point);
-      if (!point)
-        return { unable: `unable, we don't know reporting point ${c.point}` };
-      if (v.kind === "circuits")
-        return { unable: "negative, we stay in the circuit" };
+      if (!point) return { unable: `unable, we don't know reporting point ${c.point}` };
+      if (v.kind === 'circuits') return { unable: 'negative, we stay in the circuit' };
       v.point = point.name;
-      return {
-        readback: sim.faa
-          ? `departure to the ${faaDirection(point.name)}`
-          : `leave control zone via ${pointWord(point.name)}`,
-      };
+      return { readback: sim.faa ? `departure to the ${faaDirection(point.name)}` : `leave control zone via ${pointWord(point.name)}` };
     }
-    case "vfrReport": {
-      if (!v) return { unable: "say again" };
+    case 'vfrReport': {
+      if (!v) return { unable: 'say again' };
       v.report = c.what;
-      if (c.what === "point" && c.point) {
+      if (c.what === 'point' && c.point) {
         const point = vfrPoint(sim, c.point);
-        if (!point)
-          return { unable: `unable, we don't know reporting point ${c.point}` };
+        if (!point) return { unable: `unable, we don't know reporting point ${c.point}` };
       }
-      const what =
-        c.what === "point"
-          ? pointWord(c.point ?? v.point)
-          : sim.faa && c.what === "downwind"
-            ? `midfield ${v.side} downwind`
-            : c.what;
-      return { readback: `report ${what}`, answers: ac.request === "vfrEntry" };
+      const what = c.what === 'point' ? pointWord(c.point ?? v.point) : sim.faa && c.what === 'downwind' ? `midfield ${v.side} downwind` : c.what;
+      return { readback: `report ${what}`, answers: ac.request === 'vfrEntry' };
     }
-    case "extendDownwind":
-      if (
-        !v ||
-        ac.phase !== "vfr" ||
-        (v.stage === "circuit" &&
-          v.leg !== "downwind" &&
-          v.leg !== "crosswind" &&
-          v.leg !== "upwind")
-      )
-        return { unable: v ? "unable, we are already on base" : "say again" };
+    case 'extendDownwind':
+      if (!v || ac.phase !== 'vfr' || (v.stage === 'circuit' && v.leg !== 'downwind' && v.leg !== 'crosswind' && v.leg !== 'upwind')) return { unable: v ? 'unable, we are already on base' : 'say again' };
       v.extend = true;
-      return {
-        readback: "extend downwind",
-        answers: ac.request === "vfrReport",
-      };
-    case "turnBase":
-      if (
-        !v ||
-        ac.phase !== "vfr" ||
-        v.stage !== "circuit" ||
-        v.leg !== "downwind"
-      )
-        return { unable: "say again" };
+      return { readback: 'extend downwind', answers: ac.request === 'vfrReport' };
+    case 'turnBase':
+      if (!v || ac.phase !== 'vfr' || v.stage !== 'circuit' || v.leg !== 'downwind') return { unable: 'say again' };
       v.extend = false;
       v.follow = undefined;
       {
         const f = frameOf(sim, v);
-        v.leg = "base";
+        v.leg = 'base';
         v.baseAlong = Math.max(800, -coords(f, ac.pos).a + turnRadius(ac));
       }
-      return {
-        readback: "turning base",
-        answers: ac.request === "vfrJoin" || ac.request === "vfrReport",
-      };
-    case "orbit":
-      if (!v || ac.phase !== "vfr") return { unable: "say again" };
-      v.orbit = { left: 360, dir: c.side === "left" ? -1 : 1 };
-      return {
-        readback: sim.faa
-          ? `${c.side ?? "right"} three sixty`
-          : `orbit ${c.side ?? "right"}`,
-      };
-    case "touchAndGo":
-      if (!v || ac.onGround || !(ac.phase === "vfr" || ac.phase === "approach"))
-        return { unable: "say again" };
-      if (c.runway && c.runway !== v.runway)
-        return {
-          unable: `confirm runway ${c.runway}, we are in the circuit runway ${v.runway}`,
-        };
-      v.intention = "touchAndGo";
+      return { readback: 'turning base', answers: ac.request === 'vfrJoin' || ac.request === 'vfrReport' };
+    case 'orbit':
+      if (!v || ac.phase !== 'vfr') return { unable: 'say again' };
+      v.orbit = { left: 360, dir: c.side === 'left' ? -1 : 1 };
+      return { readback: sim.faa ? `${c.side ?? 'right'} three sixty` : `orbit ${c.side ?? 'right'}` };
+    case 'touchAndGo':
+      if (!v || ac.onGround || !(ac.phase === 'vfr' || ac.phase === 'approach')) return { unable: 'say again' };
+      if (c.runway && c.runway !== v.runway) return { unable: `confirm runway ${c.runway}, we are in the circuit runway ${v.runway}` };
+      v.intention = 'touchAndGo';
       v.touchAndGoCleared = true;
       ac.landingCleared = true;
       v.extend = false;
-      return {
-        readback: c.option
-          ? `cleared for the option runway ${v.runway}`
-          : `cleared touch and go runway ${v.runway}`,
-        answers: ac.request === "landing" || ac.request === "vfrReport",
-      };
-    case "circuit": {
-      if (!v) return { unable: "say again" };
+      return { readback: c.option ? `cleared for the option runway ${v.runway}` : `cleared touch and go runway ${v.runway}`, answers: ac.request === 'landing' || ac.request === 'vfrReport' };
+    case 'circuit': {
+      if (!v) return { unable: 'say again' };
       if (c.runway) {
-        if (!sim.airport.runwayEnd(c.runway))
-          return { unable: `unable, confirm runway ${c.runway}` };
+        if (!sim.airport.runwayEnd(c.runway)) return { unable: `unable, confirm runway ${c.runway}` };
         v.runway = c.runway;
       }
       const side = c.side ?? circuitSides(sim, v.runway)[0];
       v.side = side;
-      return {
-        readback: sim.faa
-          ? `make ${side} traffic`
-          : `${side}-hand circuit${v.kind === "circuits" ? "s" : ""}`,
-      };
+      return { readback: sim.faa ? `make ${side} traffic` : `${side}-hand circuit${v.kind === 'circuits' ? 's' : ''}` };
     }
-    case "land":
+    case 'land':
       // To a flight in the circuit (downwind, base): a full stop landing.
       if (!v || ac.onGround) return undefined;
-      if (ac.phase !== "vfr" && ac.phase !== "approach") return undefined;
-      if (c.runway && c.runway !== v.runway)
-        return { unable: `confirm runway ${c.runway}` };
-      v.intention = "fullStop";
+      if (ac.phase !== 'vfr' && ac.phase !== 'approach') return undefined;
+      if (c.runway && c.runway !== v.runway) return { unable: `confirm runway ${c.runway}` };
+      v.intention = 'fullStop';
       v.touchAndGoCleared = false;
       v.extend = false;
       ac.landingCleared = true;
-      return {
-        readback: `cleared to land runway ${v.runway}${v.kind === "circuits" && v.circuitsLeft > 1 ? ", full stop" : ""}`,
-        answers:
-          ac.request === "landing" ||
-          ac.request === "vfrReport" ||
-          ac.request === "vfrJoin",
-      };
-    case "follow": {
-      if (!v || ac.onGround || ac.phase !== "vfr") return undefined;
-      const o = c.callsign
-        ? sim.find(c.callsign)
-        : trafficAhead(sim, ac, c.traffic);
-      if (!o) return { unable: "negative contact, say again the traffic" };
+      return { readback: `cleared to land runway ${v.runway}${v.kind === 'circuits' && v.circuitsLeft > 1 ? ', full stop' : ''}`, answers: ac.request === 'landing' || ac.request === 'vfrReport' || ac.request === 'vfrJoin' };
+    case 'follow': {
+      if (!v || ac.onGround || ac.phase !== 'vfr') return undefined;
+      const o = c.callsign ? sim.find(c.callsign) : trafficAhead(sim, ac, c.traffic);
+      if (!o) return { unable: 'negative contact, say again the traffic' };
       v.follow = o.callsign;
-      return {
-        readback: `traffic in sight${ac.sequence ? `, number ${ac.sequence.number}` : ""}`,
-        answers: ac.request === "vfrReport",
-      };
+      return { readback: `traffic in sight${ac.sequence ? `, number ${ac.sequence.number}` : ''}`, answers: ac.request === 'vfrReport' };
     }
-    case "handoff":
+    case 'handoff':
       // "Frequency change approved" to a departure leaving the zone.
-      if (!v || ac.onGround || ac.phase !== "vfr" || v.stage !== "outbound")
-        return undefined;
+      if (!v || ac.onGround || ac.phase !== 'vfr' || v.stage !== 'outbound') return undefined;
       v.leaveApproved = true;
-      if (ac.request === "vfrLeave") {
+      if (ac.request === 'vfrLeave') {
         sim.stats.vfrReleased++;
         sim.updateScore();
       }
-      return {
-        readback: sim.faa
-          ? "frequency change approved"
-          : `squawk ${ac.flightPlan.squawk}, frequency change approved`,
-        answers: ac.request === "vfrLeave",
-        after: () => afterVfrRelease(sim, ac),
-      };
-    case "squawk":
+      return { readback: sim.faa ? 'frequency change approved' : `squawk ${ac.flightPlan.squawk}, frequency change approved`, answers: ac.request === 'vfrLeave', after: () => afterVfrRelease(sim, ac) };
+    case 'squawk':
       if (!v || ac.onGround) return undefined;
       ac.flightPlan.squawk = c.code;
       return { readback: `squawk ${c.code}` };
-    case "roger":
-      if (v && ac.request === "vfrReport")
-        return { readback: "roger", answers: true };
+    case 'roger':
+      if (v && ac.request === 'vfrReport') return { readback: 'roger', answers: true };
       return undefined;
     default:
       return undefined;
@@ -1303,25 +939,17 @@ export function execVfr(
 /** Seconds to the threshold of an aircraft landing (in the circuit or on final), if it is on its way to land. */
 function etaToLand(sim: Simulation, o: Aircraft): number | undefined {
   if (o.onGround) return undefined;
-  if (o.vfr && o.phase === "vfr") return vfrLandingEta(sim, o);
-  return o.phase === "approach" ? sim.tower.timeToThreshold(o) : undefined;
+  if (o.vfr && o.phase === 'vfr') return vfrLandingEta(sim, o);
+  return o.phase === 'approach' ? sim.tower.timeToThreshold(o) : undefined;
 }
 
 /**
  * "Follow the Cessna (on downwind)": the aircraft landing directly ahead of this one - of that type, if one is named
  * ("cessna", "piper", "a320").
  */
-function trafficAhead(
-  sim: Simulation,
-  ac: Aircraft,
-  word?: string,
-): Aircraft | undefined {
+function trafficAhead(sim: Simulation, ac: Aircraft, word?: string): Aircraft | undefined {
   const own = etaToLand(sim, ac) ?? Infinity;
-  const fits = (o: Aircraft) =>
-    !word ||
-    `${o.type.icao} ${o.type.name} ${o.type.radioName ?? ""}`
-      .toLowerCase()
-      .includes(word.toLowerCase());
+  const fits = (o: Aircraft) => !word || `${o.type.icao} ${o.type.name} ${o.type.radioName ?? ''}`.toLowerCase().includes(word.toLowerCase());
   let best: { o: Aircraft; eta: number } | undefined;
   for (const o of sim.aircraft) {
     if (o === ac || !fits(o)) continue;
@@ -1335,7 +963,7 @@ function trafficAhead(
 /** After "frequency change approved": the departure is no longer on Tower (it leaves the scope at the zone edge). */
 export function afterVfrRelease(sim: Simulation, ac: Aircraft): void {
   sim.frequency.release(ac.callsign);
-  ac.frequency = "CTR";
+  ac.frequency = 'CTR';
   ac.request = null;
 }
 
@@ -1377,18 +1005,8 @@ export class VfrTraffic {
     const d = this.data;
     if (!d) return 0;
     const base = DENSITIES[densityIndex(this.sim.config.density)];
-    const medium = DENSITIES[densityIndex("medium")];
-    return (
-      (d.ratePerHour ?? 4) *
-      Math.min(
-        2,
-        Math.max(
-          0.4,
-          (base.departures + base.arrivals) /
-            (medium.departures + medium.arrivals),
-        ),
-      )
-    );
+    const medium = DENSITIES[densityIndex('medium')];
+    return (d.ratePerHour ?? 4) * Math.min(2, Math.max(0.4, (base.departures + base.arrivals) / (medium.departures + medium.arrivals)));
   }
 
   private inHours(t = this.sim.time): boolean {
@@ -1402,20 +1020,14 @@ export class VfrTraffic {
     const d = this.data!;
     this.nextAt ??= sim.time + this.rng.range(30, 240);
     if (sim.time >= this.nextAt) {
-      this.nextAt =
-        sim.time + this.rng.exponential(3600 / Math.max(0.5, this.ratePerHour));
+      this.nextAt = sim.time + this.rng.exponential(3600 / Math.max(0.5, this.ratePerHour));
       if (this.inHours() && !sim.storm) {
-        const mix = d.mix ?? {
-          departures: 3,
-          arrivals: 3,
-          circuits: 2,
-          local: 2,
-        };
+        const mix = d.mix ?? { departures: 3, arrivals: 3, circuits: 2, local: 2 };
         const kinds: [VfrKind, number][] = [
-          ["departure", mix.departures],
-          ["arrival", mix.arrivals],
-          ["circuits", mix.circuits],
-          ["local", mix.local],
+          ['departure', mix.departures],
+          ['arrival', mix.arrivals],
+          ['circuits', mix.circuits],
+          ['local', mix.local],
         ];
         const kind = this.rng.weighted(kinds, (k) => k[1])[0];
         this.planned.push({ at: sim.time, kind });
@@ -1424,12 +1036,9 @@ export class VfrTraffic {
     for (let i = 0; i < this.planned.length; i++) {
       const p = this.planned[i];
       if (sim.time < p.at) continue;
-      const ok =
-        p.kind === "arrival" || (p.kind === "local" && p.callsign)
-          ? this.spawnArrival(p)
-          : this.spawnDeparture(p);
+      const ok = p.kind === 'arrival' || (p.kind === 'local' && p.callsign) ? this.spawnArrival(p) : this.spawnDeparture(p);
       // No GA position free (departures) - not again; an arrival always comes.
-      if (ok || p.kind !== "arrival") {
+      if (ok || p.kind !== 'arrival') {
         this.planned.splice(i, 1);
         i--;
       }
@@ -1439,22 +1048,12 @@ export class VfrTraffic {
   /** A local flight that left the zone comes back later (same callsign and aircraft). */
   planReturn(ac: Aircraft): void {
     const v = ac.vfr!;
-    const at =
-      this.sim.time +
-      this.rng.range(LOCAL_RETURN_MIN[0], LOCAL_RETURN_MIN[1]) * 60;
+    const at = this.sim.time + this.rng.range(LOCAL_RETURN_MIN[0], LOCAL_RETURN_MIN[1]) * 60;
     v.returnsAt = at;
-    const entries = usablePoints(this.sim, "entry");
+    const entries = usablePoints(this.sim, 'entry');
     // Back via the point it left by when it can enter there, else another one.
-    const point =
-      entries.find((p) => p.name === v.point)?.name ??
-      (entries.length ? this.rng.pick(entries).name : v.point);
-    this.planned.push({
-      at,
-      kind: "local",
-      callsign: ac.callsign,
-      type: ac.type.icao,
-      point,
-    });
+    const point = entries.find((p) => p.name === v.point)?.name ?? (entries.length ? this.rng.pick(entries).name : v.point);
+    this.planned.push({ at, kind: 'local', callsign: ac.callsign, type: ac.type.icao, point });
   }
 
   private pickType(): AircraftType {
@@ -1466,7 +1065,7 @@ export class VfrTraffic {
     for (let k = 0; k < 50; k++) {
       let cs: string;
       if (this.sim.faa) {
-        const L = () => "ABCDEFGHJKLMNPQRSTUVWXYZ"[rng.int(0, 23)];
+        const L = () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[rng.int(0, 23)];
         cs = `N${rng.int(1, 9)}${rng.int(0, 9)}${rng.int(0, 9)}${L()}${L()}`;
       } else {
         const L = () => String.fromCharCode(65 + rng.int(0, 25));
@@ -1482,13 +1081,7 @@ export class VfrTraffic {
   }
 
   private flightPlan(dep: string, dest: string, route: string): FlightPlan {
-    return {
-      departure: dep,
-      destination: dest,
-      route,
-      cruiseFl: 0,
-      squawk: this.sim.faa ? "1200" : "7000",
-    };
+    return { departure: dep, destination: dest, route, cruiseFl: 0, squawk: this.sim.faa ? '1200' : '7000' };
   }
 
   /** A departure, circuit training or local flight on a free GA position. */
@@ -1499,40 +1092,23 @@ export class VfrTraffic {
     const stand = freeGaPosition(sim, undefined, type);
     if (!stand) return undefined;
     // Not where an aircraft moving close by would hit it.
-    if (
-      sim.aircraft.some(
-        (o) =>
-          o.onGround &&
-          ["pushback", "taxi", "vacating"].includes(o.phase) &&
-          distance(o.pos, stand.pos) < 30,
-      )
-    )
-      return undefined;
-    const exits = usablePoints(sim, "exit");
-    const airfield =
-      p.kind === "departure" ? this.rng.pick(d.airfields) : undefined;
-    const asked =
-      p.point && exits.some((e) => e.name === p.point) ? p.point : undefined;
-    const point =
-      asked ??
-      (airfield ? this.pointTowards(exits, airfield) : undefined) ??
-      (exits.length ? this.rng.pick(exits).name : d.points[0].name);
+    if (sim.aircraft.some((o) => o.onGround && ['pushback', 'taxi', 'vacating'].includes(o.phase) && distance(o.pos, stand.pos) < 30)) return undefined;
+    const exits = usablePoints(sim, 'exit');
+    const airfield = p.kind === 'departure' ? this.rng.pick(d.airfields) : undefined;
+    const asked = p.point && exits.some((e) => e.name === p.point) ? p.point : undefined;
+    const point = asked ?? (airfield ? this.pointTowards(exits, airfield) : undefined) ?? (exits.length ? this.rng.pick(exits).name : d.points[0].name);
     const icao = sim.config.airport.icao;
     const dest = airfield ?? icao;
     const ac = createAircraft({
       callsign: p.callsign ?? this.callsign(),
       type,
-      category: "departure",
-      flightPlan: this.flightPlan(
-        icao,
-        dest,
-        p.kind === "circuits" ? "circuits" : `${point} VFR`,
-      ),
+      category: 'departure',
+      flightPlan: this.flightPlan(icao, dest, p.kind === 'circuits' ? 'circuits' : `${point} VFR`),
       pos: stand.pos,
       heading: stand.heading,
       altitudeFt: sim.config.airport.elevationFt,
-      phase: "parked",
-      frequency: sim.stationFor("ground"),
+      phase: 'parked',
+      frequency: sim.stationFor('ground'),
       now: sim.time,
     });
     const runway = sim.departureRunways[0] ?? sim.runway;
@@ -1548,88 +1124,69 @@ export class VfrTraffic {
     const circuits = this.rng.int(CIRCUITS[0], CIRCUITS[1]);
     ac.vfr = {
       kind: p.kind,
-      stage: "ground",
+      stage: 'ground',
       point,
       airfield,
       runway,
       side: circuitSides(sim, runway)[0],
-      circuitsLeft: p.kind === "circuits" ? circuits : 1,
-      intention: p.kind === "circuits" ? "touchAndGo" : "fullStop",
+      circuitsLeft: p.kind === 'circuits' ? circuits : 1,
+      intention: p.kind === 'circuits' ? 'touchAndGo' : 'fullStop',
     };
     sim.aircraft.push(ac);
     return ac;
   }
 
   /** The exit point in the direction of an airfield (or none). */
-  private pointTowards(
-    points: VfrPointData[],
-    icao: string,
-  ): string | undefined {
+  private pointTowards(points: VfrPointData[], icao: string): string | undefined {
     const b = this.sim.bearingTo(icao);
     if (b === undefined || !points.length) return undefined;
     const sim = this.sim;
-    return [...points].sort(
-      (x, y) =>
-        Math.abs(headingDiff(b, headingOf(pointPos(sim, x)))) -
-        Math.abs(headingDiff(b, headingOf(pointPos(sim, y)))),
-    )[0].name;
+    return [...points].sort((x, y) => Math.abs(headingDiff(b, headingOf(pointPos(sim, x)))) - Math.abs(headingDiff(b, headingOf(pointPos(sim, y)))))[0].name;
   }
 
   /** An arrival (or a local flight coming back) outside its entry point, calling Tower. */
   spawnArrival(p: Planned): Aircraft | undefined {
     const sim = this.sim;
     const d = this.data!;
-    const entries = usablePoints(sim, "entry");
+    const entries = usablePoints(sim, 'entry');
     if (!entries.length) return undefined;
-    const airfield =
-      p.kind === "arrival" ? this.rng.pick(d.airfields) : undefined;
-    const pointName =
-      p.point && entries.some((e) => e.name === p.point)
-        ? p.point
-        : ((airfield ? this.pointTowards(entries, airfield) : undefined) ??
-          this.rng.pick(entries).name);
+    const airfield = p.kind === 'arrival' ? this.rng.pick(d.airfields) : undefined;
+    const pointName = p.point && entries.some((e) => e.name === p.point) ? p.point : ((airfield ? this.pointTowards(entries, airfield) : undefined) ?? this.rng.pick(entries).name);
     const point = vfrPoint(sim, pointName)!;
     const pp = pointPos(sim, point);
     const out = length(pp) > 1 ? scale(pp, 1 / length(pp)) : headingVector(0);
     const pos = add(pp, scale(out, SPAWN_BEYOND_NM * M_PER_NM));
-    if (
-      sim.aircraft.some(
-        (o) =>
-          !o.onGround && o.phase !== "gone" && distance(o.pos, pos) < M_PER_NM,
-      )
-    )
-      return undefined;
+    if (sim.aircraft.some((o) => !o.onGround && o.phase !== 'gone' && distance(o.pos, pos) < M_PER_NM)) return undefined;
     const type = p.type ? aircraftType(p.type) : this.pickType();
     const runway = sim.arrivalRunways[0] ?? sim.runway;
     const icao = sim.config.airport.icao;
     const ac = createAircraft({
       callsign: p.callsign ?? this.callsign(),
       type,
-      category: "arrival",
+      category: 'arrival',
       flightPlan: this.flightPlan(airfield ?? icao, icao, `${point.name} VFR`),
       pos,
       heading: headingOf(sub(pp, pos)),
       altitudeFt: Math.max(d.circuitAltitudeFt + 200, d.maxAltitudeFt - 500),
-      phase: "vfr",
-      frequency: sim.stationFor("tower"),
+      phase: 'vfr',
+      frequency: sim.stationFor('tower'),
       now: sim.time,
     });
-    ac.speed =
-      Math.min(type.cruiseKt ?? 110, type.approachSpeedKt + 45) * KT_TO_MS;
+    ac.speed = Math.min(type.cruiseKt ?? 110, type.approachSpeedKt + 45) * KT_TO_MS;
     ac.runway = runway;
     ac.flightPlan.runway = runway;
     ac.cleared = true;
     ac.atisHeard = sim.atisLetter;
     ac.assignedStand = freeGaPosition(sim, ac, type)?.id;
     ac.vfr = {
-      kind: p.kind === "local" ? "local" : "arrival",
-      stage: "inbound",
+      kind: p.kind === 'local' ? 'local' : 'arrival',
+      stage: 'inbound',
       point: point.name,
       airfield,
       runway,
       side: circuitSides(sim, runway)[0],
       circuitsLeft: 1,
-      intention: "fullStop",
+      intention: 'fullStop',
     };
     sim.aircraft.push(ac);
     return ac;

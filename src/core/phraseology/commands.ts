@@ -30,7 +30,7 @@ export type Command =
   | { type: 'holdPosition' }
   | { type: 'continue' }
   | { type: 'giveWay'; callsign: string }
-  | { type: 'follow'; callsign: string }
+  | { type: 'follow'; callsign: string; traffic?: string }
   /** "Follow the follow-me": a follow-me car leads the aircraft along its route. */
   | { type: 'followMe' }
   /**
@@ -121,7 +121,7 @@ export type Command =
   /** VFR: "cleared touch and go runway 25"; FAA also "cleared for the option" (`option`). */
   | { type: 'touchAndGo'; runway?: string; option?: boolean }
   /** VFR: "make right-hand circuits" / FAA "make right traffic", "make left closed traffic". */
-  | { type: 'circuit'; side: 'left' | 'right'; runway?: string };
+  | { type: 'circuit'; side?: 'left' | 'right'; runway?: string };
 
 /** Conditional clearance: "behind the A320 passing left to right, ...". */
 export interface Condition {

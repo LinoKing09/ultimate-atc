@@ -28,6 +28,12 @@ export interface ParserContext {
   holdingPoints?: Set<string>;
   /** Apron entries of the airport (upper case, München N1-N4 / S1-S8): "taxi to N3". */
   apronEntries?: Set<string>;
+  /** VFR reporting points of the airport (upper case: "E", "W", FAA "SOUTH"). */
+  vfrPoints?: Set<string>;
+  /** Parking areas without numbered positions (upper case) and how they are said ("GA2" -> "apron GA2"). */
+  parkingAreas?: Map<string, string>;
+  /** The VFR transponder code ("squawk VFR"): 7000, in the USA 1200. */
+  vfrSquawk?: string;
 }
 
 const NUMBER_WORDS: Record<string, string> = {
@@ -172,7 +178,7 @@ const KEYWORDS = new Set([
 ]);
 
 /** Aircraft type words usable in conditional clearances ("behind the A320"). */
-const TYPE_WORD = /^(a\d{3}|a\d{2}n|b\d{3}|b\d{2}m|7\d7|e\d{3}|crj\d*|dh8d|q400|at\d\d|atr|airbus|boeing|embraer|bombardier|dash|citation|challenger|bizjet|jet|heavy)$/;
+const TYPE_WORD = /^(a\d{3}|a\d{2}n|b\d{3}|b\d{2}m|7\d7|e\d{3}|crj\d*|dh8d|q400|at\d\d|atr|airbus|boeing|embraer|bombardier|dash|citation|challenger|bizjet|jet|heavy|cessna|piper|diamond|cirrus|c172|p28a|da40|sr22)$/;
 
 /** What a sequence number / expected delay refers to. */
 const SEQUENCE_FOR: Record<string, string> = {
@@ -693,6 +699,255 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
     }
   };
 
+  /** A parking area of the airport ("apron GA2", "golf alpha 2", "the FBO"): the simulator picks the position. */
+  const readParkingArea = (): TaxiDestination | undefined => {
+    if (!ctx.parkingAreas?.size) return undefined;
+    let best: { n: number; area: string; label: string } | undefined;
+    for (const [area, label] of ctx.parkingAreas) {
+      const id = area.toLowerCase();
+      const spelled = id.match(/[a-z]|\d+/g) ?? [];
+      const said = tokenize(label);
+      const candidates = [said, said[0] === 'the' ? said.slice(1) : said, [id], spelled, ['apron', id], ['apron', ...spelled], [...spelled, 'apron'], [id, 'apron']];
+      for (const cand of candidates) {
+        if (!cand.length || !cand.every((t, k) => c.peek(k) === t)) continue;
+        // "golf 1" is a stand G1, not the start of an area GA... - the whole spelling must match.
+        if (!best || cand.length > best.n) best = { n: cand.length, area, label };
+      }
+    }
+    if (!best) return undefined;
+    // A numbered position of the area after it is a stand: "apron GA2 position 1" -> GA2/1 is not said that way.
+    c.i += best.n;
+    return { kind: 'stand', stand: best.area, label: best.label };
+  };
+
+  /** A VFR reporting point: "echo", "e", "whiskey", FAA "south", "southbound". */
+  const readPoint = (): string | undefined => {
+    const pts = ctx.vfrPoints;
+    if (!pts?.size) return undefined;
+    const a = c.peek() ?? '';
+    const b = c.peek(1) ?? '';
+    if (/^[a-z]$/.test(a) && /^\d$/.test(b) && pts.has(`${a}${b}`.toUpperCase())) {
+      c.i += 2;
+      return `${a}${b}`.toUpperCase();
+    }
+    if (pts.has(a.toUpperCase())) {
+      c.next();
+      return a.toUpperCase();
+    }
+    const bound = /^(north|south|east|west)bound$/.exec(a);
+    if (bound && pts.has(bound[1].toUpperCase())) {
+      c.next();
+      return bound[1].toUpperCase();
+    }
+    return undefined;
+  };
+  /** "left", "right", "left hand" (from "left-hand"). */
+  const readSide = (): 'left' | 'right' | undefined => {
+    const side = c.accept('left') ? 'left' : c.accept('right') ? 'right' : undefined;
+    if (side) c.accept('hand');
+    return side;
+  };
+  /** The circuit words of "enter control zone", "leave the control zone". */
+  const ZONE_WORDS = ['the', 'control', 'zone', 'ctr', 'controlled', 'airspace', 'class', 'delta', 'd', 'charlie', 'surface', 'area'];
+  const LEGS = ['downwind', 'base', 'final'] as const;
+  const readLeg = (): 'downwind' | 'base' | 'final' | undefined => {
+    const w = c.peek() as (typeof LEGS)[number];
+    if (!LEGS.includes(w)) return undefined;
+    c.next();
+    c.accept('leg');
+    return w;
+  };
+  const readOptRunway = (): string | undefined => {
+    const save = c.i;
+    c.accept('for', 'to');
+    if (c.accept('runway')) {
+      const r = readRunway(c);
+      if (r) return r;
+    }
+    c.i = save;
+    return undefined;
+  };
+
+  /**
+   * VFR instructions (Tower): entering and leaving the control zone via reporting points, joining the circuit, circuits,
+   * orbits, touch-and-go. Returns true if one was read.
+   */
+  const readVfr = (w: string): boolean => {
+    const save = c.i;
+    // "enter control zone via ECHO", "cleared to enter the control zone via ECHO"; FAA "enter left downwind runway 19".
+    if (w === 'enter' || (w === 'cleared' && c.peek(1) === 'to' && c.peek(2) === 'enter')) {
+      c.i += w === 'enter' ? 1 : 3;
+      if (c.peek() !== 'runway' && c.peek() !== 'and') {
+        const side = readSide();
+        const leg = readLeg();
+        if (leg) {
+          const runway = readOptRunway();
+          result.commands.push({ type: 'vfrJoin', leg, ...(side ? { side } : {}), ...(runway ? { runway } : {}) });
+          return true;
+        }
+        if (!side) {
+          let zone = false;
+          while (ZONE_WORDS.includes(c.peek() ?? '')) zone = c.next() !== undefined;
+          c.accept('via', 'at', 'over');
+          const point = readPoint();
+          if (zone || point) {
+            result.commands.push({ type: 'vfrEnter', ...(point ? { point } : {}) });
+            return true;
+          }
+        }
+      }
+      c.i = save;
+      return false;
+    }
+    // "not above 3000 feet" (after the entry clearance), "not above altitude 2500 feet".
+    if (w === 'not' && c.peek(1) === 'above') {
+      c.i += 2;
+      const alt = readAltitude(c);
+      const enter = [...result.commands].reverse().find((x) => x.type === 'vfrEnter');
+      if (alt && 'feet' in alt && enter?.type === 'vfrEnter') enter.notAboveFt = alt.feet;
+      else result.unparsed.push('not above');
+      return true;
+    }
+    // "join left downwind runway 25", "join the circuit", "join right base".
+    if (w === 'join') {
+      c.next();
+      c.accept('the');
+      const side = readSide();
+      let leg = readLeg();
+      if (!leg && (c.accept('circuit', 'pattern', 'traffic') || c.acceptSeq('traffic', 'pattern'))) leg = 'downwind';
+      if (!leg) {
+        c.i = save;
+        return false;
+      }
+      const runway = readOptRunway();
+      result.commands.push({ type: 'vfrJoin', leg, ...(side ? { side } : {}), ...(runway ? { runway } : {}) });
+      return true;
+    }
+    // "make straight-in (approach) runway 25", "straight in runway 25".
+    if ((w === 'straight' && c.peek(1) === 'in') || (w === 'make' && (c.peek(1) === 'straight' || (c.peek(1) === 'a' && c.peek(2) === 'straight')))) {
+      while (['make', 'a', 'straight', 'in', 'approach'].includes(c.peek() ?? '')) c.next();
+      const runway = readOptRunway();
+      result.commands.push({ type: 'vfrJoin', leg: 'final', ...(runway ? { runway } : {}) });
+      return true;
+    }
+    // "make (one) orbit right", "make a right three sixty", "orbit left", "make left-hand circuits", FAA "make right
+    // (closed) traffic".
+    if (w === 'make' || w === 'orbit' || ((w === '1' || w === 'one') && c.peek(1) === 'orbit')) {
+      c.next();
+      c.accept('a', 'an', 'one', '1');
+      let side = readSide();
+      const orbit = c.accept('orbit', 'orbits') || (c.peek() === '3' && c.peek(1) === '60' && (c.i += 2) > 0) || c.accept('360');
+      if (orbit || w === 'orbit' || w === '1' || w === 'one') {
+        if (!orbit && w !== 'orbit') c.accept('orbit');
+        c.accept('to');
+        c.accept('the');
+        side ??= readSide();
+        result.commands.push({ type: 'orbit', ...(side ? { side } : {}) });
+        return true;
+      }
+      c.accept('closed');
+      if (c.accept('circuit', 'circuits', 'traffic', 'pattern')) {
+        c.accept('pattern');
+        const runway = readOptRunway();
+        result.commands.push({ type: 'circuit', ...(side ? { side } : {}), ...(runway ? { runway } : {}) });
+        return true;
+      }
+      c.i = save;
+      return false;
+    }
+    // "leave control zone via WHISKEY", "leave the control zone via WHISKEY", "leave via WHISKEY".
+    if (w === 'leave') {
+      c.next();
+      while (ZONE_WORDS.includes(c.peek() ?? '')) c.next();
+      c.accept('via', 'at', 'over');
+      const point = readPoint();
+      if (point) {
+        result.commands.push({ type: 'vfrLeave', point });
+        c.accept('approved');
+        return true;
+      }
+      c.i = save;
+      return false;
+    }
+    // FAA: "left turn southbound approved", "right turn to the south approved", "departure to the south approved",
+    // "southbound departure approved".
+    if (((w === 'left' || w === 'right') && c.peek(1) === 'turn') || (w === 'departure' && c.peek(1) === 'to') || /bound$/.test(w)) {
+      if (w !== 'departure' && !/bound$/.test(w)) c.i += 2;
+      else if (w === 'departure') c.next();
+      c.accept('to');
+      c.accept('the');
+      const point = readPoint();
+      if (point) {
+        c.accept('departure');
+        c.accept('approved');
+        result.commands.push({ type: 'vfrLeave', point });
+        return true;
+      }
+      c.i = save;
+      return false;
+    }
+    // "report downwind", "report left base", "report final", "report ECHO", FAA "report midfield left downwind",
+    // "report two mile final".
+    if (w === 'report') {
+      c.next();
+      c.accept('entering', 'joining', 'turning', 'on');
+      c.accept('midfield');
+      readSide();
+      if (/^\d+$/.test(c.peek() ?? '') && ['mile', 'miles'].includes(c.peek(1) ?? '')) c.i += 2;
+      const leg = readLeg();
+      if (leg) {
+        readOptRunway();
+        result.commands.push({ type: 'vfrReport', what: leg });
+        return true;
+      }
+      c.accept('overhead', 'over', 'at', 'passing', 'reaching');
+      const point = readPoint();
+      if (point) {
+        result.commands.push({ type: 'vfrReport', what: 'point', point });
+        return true;
+      }
+      c.i = save;
+      return false;
+    }
+    // "extend downwind (I will call your base)".
+    if (w === 'extend') {
+      c.next();
+      c.accept('your', 'the');
+      c.accept('downwind', 'upwind');
+      c.accept('leg');
+      for (const tail of [['i', 'will', 'call', 'your', 'base'], ["i'll", 'call', 'your', 'base'], ['will', 'call', 'your', 'base'], ['i', 'call', 'your', 'base'], ['expect', 'base', 'call']]) if (c.acceptSeq(...tail)) break;
+      result.commands.push({ type: 'extendDownwind' });
+      return true;
+    }
+    // "turn base (now)", "turn left base".
+    if (w === 'turn' && (c.peek(1) === 'base' || (['left', 'right'].includes(c.peek(1) ?? '') && c.peek(2) === 'base'))) {
+      c.i += c.peek(1) === 'base' ? 2 : 3;
+      c.accept('leg');
+      c.accept('now');
+      result.commands.push({ type: 'turnBase' });
+      return true;
+    }
+    // "cleared touch and go (runway 25)", "cleared for touch and go", FAA "cleared for the option".
+    if (w === 'cleared' || w === 'touch') {
+      if (w === 'cleared') {
+        c.next();
+        c.accept('for');
+        c.accept('a', 'the');
+      }
+      const option = c.accept('option');
+      if (option || c.acceptSeq('touch', 'and', 'go')) {
+        let runway = pendingRunway;
+        if (c.accept('runway')) runway = readRunway(c) ?? runway;
+        c.accept('approved');
+        result.commands.push({ type: 'touchAndGo', ...(runway ? { runway } : {}), ...(option ? { option } : {}) });
+        return true;
+      }
+      c.i = save;
+      return false;
+    }
+    return false;
+  };
+
   const readTaxiDestination = (): TaxiDestination | undefined => {
     if (c.accept('holding') || c.acceptSeq('hold', 'point')) {
       c.accept('point', 'position');
@@ -724,6 +979,8 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       c.accept('pad', 'position', 'area', 'bay');
       return { kind: 'deicing', pad: readDeicingPad(c) };
     }
+    const area = readParkingArea();
+    if (area) return area;
     if (c.accept('stand', 'gate', 'parking', 'position', 'apron')) {
       c.accept('position');
       const s = readStand(c);
@@ -802,6 +1059,9 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
 
   while (!c.done()) {
     const w = c.peek()!;
+
+    // ---------- VFR (Tower)
+    if (readVfr(w)) continue;
 
     // ---------- Radar (Approach / Departure)
     // "turn left heading 270", "turn right heading 090", "fly heading 270", "heading 270", "continue present heading".
@@ -1285,6 +1545,11 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
         result.commands.push(follow ? { type: 'follow', callsign: m.callsign } : { type: 'giveWay', callsign: m.callsign });
         // skip trailing description ("from the left", "passing left to right")
         while (!c.done() && !KEYWORDS.has(c.peek()!)) c.next();
+      } else if (follow && (TYPE_WORD.test(c.peek() ?? '') || c.peek() === 'traffic')) {
+        // VFR: "number 2, follow the Cessna on downwind" - the traffic ahead in the circuit.
+        const word = c.next()!;
+        result.commands.push({ type: 'follow', callsign: '', traffic: word === 'traffic' ? undefined : word });
+        while (!c.done() && !KEYWORDS.has(c.peek()!)) c.next();
       } else result.unparsed.push(follow ? 'follow' : 'give way');
       continue;
     }
@@ -1470,7 +1735,8 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
     }
     if (w === 'squawk') {
       c.next();
-      const code = readCode(c);
+      // "squawk VFR": 7000 (USA 1200).
+      const code = c.accept('vfr') ? (ctx.vfrSquawk ?? '7000') : readCode(c);
       if (code) result.commands.push({ type: 'squawk', code });
       else result.unparsed.push('squawk');
       continue;

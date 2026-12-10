@@ -100,7 +100,7 @@ const BASE_DESCENT_FPM = 800;
 /** Speed changes (kt per second). */
 const SPEED_CHANGE_KT_S = 1.5;
 /** An arrival appears this far outside its entry point (NM) and calls Tower after a few seconds. */
-const SPAWN_BEYOND_NM = 2.5;
+const SPAWN_BEYOND_NM = 5;
 /** A departure asks for the frequency change this close to its exit point (NM). */
 const LEAVE_CALL_NM = 0.6;
 /** ... and leaves the scope this far beyond the exit point or the zone (NM). */
@@ -113,6 +113,8 @@ const EXTENDED_MAX_M = 4 * M_PER_NM;
 const AI_GAP_BEFORE_S = 60;
 /** ... or less than this after (s) the VFR flight would. */
 const AI_GAP_AFTER_S = 90;
+/** The simulator Tower keeps a VFR flight in the circuit this far (seconds) behind a VFR flight landing ahead. */
+const AI_VFR_GAP_S = 75;
 /** Local flights come back after this many minutes. */
 const LOCAL_RETURN_MIN = [20, 45] as const;
 /** Circuit training flights fly this many circuits (the last a full stop). */
@@ -639,7 +641,14 @@ function aiSequence(sim: Simulation, ac: Aircraft, v: VfrState, along: number): 
   const speed = Math.max(20, ac.speed);
   const tVfr = (Math.max(0, along + BASE_M) + DOWNWIND_M + BASE_M) / speed;
   const conflict = sim.aircraft.some((o) => {
-    if (o === ac || o.phase !== 'approach' || o.vfr || o.runway !== f.end.name) return false;
+    if (o === ac) return false;
+    if (o.vfr) {
+      // Another VFR flight landing ahead (in the circuit, on final or still rolling out): far enough behind it.
+      if (o.vfr.runway !== v.runway) return false;
+      const t = o.phase === 'landing' ? 0 : etaToLand(sim, o);
+      return t !== undefined && t <= tVfr && tVfr - t < AI_VFR_GAP_S;
+    }
+    if (o.phase !== 'approach' || o.runway !== f.end.name) return false;
     const t = sim.tower.timeToThreshold(o);
     return t > tVfr - AI_GAP_AFTER_S && t < tVfr + AI_GAP_BEFORE_S;
   });
@@ -862,9 +871,13 @@ export function execVfr(sim: Simulation, ac: Aircraft, c: Command): VfrExec | un
       return { readback: c.option ? `cleared for the option runway ${v.runway}` : `cleared touch and go runway ${v.runway}`, answers: ac.request === 'landing' || ac.request === 'vfrReport' };
     case 'circuit': {
       if (!v) return { unable: 'say again' };
-      v.side = c.side;
-      if (c.runway) v.runway = c.runway;
-      return { readback: sim.faa ? `make ${c.side} traffic` : `${c.side}-hand circuit${v.kind === 'circuits' ? 's' : ''}` };
+      if (c.runway) {
+        if (!sim.airport.runwayEnd(c.runway)) return { unable: `unable, confirm runway ${c.runway}` };
+        v.runway = c.runway;
+      }
+      const side = c.side ?? circuitSides(sim, v.runway)[0];
+      v.side = side;
+      return { readback: sim.faa ? `make ${side} traffic` : `${side}-hand circuit${v.kind === 'circuits' ? 's' : ''}` };
     }
     case 'land':
       // To a flight in the circuit (downwind, base): a full stop landing.
@@ -878,7 +891,7 @@ export function execVfr(sim: Simulation, ac: Aircraft, c: Command): VfrExec | un
       return { readback: `cleared to land runway ${v.runway}${v.kind === 'circuits' && v.circuitsLeft > 1 ? ', full stop' : ''}`, answers: ac.request === 'landing' || ac.request === 'vfrReport' || ac.request === 'vfrJoin' };
     case 'follow': {
       if (!v || ac.onGround || ac.phase !== 'vfr') return undefined;
-      const o = sim.find(c.callsign);
+      const o = c.callsign ? sim.find(c.callsign) : trafficAhead(sim, ac, c.traffic);
       if (!o) return { unable: 'negative contact, say again the traffic' };
       v.follow = o.callsign;
       return { readback: `traffic in sight${ac.sequence ? `, number ${ac.sequence.number}` : ''}`, answers: ac.request === 'vfrReport' };
@@ -902,6 +915,30 @@ export function execVfr(sim: Simulation, ac: Aircraft, c: Command): VfrExec | un
     default:
       return undefined;
   }
+}
+
+/** Seconds to the threshold of an aircraft landing (in the circuit or on final), if it is on its way to land. */
+function etaToLand(sim: Simulation, o: Aircraft): number | undefined {
+  if (o.onGround) return undefined;
+  if (o.vfr && o.phase === 'vfr') return vfrLandingEta(sim, o);
+  return o.phase === 'approach' ? sim.tower.timeToThreshold(o) : undefined;
+}
+
+/**
+ * "Follow the Cessna (on downwind)": the aircraft landing directly ahead of this one - of that type, if one is named
+ * ("cessna", "piper", "a320").
+ */
+function trafficAhead(sim: Simulation, ac: Aircraft, word?: string): Aircraft | undefined {
+  const own = etaToLand(sim, ac) ?? Infinity;
+  const fits = (o: Aircraft) => !word || `${o.type.icao} ${o.type.name} ${o.type.radioName ?? ''}`.toLowerCase().includes(word.toLowerCase());
+  let best: { o: Aircraft; eta: number } | undefined;
+  for (const o of sim.aircraft) {
+    if (o === ac || !fits(o)) continue;
+    const eta = etaToLand(sim, o);
+    if (eta === undefined || eta >= own) continue;
+    if (!best || eta > best.eta) best = { o, eta };
+  }
+  return best?.o;
 }
 
 /** After "frequency change approved": the departure is no longer on Tower (it leaves the scope at the zone edge). */

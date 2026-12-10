@@ -353,7 +353,7 @@ function resolve(sim: Simulation, ac: Aircraft): void {
   const waitingSince = ac.blockedSince ?? ac.oppositeStop?.since;
   const r = conflictResolution(sim, ac, waitingSince !== undefined && sim.time - waitingSince > ACROSS_RUNWAY_AFTER_S);
   if (!r) return;
-  const cmd = parseTransmission(r.instruction, { callsigns: [], taxiways: sim.airport.taxiwayNames }).commands[0];
+  const cmd = parseTransmission(r.instruction, { callsigns: [], taxiways: sim.airport.taxiwayNames, ...sim.vfrParserContext }).commands[0];
   if (cmd && aiInstruct(sim, r.aircraft, cmd)) r.done();
 }
 

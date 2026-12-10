@@ -845,7 +845,7 @@ function towerCall(sim: Simulation, ac: Aircraft, stationName: string, tel: stri
   // Still waiting at the holding point without an open request (e.g. a take-off refused in a thunderstorm,
   // or a "roger" that has run out): the crew reminds Tower that it is ready.
   if (ac.phase === 'holding' && ac.category === 'departure' && !ac.lineUpCleared && ac.towerContact && ac.request === null && now > ac.standbyUntil && now - ac.lastCallAt > DEPARTURE_RECALL_S * sim.reminderFactor && !inDepartureSequence(sim, ac)) {
-    call(sim, ac, 'departure', `${stationName}, ${tel}, holding point ${ac.stoppedAt?.holdingPoint ?? ''}, ready for departure${backtrackWords(sim, ac, ac.stoppedAt?.holdingPoint)}`);
+    call(sim, ac, 'departure', `${stationName}, ${tel}, holding point ${ac.stoppedAt?.holdingPoint ?? ''}, ready for departure${vfrDepartureWords(sim, ac)}${backtrackWords(sim, ac, ac.stoppedAt?.holdingPoint)}`);
     return true;
   }
   // Lined up and forgotten (e.g. lined up by the simulator before you took over): after 2-3 minutes on the
@@ -2074,7 +2074,7 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
       pushback: `${stationName}, ${tel}, stand ${ac.stand ?? ''}, request pushback${ctotWords(sim, ac)}`,
       taxi: `${stationName}, ${tel}, ready for taxi${deiceWords(sim, ac)}`,
       taxiIn: `${stationName}, ${tel}, request taxi to ${ac.vfr ? standPhrase(sim, ac.assignedStand) : 'the stand'}`,
-      handoff: `${stationName}, ${tel}, ${hpWords(ac)}, ready for departure${backtrackWords(sim, ac, ac.stoppedAt?.holdingPoint ?? (ac.routeDestination?.kind === 'holdingPoint' ? ac.routeDestination.name : undefined))}`,
+      handoff: `${stationName}, ${tel}, ${hpWords(ac)}, ready for departure${vfrDepartureWords(sim, ac)}${backtrackWords(sim, ac, ac.stoppedAt?.holdingPoint ?? (ac.routeDestination?.kind === 'holdingPoint' ? ac.routeDestination.name : undefined))}`,
       crossing: `${stationName}, ${tel}, holding short runway, request crossing`,
       blocked: `${stationName}, ${tel}, still blocked by traffic, request instructions`,
       route: ac.startProblem?.stage === 'towRequested' ? `${stationName}, ${tel}, request tow back onto stand ${ac.startProblem.stand}` : `${stationName}, ${tel}, request further taxi instructions`,
@@ -2082,9 +2082,9 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
       startup: `${stationName}, ${tel}, stand ${ac.stand ?? ''}, ready for start-up`,
       frequency: `${stationName}, ${tel}, request frequency for pushback`,
       tow: `${stationName}, ${tel}, stand ${ac.stand ?? ''}, request tow to stand ${ac.tow?.to ?? ''}`,
-      departure: `${stationName}, ${tel}, ${hpWords(ac)}, ready for departure${backtrackWords(sim, ac, ac.stoppedAt?.holdingPoint ?? (ac.routeDestination?.kind === 'holdingPoint' ? ac.routeDestination.name : undefined))}`,
+      departure: `${stationName}, ${tel}, ${hpWords(ac)}, ready for departure${vfrDepartureWords(sim, ac)}${backtrackWords(sim, ac, ac.stoppedAt?.holdingPoint ?? (ac.routeDestination?.kind === 'holdingPoint' ? ac.routeDestination.name : undefined))}`,
       landing: `${stationName}, ${tel}, ${milesFinal(Math.max(1, Math.round(sim.distanceToThresholdNm(ac))))} runway ${ac.runway ?? sim.runway}`,
-      vacated: `${stationName}, ${tel}, runway vacated, request taxi`,
+      vacated: `${stationName}, ${tel}, runway vacated, request taxi${ac.vfr ? ` to ${standPhrase(sim, ac.assignedStand)}` : ''}`,
       radar: `${stationName}, ${tel}, request frequency change`,
       checkIn: ac.radar ? checkInText(sim, ac) : `${stationName}, ${tel}`,
       lower: `${stationName}, ${tel}, request descent`,

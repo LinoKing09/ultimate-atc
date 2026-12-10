@@ -28,6 +28,8 @@ import { standPhrase, updateVfrFlight, vfrAirborne, vfrGoAround, vfrLandingEta, 
 
 const GLIDE_SLOPE = Math.tan((3 * Math.PI) / 180);
 const ROLLOUT_DECEL = 1.6; // m/s^2 normal landing roll-out
+/** A light propeller aircraft (wake category L) brakes down to this after touchdown and rolls on to its exit (m/s, 20 kt). */
+const LIGHT_ROLL_SPEED = 20 * KT_TO_MS;
 const REJECT_DECEL = 3.0; // m/s^2 rejected take-off
 /** Harder braking (m/s^2, about autobrake MED) for an exit that leads on when the normal one would not. */
 const HARD_BRAKING_DECEL = 3.0;
@@ -803,11 +805,14 @@ export class TowerAI {
     const leading = usable.filter((c) => this.leadsToStand(c.ex.path, ac));
     const wayOn = (c: (typeof usable)[number]) => c.along + this.onwardLength(c.ex.path, ac);
     const shortest = Math.min(...leading.map(wayOn));
-    const onward = leading.filter((c) => wayOn(c) <= shortest + DETOUR_M);
+    // A light aircraft turns off at the first exit it makes that leads on to its parking position (it slows down
+    // quickly; rolling on at taxi speed would only keep the runway occupied for the traffic behind it in the circuit).
+    const light = ac.type.wake === 'L' && ac.type.silhouette !== 'bizjet';
+    const onward = light ? leading.slice(0, 1) : leading.filter((c) => wayOn(c) <= shortest + DETOUR_M);
     // Where the airport has standard taxi flows, they plan an exit from which they taxi on with the flows, if they
     // can make one (San Diego, runway 27: Terminal 2 arrivals roll on to B9 or B10 instead of turning off early and
     // taxiing back west on B against the departures).
-    const withFlow = onward.filter((c) => this.followsFlows(c.ex.path, ac));
+    const withFlow = light ? onward : onward.filter((c) => this.followsFlows(c.ex.path, ac));
     // Backtrack: to an exit behind the stopping point (exits marked for it) when the requested exit is
     // behind, when no exit ahead can be made, or when none ahead leads on to the stand.
     if (!requested && !brakeNow) {
@@ -887,7 +892,9 @@ export class TowerAI {
     ac.stoppedAt = undefined;
     // A rejected take-off brakes at once down to runway taxi speed, then rolls on to the exit; a landing
     // brakes as needed for its exit.
-    const braking = (s: number) => (brakeNow ? Math.sqrt(Math.max(REJECT_ROLL_SPEED * REJECT_ROLL_SPEED, v0 * v0 - 2 * decel * s)) : Infinity);
+    // (A light aircraft brakes at once too, down to its speed for rolling on to the exit.)
+    const rollOn = brakeNow ? REJECT_ROLL_SPEED : light ? LIGHT_ROLL_SPEED : undefined;
+    const braking = (s: number) => (rollOn !== undefined ? Math.sqrt(Math.max(rollOn * rollOn, v0 * v0 - 2 * decel * s)) : Infinity);
     // On the exit the crew keeps its exit speed until it is behind the runway holding point (the runway
     // is then vacated), then slows down gently to taxi speed.
     const sHp = path.marker(chosen.ex.path[1])?.s ?? path.length;

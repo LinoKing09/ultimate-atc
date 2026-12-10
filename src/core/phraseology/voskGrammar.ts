@@ -23,7 +23,7 @@ const SPOKEN: Record<string, string> = {
   eurowings: 'euro wings', speedbird: 'speed bird', sunexpress: 'sun express', sunturk: 'sun turk', hansaline: 'hansa line',
   tuijet: 'tui jet', airfrans: 'air france', corendon: 'coren don', koreanair: 'korean air', royalair: 'royal air', iceair: 'ice air',
   japanair: 'japan air', cargolux: 'cargo lux', whitestar: 'white star', vietjet: 'viet jet', thaiviet: 'thai viet', eurotrans: 'euro trans',
-  nuernberg: 'nuremberg', koeln: 'cologne', sylt: 'silt', servus: 'service',
+  vfr: 'v f r', fbo: 'f b o', nuernberg: 'nuremberg', koeln: 'cologne', sylt: 'silt', servus: 'service',
 };
 
 /** A piece of a split: words with a vowel and of some length sound like words; others are poor pieces. */

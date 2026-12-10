@@ -1486,6 +1486,9 @@ export class App {
       taxiways: this.sim.airport.taxiwayNames,
       sids: this.sim.sidNames,
       selected: this.selected,
+      holdingPoints: this.sim.holdingPointNames,
+      apronEntries: this.sim.apronEntryNames,
+      ...this.sim.vfrParserContext,
     });
     if (isBlockedReply(this.sim, text, parsed)) {
       const waiting = this.sim.frequency.hasBlockedWaiting(this.sim.time);
@@ -1560,7 +1563,7 @@ export class App {
     let best = candidates[0];
     let bestScore = -Infinity;
     options.forEach(({ text, i }) => {
-      const p = parseTransmission(text, { callsigns, taxiways: this.sim.airport.taxiwayNames, selected: this.selected, sids: this.sim.sidNames });
+      const p = parseTransmission(text, { callsigns, taxiways: this.sim.airport.taxiwayNames, selected: this.selected, sids: this.sim.sidNames, ...this.sim.vfrParserContext });
       const ac = this.sim.find(p.callsign);
       let score = p.commands.length * 3 - p.unparsed.length - i * 0.3 + vocabularyScore(text, vocab) * 3;
       if (p.explicitCallsign && ac) score += 4;
@@ -2091,7 +2094,7 @@ export class App {
   }
 
   private routeItem(ac: Aircraft, label: string, phraseDest: string, hint?: string): MenuItem {
-    const cmd = parseTransmission(`taxi to ${phraseDest}`, { callsigns: [], taxiways: this.sim.airport.taxiwayNames, holdingPoints: this.sim.holdingPointNames, apronEntries: this.sim.apronEntryNames }).commands[0];
+    const cmd = parseTransmission(`taxi to ${phraseDest}`, { callsigns: [], taxiways: this.sim.airport.taxiwayNames, holdingPoints: this.sim.holdingPointNames, apronEntries: this.sim.apronEntryNames, ...this.sim.vfrParserContext }).commands[0];
     const r = cmd && cmd.type === 'taxi' ? previewTaxi(this.sim, ac, cmd) : { error: 'invalid' };
     if ('error' in r) return { label, hint: r.error, disabled: true };
     const destText = r.dest.kind === 'holdingPoint' ? `holding point ${r.dest.name}` : phraseDest;

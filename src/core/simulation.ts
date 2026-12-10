@@ -1334,18 +1334,19 @@ export class Simulation {
   private holdingPointNameCache?: Set<string>;
 
   /** VFR reporting points and parking areas (for the parser: "enter control zone via ECHO", "taxi to apron GA2"). */
-  get vfrParserContext(): { vfrPoints?: Set<string>; parkingAreas?: Map<string, string> } {
+  get vfrParserContext(): { vfrPoints?: Set<string>; parkingAreas?: Map<string, string>; vfrSquawk?: string } {
     if (!this.vfrContextCache) {
       const areas = new Map<string, string>();
       for (const s of this.airport.stands.values()) if (s.area) areas.set(s.area.toUpperCase(), s.phrase ?? `stand ${s.area}`);
       this.vfrContextCache = {
         vfrPoints: this.config.airport.vfr ? new Set(this.config.airport.vfr.points.map((p) => p.name.toUpperCase())) : undefined,
         parkingAreas: areas.size ? areas : undefined,
+        vfrSquawk: this.faa ? '1200' : '7000',
       };
     }
     return this.vfrContextCache;
   }
-  private vfrContextCache?: { vfrPoints?: Set<string>; parkingAreas?: Map<string, string> };
+  private vfrContextCache?: { vfrPoints?: Set<string>; parkingAreas?: Map<string, string>; vfrSquawk?: string };
 
   /** Apron entries of the airport (for the parser: "taxi to N3"). */
   get apronEntryNames(): Set<string> {

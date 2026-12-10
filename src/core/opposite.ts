@@ -1,5 +1,5 @@
 import type { Aircraft } from './aircraft';
-import type { TaxiNode } from './airport/airport';
+import type { TaxiEdge, TaxiNode } from './airport/airport';
 import { distance, headingDiff } from './geo';
 import { call } from './pilot';
 import type { Simulation } from './simulation';
@@ -57,11 +57,21 @@ function stopNeed(ac: Aircraft, other: Aircraft): number {
 }
 
 /** Junctions (nodes where three or more taxiway segments meet) on `a`'s route between the two aircraft. */
+/**
+ * A junction one of the two can turn off at: three or more ways that are not lead lines of de-icing pads (a stand lane
+ * can be a way out, when the stand is free - but not the lane of a stand too small for both, a GA position for an
+ * airliner).
+ */
+function isJunction(sim: Simulation, n: TaxiNode, a: Aircraft, b: Aircraft): boolean {
+  const span = Math.min(a.type.wingspanM, b.type.wingspanM);
+  const fits = (e: TaxiEdge) => e.kind !== 'stand' || (sim.airport.stand(e.name)?.maxWingspanM ?? Infinity) >= span;
+  return n.edges.filter((e) => !sim.airport.isDeicingLead(e) && fits(e)).length >= 3;
+}
+
 function junctionBetween(sim: Simulation, a: Aircraft, b: Aircraft, gap: number): { node: TaxiNode; sA: number; sB: number } | undefined {
   let best: { node: TaxiNode; sA: number; sB: number; margin: number } | undefined;
   for (const n of a.route!.nodes) {
-    // Lead lines of de-icing pads are no way out (a stand lane can be, when the stand is free).
-    if (n.edges.filter((e) => !sim.airport.isDeicingLead(e)).length < 3) continue;
+    if (!isJunction(sim, n, a, b)) continue;
     const mA = a.path!.marker(n.id);
     const mB = b.path!.marker(n.id);
     if (!mA || !mB) continue;
@@ -152,7 +162,7 @@ function standingOpposite(a: Aircraft, b: Aircraft): number | undefined {
 function junctionBefore(sim: Simulation, a: Aircraft, b: Aircraft, gap: number): { node: TaxiNode; sA: number } | undefined {
   let best: { node: TaxiNode; sA: number } | undefined;
   for (const n of a.route!.nodes) {
-    if (n.edges.filter((e) => !sim.airport.isDeicingLead(e)).length < 3) continue;
+    if (!isJunction(sim, n, a, b)) continue;
     const m = a.path!.marker(n.id);
     if (!m) continue;
     const toA = m.s - a.s;

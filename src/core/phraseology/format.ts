@@ -167,7 +167,7 @@ export function formatCommand(c: Command): string {
     case 'touchAndGo':
       return c.option ? `${c.runway ? `runway ${c.runway}, ` : ''}cleared for the option` : `cleared touch and go${c.runway ? ` runway ${c.runway}` : ''}`;
     case 'circuit':
-      return `make ${c.side}-hand circuits${c.runway ? ` runway ${c.runway}` : ''}`;
+      return `make ${c.side ? `${c.side}-hand ` : ''}circuits${c.runway ? ` runway ${c.runway}` : ''}`;
   }
 }
 

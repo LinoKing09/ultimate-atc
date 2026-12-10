@@ -30,6 +30,9 @@ thank thanks the then thousand time to too tow tower delivery approach departure
 vector vectoring vectors via wait way west when wilco wind with you your all stations information current
 holding readback correct pan mayday emergency ambulance tug turnaround around reason say again unable disregard
 blocked transmitting calling last together callsign remain this stay me
+vfr control zone enter join downwind crosswind upwind circuit circuits hand traffic pattern closed straight orbit
+sixty extend touch go option leave leaving midfield overhead full above not class leg northbound southbound
+eastbound westbound passing reaching entering cessna piper diamond cirrus fbo general aviation
 `;
 
 const PHONETIC = 'alpha bravo charlie delta echo foxtrot golf hotel india juliett juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray x-ray yankee zulu';

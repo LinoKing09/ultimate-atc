@@ -14,6 +14,7 @@ import { minutesToHhmm } from './time';
 import { STORM_ARRIVAL_RATE, STORM_ARRIVAL_SPACING_NM } from './weather';
 import { LVP_ARRIVAL_SPACING_NM, LVP_DEPARTURE_GAP_NM, lvpInForce } from './met';
 import { ENTRY_INTERVAL_S, radarActive, setupInbound } from './radar';
+import { freeGaPosition } from './vfr';
 
 const SPAWN_DISTANCE_NM = 12;
 /** From this density step on ("medium to heavy", 3) a session with an empty airport starts busy. */
@@ -345,6 +346,8 @@ export class TrafficGenerator {
 
   /** Allocates a free stand for an aircraft that needs one (arrival, returning departure). */
   allocateStand(ac: Aircraft): Stand | undefined {
+    // VFR flights park on the GA positions.
+    if (ac.vfr) return freeGaPosition(this.sim, ac, ac.type);
     const airline = this.operators.find((a) => ac.callsign.startsWith(a.icao)) ?? AIRLINES.find((a) => ac.callsign.startsWith(a.icao)) ?? AIRLINES.find((a) => a.callsignStyle === 'reg')!;
     return this.pickStand(ac.type, airline, ac);
   }

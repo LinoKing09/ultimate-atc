@@ -1,3 +1,4 @@
+import { standPhrase } from './vfr';
 import { findRoute, isRouteError, type TaxiRoute } from './airport/routing';
 import type { Airport, TaxiNode } from './airport/airport';
 import type { Aircraft } from './aircraft';
@@ -236,11 +237,10 @@ function alternativeGoals(sim: Simulation, ac: Aircraft, primary: Goal): Goal[] 
   }
   if (primary.target.kind !== 'stand') return [];
   const own = primary.target.stand;
-  return sim
-    .freeStands(ac.type.wingspanM, (s) => s.id !== own, ac)
-    .sort((a, b) => distance(a.pos, ac.pos) - distance(b.pos, ac.pos))
-    .slice(0, ALTERNATIVE_STANDS)
-    .map((s) => ({ node: s.node, text: `stand ${s.id}`, target: { kind: 'stand', stand: s.id } }));
+  const free = sim.freeStands(ac.type.wingspanM, (s) => s.id !== own, ac).sort((a, b) => distance(a.pos, ac.pos) - distance(b.pos, ac.pos));
+  // A VFR flight tries the other GA positions first, then (no way to them) any free stand nearby.
+  const ordered = ac.vfr ? [...free.filter((s) => s.use === 'ga').slice(0, ALTERNATIVE_STANDS), ...free.filter((s) => s.use !== 'ga')] : free;
+  return ordered.slice(0, ALTERNATIVE_STANDS * (ac.vfr ? 2 : 1)).map((s) => ({ node: s.node, text: standPhrase(sim, s.id), target: { kind: 'stand', stand: s.id } }));
 }
 
 export interface ResolveOption {

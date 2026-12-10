@@ -1,7 +1,7 @@
 import type { StationType } from '../airport/types';
 import { destinationName, resolveDestination } from '../../data/destinations';
 import type { Altitude, Command, HoldShortTarget, TaxiDestination } from './commands';
-import { telephonyCallsign } from './speech';
+import { pointWord, telephonyCallsign } from './speech';
 
 /** Word used for a station type in phraseology ("contact Tower"). */
 export const STATION_WORD: Record<StationType, string> = {
@@ -21,7 +21,7 @@ export function formatDestination(d: TaxiDestination): string {
     case 'runway':
       return `runway ${d.runway}`;
     case 'stand':
-      return `stand ${d.stand}`;
+      return d.label ?? `stand ${d.stand}`;
     case 'deicing':
       return d.pad ? `de-icing pad ${d.pad}` : 'de-icing';
     case 'holdShort':
@@ -149,6 +149,25 @@ export function formatCommand(c: Command): string {
       return 'report established';
     case 'transition':
       return `via ${c.name} transition`;
+    case 'vfrEnter':
+      return `enter control zone${c.point ? ` via ${pointWord(c.point)}` : ''}${c.notAboveFt ? `, not above ${c.notAboveFt} feet` : ''}`;
+    case 'vfrJoin':
+      if (c.leg === 'final') return `make straight-in${c.runway ? ` runway ${c.runway}` : ''}`;
+      return `join ${c.side ? `${c.side} ` : ''}${c.leg}${c.runway ? ` runway ${c.runway}` : ''}`;
+    case 'vfrLeave':
+      return `leave control zone via ${pointWord(c.point)}`;
+    case 'vfrReport':
+      return `report ${c.what === 'point' ? pointWord(c.point ?? '') : c.what}`;
+    case 'extendDownwind':
+      return 'extend downwind';
+    case 'turnBase':
+      return 'turn base now';
+    case 'orbit':
+      return `make one orbit ${c.side ?? 'right'}`;
+    case 'touchAndGo':
+      return c.option ? `${c.runway ? `runway ${c.runway}, ` : ''}cleared for the option` : `cleared touch and go${c.runway ? ` runway ${c.runway}` : ''}`;
+    case 'circuit':
+      return `make ${c.side}-hand circuits${c.runway ? ` runway ${c.runway}` : ''}`;
   }
 }
 

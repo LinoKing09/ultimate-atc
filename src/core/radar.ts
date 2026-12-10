@@ -444,7 +444,8 @@ export function updateRadar(sim: Simulation, dt: number): void {
   if (!as) return;
   const active = radarActive(sim);
   for (const ac of sim.aircraft) {
-    if (ac.onGround || ac.phase === 'gone') continue;
+    // VFR flights are Tower's (outside the radar sequence, see vfr.ts).
+    if (ac.onGround || ac.phase === 'gone' || ac.vfr) continue;
     // A go-around starts afresh: straight ahead, missed approach altitude (also one that was under your vectors).
     if (ac.phase === 'goAround' && ac.radar && !ac.radar.missedApproach) ac.radar = undefined;
     if (ac.phase === 'goAround') ac.requestedExit = ac.vacateHoldShort = undefined;
@@ -938,7 +939,8 @@ function updateRadarAlerts(sim: Simulation, active: boolean): void {
     return;
   }
   const elev = sim.airport.data.elevationFt;
-  const air = sim.aircraft.filter((a) => !a.onGround && a.phase !== 'gone' && a.altitudeFt - elev > 1000 && a.phase !== 'landing');
+  // (VFR flights in the control zone are not separated from IFR flights by radar - traffic information only.)
+  const air = sim.aircraft.filter((a) => !a.onGround && a.phase !== 'gone' && a.altitudeFt - elev > 1000 && a.phase !== 'landing' && !a.vfr);
   const now = new Set<string>();
   for (let i = 0; i < air.length; i++) {
     for (let j = i + 1; j < air.length; j++) {

@@ -130,9 +130,14 @@ function yieldBefore(sim: Simulation, a: Aircraft, b: Aircraft): boolean {
   return true;
 }
 
-/** Stands on the taxiways without a route of its own (yet): it will move off - towards us or not, nobody knows. */
+/**
+ * Stands on the taxiways without a route of its own (yet): it will move off - towards us or not, nobody knows.
+ * (Also one pushed back and starting its engines: it stands on the taxilane, not on its stand any more.)
+ */
 function standingInWay(b: Aircraft): boolean {
-  return b.onGround && (b.phase === 'taxi' || b.phase === 'vacating') && b.speed < 0.5 && (!b.route || !!b.stoppedAt) && b.category !== 'tow';
+  if (!b.onGround || b.category === 'tow') return false;
+  if (b.phase === 'startup') return true;
+  return (b.phase === 'taxi' || b.phase === 'vacating') && b.speed < 0.5 && (!b.route || !!b.stoppedAt);
 }
 
 /** `b` stands on `a`'s way ahead (gap along `a`'s path), facing `a`. */

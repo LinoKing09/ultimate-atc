@@ -16,9 +16,10 @@ import { EUROPE_CURFEW } from '../trafficProfiles';
  * measured on the charts and converted into the runway-aligned frame below
  * (accuracy roughly +-10 m). Only the network topology and approximate
  * positions are used - no chart graphics are reproduced. Simplifications:
- * the run-up areas, the general aviation apron and the "A" stands (9A, 24A ...) are not modelled (the aprons of
- * the US army airfield are drawn from OpenStreetMap, not used); drive-through stands are modelled as "taxi in from the
- * north lane, taxi out forwards to the south lane".
+ * the run-up areas and the "A" stands (9A, 24A ...) are not modelled (the aprons of the US army airfield are drawn
+ * from OpenStreetMap, not used); the general aviation apron GA2 has four estimated positions for the VFR flights;
+ * drive-through stands are modelled as "taxi in from the north lane, taxi out forwards to the south lane".
+ * VFR reporting points: see the `vfr` block at the end.
  *
  * Frame: along = metres from the runway 07 end towards 25 (chart scale:
  * 3345 m runway), lateral = metres north (+) / south (-) of the centreline.
@@ -336,16 +337,18 @@ for (const [name, onN, , , onS] of DEICING) {
 }
 
 // General aviation apron GA2 (aircraft below 2000 kg MTOM; VATSIM Germany knowledge base, Stuttgart): light aircraft
-// park there without numbered positions - one shared parking area for the VFR flights (core/vfr.ts), reached from N
-// (a GAT exit). Position estimated in the drawn general aviation area.
-{
-  const along = 1180;
+// park there without numbered positions - "taxi to apron GA2", the simulator picks one of four positions (internal
+// ids GA2/1-4, 25 m apart, nose towards N) for the VFR flights (core/vfr.ts). Reached from N; the positions are
+// estimated in the drawn general aviation area.
+for (let k = 1; k <= 4; k++) {
+  const along = 1135 + 25 * k;
   const lat = 395;
-  n('N_GA2', along, N_LAT);
-  nNodes.push(['N_GA2', along]);
-  n('STAND_GA2', along, lat);
-  b.chain('GA2', 'stand', ['N_GA2', 'STAND_GA2']);
-  stands.push({ id: 'GA2', apron: 'General aviation', pos: b.ll(along * K, lat), heading: SOUTH, laneNode: 'N_GA2', maxWingspanM: 12, pushback: false, use: 'ga', shared: true, phrase: 'apron GA2' });
+  const id = `GA2/${k}`;
+  n(`N_${id}`, along, N_LAT);
+  nNodes.push([`N_${id}`, along]);
+  n(`STAND_${id}`, along, lat);
+  b.chain(id, 'stand', [`N_${id}`, `STAND_${id}`]);
+  stands.push({ id, apron: 'General aviation', pos: b.ll(along * K, lat), heading: SOUTH, laneNode: `N_${id}`, maxWingspanM: 12, pushback: false, use: 'ga', area: 'GA2', phrase: 'apron GA2' });
 }
 
 chainSorted('N', 'taxiway', nNodes, () => N_LAT, [CIRCLE]);
@@ -571,7 +574,7 @@ export const EDDS: AirportData = {
   // Initial climb used in clearances: every SID climbs to 5000 ft (AIP SID charts), also the transition altitude.
   initialClimbFt: 5000,
   dataNotice:
-    'Layout digitised by hand from the AIP Germany aerodrome charts (AD 2 EDDS 2-5 / 2-7, AMDT 10/26), accuracy about +-10 m; some areas simplified. Runway data, declared distances, approaches, taxiway widths and limits from the AIP (facts only); de-icing pads after the VATSIM Germany ground radar data, holding bays P1/P2, the distance of the CAT II/III holding positions from the runway and the buildings and the aprons of the US Army airfield (drawn, not used) from OpenStreetMap (© OpenStreetMap contributors, ODbL). Not for real-world navigation.',
+    'Layout digitised by hand from the AIP Germany aerodrome charts (AD 2 EDDS 2-5 / 2-7, AMDT 10/26), accuracy about +-10 m; some areas simplified. Runway data, declared distances, approaches, taxiway widths and limits from the AIP (facts only); general aviation positions on apron GA2 and the VFR circuit estimated; de-icing pads after the VATSIM Germany ground radar data, holding bays P1/P2, the distance of the CAT II/III holding positions from the runway and the buildings and the aprons of the US Army airfield (drawn, not used) from OpenStreetMap (© OpenStreetMap contributors, ODbL). Not for real-world navigation.',
   // De-icing pads DP1-DP4 (see the de-icing comment above).
   deicingPads: DEICING.map(([name, , , , , span]) => ({ name, node: name, maxWingspanM: span })),
   runways: [
@@ -878,6 +881,29 @@ export const EDDS: AirportData = {
       // Business aviation (registration callsigns).
       { airline: 'DCX', weight: 3.0 },
     ],
+  },
+  // VFR flights (core/vfr.ts): the compulsory reporting points of the control zone. Positions of W, S and L from the
+  // landmarks named in the 187th DVO LuftVO (Autobahnkreuz Stuttgart, Aichtalbruecke B27, Fernmeldeturm
+  // Waldenbuch; coordinates of the landmarks after Wikipedia); E (between the TV tower and the Frauenkopf tower)
+  // and O (Neckar bridge west of Nuertingen) estimated from the landmarks. LIMA is used with runway 25, OSCAR with
+  // runway 07 (VATSIM Germany knowledge base, Stuttgart). The traffic circuit (south side), its altitude and the
+  // radius of the control zone are estimates of the simulator - no VFR circuit is published for Stuttgart.
+  vfr: {
+    source: '187. DVO LuftVO (reporting points and landmarks), landmark coordinates after Wikipedia, VATSIM Germany knowledge base (use of L and O); circuit, circuit altitude and zone radius estimated',
+    points: [
+      { name: 'W', pos: { lat: 48.726193, lon: 9.068109 }, landmark: 'Autobahnkreuz Stuttgart (A8 / A81)' },
+      { name: 'E', pos: { lat: 48.759, lon: 9.198 }, landmark: 'between the Stuttgart TV tower and the Frauenkopf telecommunication tower', approximate: true },
+      { name: 'S', pos: { lat: 48.620472, lon: 9.225111 }, landmark: 'Aichtal bridge of the B27', use: 'entry' },
+      { name: 'L', pos: { lat: 48.618161, lon: 9.14505 }, landmark: 'Waldenbuch telecommunication tower', use: 'exit', runways: ['25'] },
+      { name: 'O', pos: { lat: 48.623, lon: 9.315 }, landmark: 'Neckar bridge west of Nuertingen', use: 'exit', runways: ['07'], approximate: true },
+    ],
+    // South of the runway, away from the terminals and the city: left-hand for 25, right-hand for 07.
+    circuits: { '25': ['left', 'right'], '07': ['right', 'left'] },
+    circuitAltitudeFt: 2300,
+    maxAltitudeFt: 3000,
+    zoneRadiusNm: 8,
+    airfields: ['EDMA', 'EDTD', 'EDTY', 'EDST', 'EDSB', 'EDNY', 'EDFM', 'EDTF', 'EDTM', 'EDNL', 'EDTL'],
+    ratePerHour: 4,
   },
   // Local procedures as modelled in the simulator (see docs/airports/EDDS.md).
   // Flows and planning tips are simulator conventions, not published procedures.

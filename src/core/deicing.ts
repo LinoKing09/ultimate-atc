@@ -34,7 +34,8 @@ export function fitsAnyPad(sim: Simulation, ac: Aircraft): boolean {
 
 /** The departure still has to be de-iced on a pad before take-off. */
 export function needsDeicing(sim: Simulation, ac: Aircraft): boolean {
-  return deicingActive(sim) && ac.category === 'departure' && !ac.returnToStand && ac.deicing === undefined && fitsAnyPad(sim, ac);
+  // VFR flights (light aircraft) are de-iced on their apron, not on the pads.
+  return deicingActive(sim) && ac.category === 'departure' && !ac.vfr && !ac.returnToStand && ac.deicing === undefined && fitsAnyPad(sim, ac);
 }
 
 /** The aircraft using a pad (taxiing to it, being de-iced, or not yet clear of it). */

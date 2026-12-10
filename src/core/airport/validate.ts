@@ -195,6 +195,32 @@ export function validateAirport(data: AirportData): string[] {
     if (!daily.departures.some((f) => f > 0) || !daily.arrivals.some((f) => f > 0)) add('traffic: daily profile without any departures or arrivals');
   }
 
+  // ---------------------------------------------------------------- VFR flights
+  const vfr = data.vfr;
+  if (vfr) {
+    const ends = new Set(data.runways.flatMap((r) => r.ends.map((e) => e.name)));
+    const names = new Set<string>();
+    for (const p of vfr.points) {
+      if (names.has(p.name)) add(`vfr: duplicate reporting point ${p.name}`);
+      names.add(p.name);
+      if (!/^[A-Z][A-Z0-9]*$/.test(p.name)) add(`vfr: invalid reporting point name "${p.name}"`);
+      for (const r of p.runways ?? []) if (!ends.has(r)) add(`vfr: reporting point ${p.name} names unknown runway ${r}`);
+    }
+    // Every runway end in use needs a way in and a way out.
+    for (const end of ends) {
+      const usable = vfr.points.filter((p) => !p.runways || p.runways.includes(end));
+      if (!usable.some((p) => p.use !== 'exit')) add(`vfr: no entry point for runway ${end}`);
+      if (!usable.some((p) => p.use !== 'entry')) add(`vfr: no exit point for runway ${end}`);
+      if (!vfr.circuits[end]?.length) add(`vfr: no traffic circuit for runway ${end}`);
+    }
+    for (const end of Object.keys(vfr.circuits)) if (!ends.has(end)) add(`vfr: circuit for unknown runway ${end}`);
+    if (vfr.circuitAltitudeFt <= data.elevationFt + 400 || vfr.circuitAltitudeFt > vfr.maxAltitudeFt) add('vfr: circuit altitude must be above the field and not above the maximum altitude');
+    if (!(vfr.zoneRadiusNm > 2)) add('vfr: control zone radius too small');
+    if (!vfr.airfields.length) add('vfr: no airfields for the VFR flights');
+    for (const icao of vfr.airfields) if (!DESTINATION_POSITIONS[icao]) add(`vfr: airfield ${icao} has no position in destinations.ts`);
+    if (!data.stands.some((s) => s.use === 'ga' && s.maxWingspanM >= 11)) add('vfr: no general aviation position for light aircraft');
+  }
+
   // ---------------------------------------------------------------- briefing
   const text = JSON.stringify(data.briefing ?? []);
   for (const m of text.matchAll(/holding point ([A-Z]\d?)\b/g)) {

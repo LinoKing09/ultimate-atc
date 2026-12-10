@@ -14,6 +14,7 @@ import { LVP_ARRIVAL_PROTECTION_S, lvpInForce } from './met';
 import { WEATHER_DECISION_NM, takeoffsSuspended, weatherGoAround } from './weather';
 import { radarActive } from './radar';
 import { clearStopBarsFor, litStopBarAhead } from './stopbars';
+import { standPhrase, updateVfrFlight, vfrAirborne, vfrGoAround, vfrLandingEta, vfrTouchdown } from './vfr';
 
 /**
  * AI tower controller. Owns the runway: flies arrivals down the final
@@ -282,6 +283,12 @@ export class TowerAI {
   nextArrivalEta(end?: RunwayEnd, crossing = false): number {
     let best = Infinity;
     for (const a of this.sim.aircraft) {
+      // VFR flights in the circuit count from the downwind abeam the threshold on (base, final).
+      if (a.phase === 'vfr' && a.vfr) {
+        const t = vfrLandingEta(this.sim, a);
+        if (t !== undefined && (!end || this.sim.airport.runwayNameFor(a.vfr.runway) === end.runway)) best = Math.min(best, t);
+        continue;
+      }
       if (a.phase !== 'approach') continue;
       if (this.sameRunway(a, end)) best = Math.min(best, this.timeToThreshold(a));
       else if (crossing && end && this.crossingAlong(this.endFor(a.runway), end) !== undefined) best = Math.min(best, this.timeToThreshold(a) - CROSSING_FINAL_S);
@@ -361,6 +368,9 @@ export class TowerAI {
         case 'climb':
         case 'goAround':
           this.climbOut(ac, dt);
+          break;
+        case 'vfr':
+          updateVfrFlight(this.sim, ac, dt);
           break;
         case 'taxi':
           // Aircraft already with the tower that hold short of the runway on their route get a crossing.
@@ -473,7 +483,8 @@ export class TowerAI {
       return;
     }
     // Not stabilised (still far above the glide path at 3 NM, e.g. vectored onto the final too high): go around.
-    if (toThreshold < UNSTABLE_CHECK_NM * M_PER_NM && toThreshold > 0 && ac.altitudeFt > glide + UNSTABLE_ABOVE_FT) {
+    // (Not a VFR flight out of the circuit: it is on a steep visual final by design.)
+    if (toThreshold < UNSTABLE_CHECK_NM * M_PER_NM && toThreshold > 0 && ac.altitudeFt > glide + UNSTABLE_ABOVE_FT && !ac.vfr) {
       this.unstableGoAround(ac);
       return;
     }
@@ -530,6 +541,8 @@ export class TowerAI {
     const quiet = this.sim.heardOnly(ac);
     if (culprit) this.sim.incident('goAround', `${ac.callsign} went around - runway occupied by ${culprit.callsign}.`, [ac.callsign, culprit.callsign], quiet);
     else this.sim.incident('goAround', `${ac.callsign} went around - no landing clearance.`, [ac.callsign], quiet);
+    // A VFR flight goes around into the circuit and stays with Tower.
+    if (ac.vfr) return vfrGoAround(this.sim, ac, `${this.sim.tel(ac)}, going around${culprit ? '' : ', no landing clearance received'}`);
     if (this.sim.isOnMyFrequency(ac)) call(this.sim, ac, 'radar', `${this.sim.tel(ac)}, going around${culprit ? '' : ', no landing clearance received'}`);
     ac.assignedStand = undefined;
   }
@@ -540,11 +553,13 @@ export class TowerAI {
     ac.phase = 'goAround';
     ac.verticalSpeedFpm = 2000;
     ac.landingCleared = false;
-    ac.assignedStand = undefined;
     sim.stats.weatherGoArounds++;
     const why = reason === 'windshear' ? 'windshear' : `tailwind out of limits on runway ${ac.runway ?? this.end.name}`;
     if (!sim.heardOnly(ac)) sim.system(`${ac.callsign} went around - ${why} (weather, no penalty).`, 'warning', ac.callsign);
-    if (sim.isOnMyFrequency(ac)) call(sim, ac, 'radar', `${sim.tel(ac)}, going around, ${reason === 'windshear' ? 'windshear' : 'tailwind out of limits'}`);
+    const text = `${sim.tel(ac)}, going around, ${reason === 'windshear' ? 'windshear' : 'tailwind out of limits'}`;
+    if (ac.vfr) return vfrGoAround(sim, ac, text);
+    ac.assignedStand = undefined;
+    if (sim.isOnMyFrequency(ac)) call(sim, ac, 'radar', text);
   }
 
   /** Unstable approach (too high on final): the crew goes around - the fault of whoever vectored it. */
@@ -562,9 +577,10 @@ export class TowerAI {
     ac.phase = 'goAround';
     ac.verticalSpeedFpm = 2000;
     ac.landingCleared = false;
-    ac.assignedStand = undefined;
     this.sim.stats.goAroundsInstructed++;
     this.sim.updateScore();
+    if (ac.vfr) return vfrGoAround(this.sim, ac);
+    ac.assignedStand = undefined;
   }
 
   /**
@@ -640,6 +656,8 @@ export class TowerAI {
 
   private touchdown(ac: Aircraft): void {
     const end = this.endFor(ac.runway);
+    // A touch-and-go of a VFR flight in the circuit: the take-off roll goes on from here.
+    if (ac.vfr && vfrTouchdown(this.sim, ac, end)) return;
     ac.onGround = true;
     ac.altitudeFt = end.elevationFt;
     ac.verticalSpeedFpm = 0;
@@ -1021,7 +1039,7 @@ export class TowerAI {
     }
     // Crews unfamiliar with the airport ask for a follow-me.
     ac.wantsFollowMe = wantsFollowMe(sim, ac);
-    call(sim, ac, 'taxiIn', `${head}, ${via}${ac.wantsFollowMe ? ', request follow-me to the stand' : ''}`);
+    call(sim, ac, 'taxiIn', `${head}, ${via}${ac.wantsFollowMe ? ', request follow-me to the stand' : ac.vfr ? `, request taxi to ${standPhrase(sim, ac.assignedStand)}` : ''}`);
   }
 
   // ------------------------------------------------------------------ departures
@@ -1057,6 +1075,8 @@ export class TowerAI {
     const fix = this.sim.config.airport.sids.find((s) => s.name === ac.flightPlan.sid)?.fix;
     // Wake turbulence: 2 minutes behind a heavy (3 minutes from an intersection).
     if ((prev.wake === 'H' || prev.wake === 'J') && ac.type.wake !== 'J') return ac.intersectionDeparture ? 180 : 120;
+    // A light aircraft behind a medium one: 2 minutes too (ICAO PANS-ATM 8.7.4).
+    if (prev.wake === 'M' && ac.type.wake === 'L') return 120;
     // Radar/route separation: 2 minutes on the same departure route (radar vectors count as one route, fix ''),
     // 1 minute on diverging routes.
     return prev.fix !== undefined && prev.fix === fix ? 120 : 60;
@@ -1378,7 +1398,8 @@ export class TowerAI {
     // Special event: rejected take-off.
     const forced = sim.forceRejectedTakeoff && !ac.rejectedTakeoff;
     if (forced) sim.forceRejectedTakeoff = false;
-    if (forced || (sim.eventFactor > 0 && !ac.rejectedTakeoff && sim.rng.chance(REJECTED_TAKEOFF_CHANCE * sim.eventFactor))) {
+    // (Not with the light aircraft of the VFR traffic.)
+    if (!ac.vfr && (forced || (sim.eventFactor > 0 && !ac.rejectedTakeoff && sim.rng.chance(REJECTED_TAKEOFF_CHANCE * sim.eventFactor)))) {
       ac.rejectAtSpeed = sim.rng.range(60, Math.min(110, ac.type.vrKt - 15)) * KT_TO_MS;
     }
   }
@@ -1402,6 +1423,8 @@ export class TowerAI {
         wake: ac.type.wake,
         fix: this.sim.config.airport.sids.find((s) => s.name === ac.flightPlan.sid)?.fix,
       });
+      // VFR: into the circuit, or out to the exit point.
+      if (ac.vfr) vfrAirborne(this.sim, ac);
     }
   }
 

@@ -3,7 +3,8 @@ import type { Compass, StationType } from '../airport/types';
 export type TaxiDestination =
   | { kind: 'holdingPoint'; name: string; runway?: string }
   | { kind: 'runway'; runway: string }
-  | { kind: 'stand'; stand: string }
+  /** A stand, or a parking area without numbered positions ("GA2", `label` "apron GA2": the simulator picks the position). */
+  | { kind: 'stand'; stand: string; label?: string }
   /** De-icing pad ("DP2"); without `pad` the crew takes a free one (AI Ground). */
   | { kind: 'deicing'; pad?: string }
   /** Clearance limit "hold short of taxiway X" without another destination. */
@@ -99,7 +100,28 @@ export type Command =
   /** Radar: "report established (on the localizer)". */
   | { type: 'reportEstablished' }
   /** Radar: "cleared LBU 25 transition" / "via transition LBU 25" (RNAV transition to final). */
-  | { type: 'transition'; name: string };
+  | { type: 'transition'; name: string }
+  /** VFR (Tower): "enter control zone via ECHO[, not above 3000 feet]" (the reporting point, said with the spelling alphabet). */
+  | { type: 'vfrEnter'; point?: string; notAboveFt?: number }
+  /**
+   * VFR: "join left downwind runway 25", "join right base", "make straight-in runway 25" (`final`); FAA "enter left
+   * downwind runway 19".
+   */
+  | { type: 'vfrJoin'; leg: 'downwind' | 'base' | 'final'; side?: 'left' | 'right'; runway?: string }
+  /** VFR: "leave control zone via WHISKEY" (FAA: "right turn/departure to the south approved"). */
+  | { type: 'vfrLeave'; point: string }
+  /** VFR: "report downwind", "report final", "report ECHO" (`point`), FAA "report midfield left downwind". */
+  | { type: 'vfrReport'; what: 'downwind' | 'base' | 'final' | 'point'; point?: string }
+  /** VFR: "extend downwind". */
+  | { type: 'extendDownwind' }
+  /** VFR: "turn base now". */
+  | { type: 'turnBase' }
+  /** VFR: "make one orbit right" (FAA "make right three sixty"). */
+  | { type: 'orbit'; side?: 'left' | 'right' }
+  /** VFR: "cleared touch and go runway 25"; FAA also "cleared for the option" (`option`). */
+  | { type: 'touchAndGo'; runway?: string; option?: boolean }
+  /** VFR: "make right-hand circuits" / FAA "make right traffic", "make left closed traffic". */
+  | { type: 'circuit'; side: 'left' | 'right'; runway?: string };
 
 /** Conditional clearance: "behind the A320 passing left to right, ...". */
 export interface Condition {

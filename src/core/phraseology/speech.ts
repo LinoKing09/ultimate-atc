@@ -16,6 +16,17 @@ export const PHONETIC: Record<string, string> = {
   X: 'X-ray', Y: 'Yankee', Z: 'Zulu',
 };
 
+/**
+ * How a VFR reporting point is said: a letter (and digit) with the spelling alphabet in capitals ("E" is "ECHO",
+ * "S1" "SIERRA 1"), a direction as it is ("NORTH").
+ */
+export function pointWord(name: string): string {
+  if (/^[A-Z]$/.test(name)) return PHONETIC[name].toUpperCase();
+  const m = /^([A-Z])(\d)$/.exec(name);
+  if (m) return `${PHONETIC[m[1]].toUpperCase()} ${m[2]}`;
+  return name;
+}
+
 export const DIGITS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'niner'];
 
 /** Splits a callsign into operator prefix and flight identification ("DLH5AB" -> ["DLH", "5AB"]). */

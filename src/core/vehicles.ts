@@ -157,6 +157,8 @@ export function maybeStartTow(sim: Simulation, ac: Aircraft): Aircraft | undefin
 
 /** Whether a crew that has just vacated asks for a follow-me (unfamiliar with the airport). */
 export function wantsFollowMe(sim: Simulation, ac: Aircraft): boolean {
+  // VFR pilots know their home field - and the follow-me is no use to a light aircraft on its way to the GA apron.
+  if (ac.vfr) return false;
   const ga = !/^[A-Z]{3}\d/.test(ac.callsign);
   return sim.rng.chance(ga ? FOLLOW_ME_CHANCE_GA : FOLLOW_ME_CHANCE_AIRLINE);
 }

@@ -488,12 +488,12 @@ export interface StandData {
    */
   use?: 'airline' | 'ga' | 'cargo' | 'remote';
   /**
-   * A parking area for light aircraft without numbered positions (a general aviation apron, an FBO ramp): several
-   * aircraft may be allocated to it at the same time, only an aircraft standing on its position occupies it. Used by
-   * the VFR flights (core/vfr.ts).
+   * A parking position of an area without numbered positions on the chart (a general aviation apron, an FBO ramp):
+   * the area's name (lists, tags). On the radio the area is named (`phrase`) and the simulator picks the position;
+   * the ids of its positions ("GA2/1") are internal. Used by the VFR flights (core/vfr.ts).
    */
-  shared?: boolean;
-  /** How the controller and the pilots name a shared parking area ("apron GA2", "the FBO"); default "stand <id>". */
+  area?: string;
+  /** How the controller and the pilots name the position or its area ("apron GA2", "the FBO"); default "stand <id>". */
   phrase?: string;
 }
 

@@ -8,6 +8,7 @@ import type { StripMarks } from './strips';
 import type { RadarState } from './radar';
 import type { Command, TaxiDestination } from './phraseology/commands';
 import { telephonyCallsign } from './phraseology/speech';
+import type { VfrState } from './vfr';
 
 /** `tow`: an aircraft without crew towed by a tug (callsign of the tug, e.g. TUG5). */
 export type FlightCategory = 'departure' | 'arrival' | 'tow';
@@ -28,6 +29,8 @@ export type Phase =
   | 'landing'
   | 'vacating'
   | 'arrived' // parked on stand after arrival, shutting down
+  // VFR flights in the air (outside the final approach), flown by core/vfr.ts
+  | 'vfr'
   // both
   | 'goAround'
   | 'gone';
@@ -86,7 +89,11 @@ export type PilotRequest =
   | 'radar' // Tower: departure airborne, expects "contact radar"
   | 'checkIn' // Radar: first call on your frequency, expects "identified" or an instruction
   | 'vectors'
-  | 'lower'; // Radar: arrival kept high near the airport asks for descent // Radar: arrival at the end of its STAR (holding), expects vectors or an approach clearance
+  | 'lower' // Radar: arrival kept high near the airport asks for descent // Radar: arrival at the end of its STAR (holding), expects vectors or an approach clearance
+  | 'vfrEntry' // Tower: VFR arrival outside the control zone, expects an entry clearance (FAA: how to enter the pattern)
+  | 'vfrJoin' // Tower: VFR flight on an extended downwind asks for the base turn
+  | 'vfrReport' // Tower: VFR position report in the circuit ("downwind runway 25 for touch and go")
+  | 'vfrLeave'; // Tower: VFR departure at its exit point, asks for the frequency change
 
 export interface Aircraft {
   callsign: string;
@@ -327,6 +334,8 @@ export interface Aircraft {
   strip?: StripMarks;
   /** Approach / Departure you staff: what the crew was told on the radar frequency and flies (see core/radar.ts). */
   radar?: RadarState;
+  /** VFR flight (light aircraft, see core/vfr.ts): its kind, route, circuit and what Tower told it. */
+  vfr?: VfrState;
 }
 
 export function createAircraft(init: {
@@ -346,7 +355,7 @@ export function createAircraft(init: {
     speed: 0,
     reverse: false,
     verticalSpeedFpm: 0,
-    onGround: init.phase !== 'approach' && init.phase !== 'inbound',
+    onGround: init.phase !== 'approach' && init.phase !== 'inbound' && init.phase !== 'vfr',
     path: null,
     s: 0,
     stops: [],

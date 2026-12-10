@@ -329,7 +329,8 @@ const STAND_ROUTE_TRIES = 10;
  * is without turning around (an arrival that vacated away from the apron would otherwise stop on the exit).
  */
 export function reachableFreeStand(sim: Simulation, ac: Aircraft, filter?: (s: Stand) => boolean): Stand | undefined {
-  const free = sim.freeStands(ac.type.wingspanM, filter, ac).sort((a, b) => distance(a.pos, ac.pos) - distance(b.pos, ac.pos));
+  // VFR flights park on the GA positions only.
+  const free = sim.freeStands(ac.type.wingspanM, (s) => (!filter || filter(s)) && (!ac.vfr || s.use === 'ga'), ac).sort((a, b) => distance(a.pos, ac.pos) - distance(b.pos, ac.pos));
   if (!ac.onGround) return free[0];
   for (const s of free.slice(0, STAND_ROUTE_TRIES)) {
     const route = autoRoute(sim, ac, { kind: 'stand', stand: s.id });

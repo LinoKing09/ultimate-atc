@@ -15,8 +15,8 @@ import { MOUNTAIN_RESORT } from '../trafficProfiles';
  * docs/airports/KJAC.md.
  *
  * Simplifications: the South GA ramp and the FBO ramp (part of the one apron area OpenStreetMap calls "Commercial
- * Ramp") have no parking positions in OpenStreetMap and none are published: drawn, business jets park on positions
- * 1-11; the de-icing pad at the north end of A is drawn,
+ * Ramp") have no parking positions in OpenStreetMap and none are published: business jets park on positions 1-11,
+ * the VFR flights on four estimated positions at the FBO; the de-icing pad at the north end of A is drawn,
  * not used. The tower hours (0700-2130 local) are those of the voluntary noise curfew (night rules).
  */
 
@@ -60,8 +60,16 @@ const built = buildLayout(KJAC_LAYOUT, {
   stands: [
     ...['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'].map(GATE),
     // The FBO (labelled on the FAA airport diagram) on the South GA ramp: light aircraft park there without numbered
-    // positions ("taxi to the FBO") - a shared parking area for the VFR flights (core/vfr.ts).
-    { id: 'FBO', apron: 'South GA ramp', maxWingspanM: 12, pushback: false, lanes: ['?.5'], pos: { lat: 43.59915, lon: -110.7388 }, heading: 290, use: 'ga', shared: true, phrase: 'the FBO' },
+    // positions ("taxi to the FBO") - four positions for the VFR flights (core/vfr.ts, internal ids FBO/1-4), about
+    // 25 m apart beside the ramp's lane, nose towards it (estimated).
+    ...(
+      [
+        [43.5989506, -110.7391049],
+        [43.5991595, -110.7390014],
+        [43.5993684, -110.7388979],
+        [43.5995773, -110.7387944],
+      ] as const
+    ).map(([lat, lon], k): StandSpec => ({ id: `FBO/${k + 1}`, apron: 'South GA ramp', maxWingspanM: 12, pushback: false, snap: [''], pos: { lat, lon }, heading: 290, use: 'ga', area: 'FBO', phrase: 'the FBO' })),
   ],
 });
 
@@ -113,7 +121,7 @@ export const KJAC: AirportData = {
   // Long, cold winters (mean temperature of each month).
   climate: { monthlyMeanC: [-10, -8, -3, 2, 7, 11, 16, 15, 10, 3, -4, -9] },
   dataNotice:
-    'Layout from OpenStreetMap (© OpenStreetMap contributors, ODbL); runway, frequencies and procedures after the FAA airport diagram, departure procedures and NASR data (public domain). South GA and FBO ramps without parking positions; de-icing pad drawn, not used; the straight link from A2 across A to the ramp drawn by hand. Not for real-world navigation.',
+    'Layout from OpenStreetMap (© OpenStreetMap contributors, ODbL); runway, frequencies and procedures after the FAA airport diagram, departure procedures and NASR data (public domain). South GA and FBO ramps without published parking positions (four estimated FBO positions for light aircraft); VFR directions and the traffic pattern altitude approximate; de-icing pad drawn, not used; the straight link from A2 across A to the ramp drawn by hand. Not for real-world navigation.',
   runways: [
     {
       name: '01/19',
@@ -186,6 +194,24 @@ export const KJAC: AirportData = {
       { airline: 'NGA', weight: 26, types: ['C56X', 'CL35'], destinations: ['KLAS', 'KSJC', 'KSDL', 'KVNY', 'KTEB', 'KDEN', 'KDAL', 'KHOU'] },
     ],
   },
+  // VFR flights (core/vfr.ts). No reporting points are published: VFR traffic reports its direction and distance
+  // ("10 miles south"), so the points are the directions the flights come from and leave to - along the valley north
+  // (Moran) and south (the town of Jackson) and west over Teton Pass, all approximate. Left traffic for both runways
+  // (FAA chart supplement, via AOPA / airportguide); traffic pattern altitude 1000 ft above the field (7450 ft).
+  vfr: {
+    source: 'Traffic pattern after the FAA chart supplement (left traffic both runways, via AOPA and airportguide.com); directions approximate; pattern altitude 1000 ft above the field',
+    points: [
+      { name: 'NORTH', pos: { lat: 43.74, lon: -110.72 }, landmark: 'Snake River valley towards Moran', approximate: true },
+      { name: 'SOUTH', pos: { lat: 43.47, lon: -110.77 }, landmark: 'town of Jackson', approximate: true },
+      { name: 'WEST', pos: { lat: 43.497, lon: -110.956 }, landmark: 'Teton Pass', approximate: true },
+    ],
+    circuits: { '01': ['left', 'right'], '19': ['left', 'right'] },
+    circuitAltitudeFt: 7450,
+    maxAltitudeFt: 8500,
+    zoneRadiusNm: 5,
+    airfields: ['KIDA', 'KRKS', 'KCOD', 'KDIJ', 'KAFO', 'KPNA', 'KBZN', 'KWYS', 'KRXE'],
+    ratePerHour: 3,
+  },
   briefing: [
     {
       title: 'Jackson Hole in short',
@@ -194,7 +220,7 @@ export const KJAC: AirportData = {
         'One runway **1/19** (6300 ft / 1920 m, 150 ft wide) at **6451 ft**: thin air, long take-off runs - "runway excursion risk due to density altitude and runway length". Runway **19** is the calm-wind runway and the only one with an **ILS**; runway 1 has RNAV and VOR approaches.',
         'Taxiway **A** runs along the east side the whole length; **A1** (south), **A2**, **A3** and **A4** (north) lead to the runway. **C** forks off A1 to the south ramps - hot spot 1: aircraft sometimes miss A1 and enter the blast pad. Pushbacks from the terminal block A2 now and then.',
         'Departures 19 from **A4** (full length) or A3; departures 1 from **A1** (full length) or A2. Arrivals 19 vacate at A3, A2 or A1; arrivals 1 at A2, A3 or A4.',
-        'The **commercial ramp** (positions 1-11) in front of the terminal takes the airliners and, in the ski season, the business jets; the South GA ramp, the FBO ramp and the de-icing pad north of A (B, B1, B2) are drawn only.',
+        'The **commercial ramp** (positions 1-11) in front of the terminal takes the airliners and, in the ski season, the business jets; light VFR aircraft park at **the FBO** on the South GA ramp (`taxi to the FBO`); the de-icing pad north of A (B, B1, B2) is drawn only.',
         'SIDs: runway 19 **ALPIN5** (south to KICNE, then Big Piney or Idaho Falls), runway 1 **DIVYD2** (RNAV, north-east to DIVYD). Salt Lake Center (133.25) works the departures and arrivals.',
       ],
     },

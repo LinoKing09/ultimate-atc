@@ -58,6 +58,8 @@ function euroscopeStatus(ac: Aircraft): string {
       return 'VAC';
     case 'arrived':
       return 'PARK';
+    case 'vfr':
+      return 'VFR';
     case 'goAround':
       return 'G/A';
     case 'gone':
@@ -117,6 +119,14 @@ export function requestLabel(ac: Aircraft): string {
       return 'HOLD';
     case 'lower':
       return 'DES';
+    case 'vfrEntry':
+      return 'ENTR';
+    case 'vfrJoin':
+      return 'BASE';
+    case 'vfrReport':
+      return 'POS';
+    case 'vfrLeave':
+      return 'LEAV';
     default:
       return '';
   }

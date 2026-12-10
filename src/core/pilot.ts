@@ -25,6 +25,7 @@ import { clearStopBarsFor } from './stopbars';
 import { askToRepeat } from './radioMishaps';
 import { execTowBack, onStartupDone, onTowedBack, planStartProblem, startProblemUnable } from './startProblems';
 import { toSpoken } from './phraseology/speech';
+import { execVfr, isAreaName, resolveArea, standPhrase, vfrDepartureWords, vfrReminder, vfrTaxiCall, vfrTowerCall } from './vfr';
 
 /**
  * AI pilots: execute controller instructions, read them back, and make their
@@ -237,6 +238,12 @@ export function executeTransmission(sim: Simulation, parsedIn: ParsedTransmissio
 let byController = false;
 
 function execute(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
+  // VFR flights: the VFR instructions, and what differs for them in general ones (cleared to land on the downwind,
+  // frequency change approved at the exit point...).
+  if (ac.vfr) {
+    const r = execVfr(sim, ac, c);
+    if (r) return r;
+  }
   switch (c.type) {
     case 'pushback':
       return execPushback(sim, ac, c.facing, c.startup);
@@ -371,6 +378,17 @@ function execute(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
     case 'reportEstablished':
     case 'transition':
       return execRadar(sim, ac, c);
+    case 'vfrEnter':
+    case 'vfrJoin':
+    case 'vfrLeave':
+    case 'vfrReport':
+    case 'extendDownwind':
+    case 'turnBase':
+    case 'orbit':
+    case 'touchAndGo':
+    case 'circuit':
+      // Not a VFR flight (VFR flights are handled above).
+      return { unable: 'say again, we are IFR' };
   }
 }
 
@@ -811,16 +829,17 @@ const LINED_UP_CALL_MAX_S = 180;
 
 function towerCall(sim: Simulation, ac: Aircraft, stationName: string, tel: string): boolean {
   const now = sim.time;
+  if (ac.vfr && vfrTowerCall(sim, ac)) return true;
   // Handed over while still taxiing: first call on the way to the holding point.
   if (ac.phase === 'taxi' && ac.category === 'departure' && ac.routeDestination?.kind === 'holdingPoint' && !ac.towerContact && !ac.lineUpCleared) {
     ac.towerContact = true;
     const far = !!ac.path && ac.path.length - ac.s > 400;
-    call(sim, ac, 'departure', `${stationName}, ${tel}, ${far ? 'taxiing to' : 'approaching'} holding point ${ac.routeDestination.name}, ready for departure${backtrackWords(sim, ac, ac.routeDestination.name)}`);
+    call(sim, ac, 'departure', `${stationName}, ${tel}, ${far ? 'taxiing to' : 'approaching'} holding point ${ac.routeDestination.name}, ready for departure${vfrDepartureWords(sim, ac)}${backtrackWords(sim, ac, ac.routeDestination.name)}`);
     return true;
   }
   if (ac.phase === 'holding' && ac.category === 'departure' && !ac.lineUpCleared && !ac.towerContact && now - (ac.holdingSince ?? now) > 4) {
     ac.towerContact = true;
-    call(sim, ac, 'departure', `${stationName}, ${tel}, holding point ${ac.stoppedAt?.holdingPoint ?? ''}, ready for departure${backtrackWords(sim, ac, ac.stoppedAt?.holdingPoint)}`);
+    call(sim, ac, 'departure', `${stationName}, ${tel}, holding point ${ac.stoppedAt?.holdingPoint ?? ''}, ready for departure${vfrDepartureWords(sim, ac)}${backtrackWords(sim, ac, ac.stoppedAt?.holdingPoint)}`);
     return true;
   }
   // Still waiting at the holding point without an open request (e.g. a take-off refused in a thunderstorm,
@@ -1072,14 +1091,18 @@ function resolveDestination(
       return { route: best.route, dest: { kind: 'deicing', pad: best.name } };
     }
     case 'stand': {
-      const stand = sim.airport.stand(dest.stand);
+      // A parking area without numbered positions ("taxi to apron GA2"): the crew takes its position there, or a
+      // free one.
+      const area = !sim.airport.stand(dest.stand) && isAreaName(sim, dest.stand) ? resolveArea(sim, ac, dest.stand) : undefined;
+      const stand = area ?? sim.airport.stand(dest.stand);
       if (!stand) return { error: `confirm stand ${dest.stand}, we can't find it` };
+      const name = area ? standPhrase(sim, area.id) : `stand ${dest.stand}`;
       // The crew knows from its stand charts whether its aircraft fits the stand - but not
       // whether the stand is free: that it only sees when taxiing in (checkStandAhead).
-      if (stand.maxWingspanM < ac.type.wingspanM) return { error: `stand ${dest.stand} is too small for us` };
+      if (stand.maxWingspanM < ac.type.wingspanM) return { error: `${name} is too small for us` };
       const r = tryRoute(stand.node);
       if (isRouteError(r)) return { error: routeErrorText(r.error, via) };
-      return { route: r, dest };
+      return { route: r, dest: area ? { kind: 'stand', stand: area.id, label: name } : dest };
     }
   }
 }
@@ -1973,7 +1996,8 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
     // Lightning alert (thunderstorm overhead): no ground handling, nobody calls for pushback.
     if (ac.phase === 'parked' && ac.category === 'departure' && now >= pushDue && !apronClosed(sim)) {
       const stand = sim.airport.stand(ac.stand ?? '');
-      if (stand && !stand.pushback) {
+      if (ac.vfr) vfrTaxiCall(sim, ac, stationName, tel);
+      else if (stand && !stand.pushback) {
         call(sim, ac, 'taxi', `${stationName}, ${tel}, stand ${ac.stand}, information ${sim.atisLetterOf(ac)}, request taxi${deiceWords(sim, ac)}`);
       } else {
         call(sim, ac, 'pushback', `${stationName}, ${tel}, stand ${ac.stand}, information ${sim.atisLetterOf(ac)}, request ${sim.rng.chance(0.2) ? 'push and start' : 'pushback'}${ctotWords(sim, ac)}`);
@@ -2049,7 +2073,7 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
     const reminder: Partial<Record<PilotRequest, string>> = {
       pushback: `${stationName}, ${tel}, stand ${ac.stand ?? ''}, request pushback${ctotWords(sim, ac)}`,
       taxi: `${stationName}, ${tel}, ready for taxi${deiceWords(sim, ac)}`,
-      taxiIn: `${stationName}, ${tel}, request taxi to the stand`,
+      taxiIn: `${stationName}, ${tel}, request taxi to ${ac.vfr ? standPhrase(sim, ac.assignedStand) : 'the stand'}`,
       handoff: `${stationName}, ${tel}, ${hpWords(ac)}, ready for departure${backtrackWords(sim, ac, ac.stoppedAt?.holdingPoint ?? (ac.routeDestination?.kind === 'holdingPoint' ? ac.routeDestination.name : undefined))}`,
       crossing: `${stationName}, ${tel}, holding short runway, request crossing`,
       blocked: `${stationName}, ${tel}, still blocked by traffic, request instructions`,
@@ -2068,7 +2092,7 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
     };
     // Datalink requests (DCL) are not repeated by voice.
     if (ac.request === 'clearance' && ac.dcl && sim.systemOn('dcl')) return;
-    const text = reminder[ac.request];
+    const text = (ac.vfr ? vfrReminder(sim, ac) : undefined) ?? reminder[ac.request];
     if (text) call(sim, ac, ac.request, text);
   }
 }

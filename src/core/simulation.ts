@@ -34,6 +34,7 @@ import { altimeterOf, atisDifferences, datisMet, initialMet, lvpConditions, metW
 import { startThunderstorm, updateWeather, windWords, type StormState, type Wind } from './weather';
 import { allowedApproachModes, arrivalEnds, capitalize, defaultRunwayKey, departureEnds, inSector, roleOf, rolesAllowed, runwayEndsOf, runwaySetOf, runwayUseWords, runwayWords, sameRoles, usableAlone, usRunway, type ParallelUse } from './runways';
 import { updateStopBars } from './stopbars';
+import { VfrTraffic } from './vfr';
 
 export type { Density } from './levels';
 
@@ -95,6 +96,11 @@ export interface SimConfig {
    * local time - the density is that of the busy hours. Default: off (the density all day).
    */
   dailyTraffic?: boolean;
+  /**
+   * VFR traffic: light aircraft leaving and entering the control zone via its reporting points, circuit training and
+   * local flights (airports with VFR data, see vfr.ts), between 07 and 20 local. Default: off.
+   */
+  vfrTraffic?: boolean;
   /** Training scenario: traffic mix, more heavies, scheduled events (see scenario.ts). */
   scenario?: ScenarioSetup;
   /**
@@ -188,6 +194,9 @@ export interface Stats {
   weatherGoArounds: number;
   /** Crews that reported an old ATIS letter and left your frequency without the current one. */
   atisNotCorrected: number;
+  /** Tower: VFR flights released from the control zone ("frequency change approved") and touch-and-goes on your frequency. */
+  vfrReleased: number;
+  touchAndGos: number;
   score: number;
 }
 
@@ -285,6 +294,8 @@ export class Simulation {
   /** Terminal airspace of the Approach / Departure position (airports with airspace data only). */
   readonly airspace?: Airspace;
   readonly traffic: TrafficGenerator;
+  /** The VFR traffic of airports with VFR data (generated only with the option, see vfr.ts). */
+  readonly vfr?: VfrTraffic;
   readonly station: StationData;
   /** Stations staffed by the user. */
   /** Stations whose frequency the user is working right now (switchable in the toolbar). */
@@ -363,6 +374,8 @@ export class Simulation {
     curfewMissed: 0,
     weatherGoArounds: 0,
     atisNotCorrected: 0,
+    vfrReleased: 0,
+    touchAndGos: 0,
     score: 0,
   };
 
@@ -429,6 +442,7 @@ export class Simulation {
     this.tower = new TowerAI(this);
     if (config.airport.airspace) this.airspace = new Airspace(config.airport.airspace, this.airport.proj);
     this.traffic = new TrafficGenerator(this);
+    this.vfr = config.airport.vfr ? new VfrTraffic(this) : undefined;
 
     // Wind first; the active runway is the one with the most headwind unless given.
     // Stuttgart: about 60 % of the operations on runway 25 (long-term average, RP Stuttgart noise report).
@@ -645,7 +659,10 @@ export class Simulation {
     updateWind(this);
     updateMet(this);
     updateNight(this);
-    if (this.config.generateTraffic !== false) this.traffic.update();
+    if (this.config.generateTraffic !== false) {
+      this.traffic.update();
+      this.vfr?.update();
+    }
     this.tower.update(dt);
     updateStopBars(this);
     updateRadar(this, dt);
@@ -697,13 +714,13 @@ export class Simulation {
     if (/^all stations\b/i.test(trimmed)) return this.broadcast(trimmed);
     const callsigns = this.radioCallsigns;
     const fixes = this.airspace?.fixNames;
-    let parsed = parseTransmission(trimmed, { callsigns, taxiways: this.airport.taxiwayNames, selected, sids: this.sidNames, fixes, holdingPoints: this.holdingPointNames, apronEntries: this.apronEntryNames });
+    let parsed = parseTransmission(trimmed, { callsigns, taxiways: this.airport.taxiwayNames, selected, sids: this.sidNames, fixes, holdingPoints: this.holdingPointNames, apronEntries: this.apronEntryNames, ...this.vfrParserContext });
     // "Blocked", "station calling, say again" (or "say again" without a callsign right after a blocked transmission).
     if (isBlockedReply(this, trimmed, parsed)) return answerBlocked(this, trimmed);
     // Voice-only operation: without callsign and selection, address the pilot who called last.
     if (!parsed.callsign && opts.fallbackToLastCaller) {
       const last = this.lastCaller();
-      if (last) parsed = parseTransmission(trimmed, { callsigns, taxiways: this.airport.taxiwayNames, selected: last.callsign, sids: this.sidNames, fixes, holdingPoints: this.holdingPointNames, apronEntries: this.apronEntryNames });
+      if (last) parsed = parseTransmission(trimmed, { callsigns, taxiways: this.airport.taxiwayNames, selected: last.callsign, sids: this.sidNames, fixes, holdingPoints: this.holdingPointNames, apronEntries: this.apronEntryNames, ...this.vfrParserContext });
     }
     const vehicle = this.vehicles.find((v) => v.callsign === parsed.callsign);
     if (vehicle) return executeVehicleTransmission(this, vehicle, parsed, trimmed);
@@ -1266,6 +1283,8 @@ export class Simulation {
         ac.radar.heading ??= Math.round(normHeading(ac.heading - this.config.airport.magneticVariation));
       }
       if (ac.radar && ac.phase === 'inbound') continue;
+      // VFR flights rejoin the circuit of the new runway themselves (vfr.ts).
+      if (ac.vfr) continue;
       if (ac.phase === 'approach' && this.distanceToThresholdNm(ac) > 3.5 && !this.isArrivalRunway(ac.runway)) {
         // Under your radar control: back to vectors (heading as now), the approach clearance is void.
         if (ac.radar && ac.frequency === 'APP') {
@@ -1313,6 +1332,20 @@ export class Simulation {
     return (this.holdingPointNameCache ??= new Set([...this.airport.holdingPoints.values()].map((n) => n.holdingPoint!.name.toUpperCase())));
   }
   private holdingPointNameCache?: Set<string>;
+
+  /** VFR reporting points and parking areas (for the parser: "enter control zone via ECHO", "taxi to apron GA2"). */
+  get vfrParserContext(): { vfrPoints?: Set<string>; parkingAreas?: Map<string, string> } {
+    if (!this.vfrContextCache) {
+      const areas = new Map<string, string>();
+      for (const s of this.airport.stands.values()) if (s.area) areas.set(s.area.toUpperCase(), s.phrase ?? `stand ${s.area}`);
+      this.vfrContextCache = {
+        vfrPoints: this.config.airport.vfr ? new Set(this.config.airport.vfr.points.map((p) => p.name.toUpperCase())) : undefined,
+        parkingAreas: areas.size ? areas : undefined,
+      };
+    }
+    return this.vfrContextCache;
+  }
+  private vfrContextCache?: { vfrPoints?: Set<string>; parkingAreas?: Map<string, string> };
 
   /** Apron entries of the airport (for the parser: "taxi to N3"). */
   get apronEntryNames(): Set<string> {

@@ -7,6 +7,7 @@ import { distance, dot, headingVector, projectOnSegment, sub } from '../src/core
 import type { Aircraft } from '../src/core/aircraft';
 import type { TaxiDestination } from '../src/core/phraseology/commands';
 import type { Simulation } from '../src/core/simulation';
+import { pointWord, standPhrase } from '../src/core/vfr';
 
 /**
  * The scripted controller of the soak tests: answers every call on the staffed positions with the shortest
@@ -83,10 +84,13 @@ export function createBot(sim: Simulation): () => void {
       if (!stand) continue;
       const r = previewTaxi(sim, ac, { type: 'taxi', destination: { kind: 'stand', stand }, via: [], holdShort: [], cross: [], turnAround: true });
       if ('error' in r) continue;
-      sim.transmit(`${ac.callsign} turn around, taxi to stand ${stand}`);
+      sim.transmit(`${ac.callsign} turn around, taxi to ${standPhrase(sim, stand)}`);
       return;
     }
   };
+  /** A VFR flight in the circuit: the touch-and-go it wants, or the landing. */
+  const vfrLanding = (ac: Aircraft): string =>
+    ac.vfr?.intention === 'touchAndGo' ? `${ac.callsign} cleared touch and go runway ${ac.vfr.runway}` : `${ac.callsign} runway ${ac.vfr?.runway ?? ac.runway} cleared to land`;
   /** Its way across the runway and on (CROSSING_LOOK_M) meets traffic coming the other way: it waits (at most HEAD_ON_WAIT_S). */
   const crossingIntoTraffic = (ac: Aircraft): boolean => {
     if (!ac.path) return false;
@@ -208,7 +212,7 @@ export function createBot(sim: Simulation): () => void {
           break;
         case 'taxiIn': {
           const stand = standFor(ac);
-          if (stand && canTaxiTo(ac, stand) && !headOn({ kind: 'stand', stand })) say(`${cs} taxi to stand ${stand}`);
+          if (stand && canTaxiTo(ac, stand) && !headOn({ kind: 'stand', stand })) say(`${cs} taxi to ${standPhrase(sim, stand)}`);
           else if (stand && !canTaxiTo(ac, stand)) turnAroundToStand(ac);
           break;
         }
@@ -219,7 +223,7 @@ export function createBot(sim: Simulation): () => void {
           else if (ac.category === 'arrival') {
             // (Facing the wrong way after a wrong turn, say: a tug turns it.)
             const stand = standFor(ac);
-            if (stand && canTaxiTo(ac, stand) && !headOn({ kind: 'stand', stand })) say(`${cs} taxi to stand ${stand}`);
+            if (stand && canTaxiTo(ac, stand) && !headOn({ kind: 'stand', stand })) say(`${cs} taxi to ${standPhrase(sim, stand)}`);
             else if (stand && !canTaxiTo(ac, stand)) turnAroundToStand(ac);
           }
           else if (ac.category === 'departure') say(`${cs} taxi to runway ${sim.departureRunwayOf(ac)}`);
@@ -241,7 +245,22 @@ export function createBot(sim: Simulation): () => void {
           if (ac.frequency !== sim.stationFor('tower')) say(`${cs} contact tower`);
           break;
         case 'landing':
-          say(`${cs} runway ${ac.runway} cleared to land`);
+          say(ac.vfr ? vfrLanding(ac) : `${cs} runway ${ac.runway} cleared to land`);
+          break;
+        // VFR flights (Tower): in via the reporting point (FAA: straight into the pattern), then the circuit as the crew
+        // flies it, touch-and-go or landing on the downwind, the frequency change at the edge of the zone.
+        case 'vfrEntry':
+          if (ac.vfr) say(sim.faa ? `${cs} enter ${ac.vfr.side} downwind runway ${ac.vfr.runway}` : `${cs} enter control zone via ${pointWord(ac.vfr.point).toLowerCase()}`);
+          break;
+        case 'vfrReport':
+          if (ac.vfr) say(ac.vfr.stage === 'circuit' ? vfrLanding(ac) : `${cs} join ${ac.vfr.side} downwind runway ${ac.vfr.runway}`);
+          break;
+        case 'vfrJoin':
+          // "Extended downwind, request base".
+          say(`${cs} turn base now`);
+          break;
+        case 'vfrLeave':
+          say(`${cs} ${sim.faa ? '' : 'squawk VFR, '}frequency change approved`);
           break;
         case 'vacated':
           // Without a Ground of its own (or Ground staffed by the same controller) Tower gives the taxi instruction.
@@ -249,7 +268,7 @@ export function createBot(sim: Simulation): () => void {
             // An arrival - or a departure back to its stand after a rejected take-off - to a stand.
             if (ac.category === 'arrival' || ac.returnToStand) {
               const stand = standFor(ac);
-              if (stand && canTaxiTo(ac, stand) && !headOn({ kind: 'stand', stand })) say(`${cs} taxi to stand ${stand}`);
+              if (stand && canTaxiTo(ac, stand) && !headOn({ kind: 'stand', stand })) say(`${cs} taxi to ${standPhrase(sim, stand)}`);
               else if (stand && !canTaxiTo(ac, stand)) turnAroundToStand(ac);
             } else if (ac.category === 'departure' && !headOn()) say(`${cs} taxi to runway ${sim.departureRunwayOf(ac)}`);
           } else say(`${cs} contact ground`);

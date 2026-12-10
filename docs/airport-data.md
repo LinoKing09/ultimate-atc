@@ -30,6 +30,7 @@ Every airport is described by one `AirportData` object (`src/core/airport/types.
 | `sids`                 | `SidData[]`       | SIDs per runway end, used in generated flight plans and clearances (see [SIDs](#sids)) |
 | `briefing`             | `BriefingSection[]` | Optional airport briefing shown in the help window (see [Airport briefing](#airport-briefing)) |
 | `traffic`              | `AirportTraffic`  | Optional operator mix of the airport (see [Traffic](#traffic))           |
+| `vfr`                  | `VfrData`         | Optional VFR flights: reporting points, circuits, altitudes, control zone (see [VFR flights](#vfr-flights)) |
 | `initialClimbFt`       | number            | Optional initial climb of the SIDs, used in IFR clearances (default 5000 ft) |
 | `systems`              | `SystemId[]`      | Optional: the [systems](systems.md) the airport has (`surveillance`, `rmca`, `catc`, `routing`, `acdm`, `dcl`, `loc`, `gp`). Omitted = all. Missing systems are off and cannot be switched on |
 | `phraseology`          | `'icao'` \| `'faa'` | Optional: `'faa'` for US airports - the FAA forms are understood, pilots answer in US wording, METAR and ATIS in US format (statute miles, altimeter in inches), runways without a leading zero in speech, no start-up approval. Runway designators stay two-digit in the data (`"09"`). Default `'icao'`. See [FAA phraseology](phraseology.md#faa-phraseology-us-airports). KSAN |
@@ -110,6 +111,8 @@ Rules:
   use: 'ga',                // optional: 'airline' (default), 'ga' (business jets first), 'cargo' (cargo airlines first, others only when nothing else is free), 'remote' (overflow: for every flight whose own kind of stand is full, before the cargo stands; also where tows go)
 }
 ```
+
+**Areas without numbered positions** (a general aviation apron, an FBO ramp): give the positions `area` (the name shown in the lists and tags, e.g. `'GA2'`) and `phrase` (how the controller and the pilots name it on the radio: `'apron GA2'`, `'the FBO'`), with internal ids like `GA2/1` ... `GA2/4`. Controllers say `taxi to apron GA2` (also `apron golf alpha 2`) and the simulator picks the position. The VFR flights park only on `use: 'ga'` positions up to 15 m (light aircraft, `maxWingspanM: 12`).
 
 Stand ids are numbers with an optional suffix letter (`14`, `71A`) or a letter followed by digits (`G1`, spoken `stand golf 1`).
 
@@ -246,6 +249,33 @@ traffic: {
 - `standReserve` (optional, small airports): no new departure is placed on the last free stands (this many), and Approach releases an arrival only when a stand is free for it (Memmingen and Sylt: 1). An arrival that still lands without a stand gets one as soon as one becomes free.
 
 The wind at session start comes from `wind` (optional): `{ primaryShare: 0.65, primary: [200, 280], secondary: [20, 100] }` - with that chance from the primary direction range, otherwise from the secondary one (default: the Stuttgart values 0.6 / 220-290° / 040-110°).
+
+## VFR flights
+
+Airports with a `vfr` block get VFR traffic (the option *VFR flights*, see [simulation](simulation.md#vfr-flights)):
+
+```ts
+vfr: {
+  source: '187. DVO LuftVO (reporting points), ...; circuit and zone radius estimated',
+  points: [
+    { name: 'W', pos: { lat: 48.726193, lon: 9.068109 }, landmark: 'Autobahnkreuz Stuttgart (A8 / A81)' },
+    { name: 'S', pos: { lat: 48.620472, lon: 9.225111 }, landmark: 'Aichtal bridge of the B27', use: 'entry' },
+    { name: 'L', pos: { lat: 48.618161, lon: 9.14505 }, landmark: 'Waldenbuch telecommunication tower', use: 'exit', runways: ['25'] },
+  ],
+  circuits: { '25': ['left', 'right'], '07': ['right', 'left'] },  // standard side first
+  circuitAltitudeFt: 2300,
+  maxAltitudeFt: 3000,       // "not above" inside the zone
+  zoneRadiusNm: 8,           // VFR flights leave the scope beyond it
+  airfields: ['EDMA', 'EDTY', 'EDTL'],  // from / to (positions in data/destinations.ts)
+  ratePerHour: 4,            // at the density "medium"; default 4
+  mix: { departures: 3, arrivals: 3, circuits: 2, local: 2 },  // optional, this is the default
+}
+```
+
+- `points`: Germany - the compulsory reporting points of the control zone (a letter, said with the spelling alphabet: `S` = SIERRA), at the landmark named in the DVO LuftVO; FAA airports have no published points - use the directions the flights come from (`NORTH`, `SOUTH`, `WEST`) at about the distance of their first call. `use`: `entry`, `exit` or both (default); `runways`: only while one of these runway ends is in use; `approximate: true` where the position is estimated. Never invent designators: if the chart has none, use directions.
+- `circuits`: per runway end the standard side of the traffic circuit first, then the side the controller may give.
+- The airport needs general aviation positions (`use: 'ga'`, see [areas without numbered positions](#stands)) for the departures and arrivals, and the `airfields` in `data/destinations.ts`.
+- Mark the sources and estimates in `source`, the `dataNotice` and `docs/airports/<ICAO>.md`.
 
 ## Data checks
 

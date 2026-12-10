@@ -109,9 +109,9 @@ const GONE_BEYOND_NM = 1.5;
 const EXTENDED_ASK_M = 2 * M_PER_NM;
 /** ... and turns base on its own here (m). */
 const EXTENDED_MAX_M = 4 * M_PER_NM;
-/** The AI Tower keeps a VFR flight on the downwind while an IFR arrival lands less than this before (s) ... */
+/** The AI Tower keeps a VFR flight on the downwind while it would land less than this before an IFR arrival (s) ... */
 const AI_GAP_BEFORE_S = 60;
-/** ... or less than this after (s) the VFR flight would. */
+/** ... or less than this after one (s; wake turbulence behind the airliner). */
 const AI_GAP_AFTER_S = 90;
 /** The simulator Tower keeps a VFR flight in the circuit this far (seconds) behind a VFR flight landing ahead. */
 const AI_VFR_GAP_S = 75;

@@ -306,6 +306,40 @@ A follow-me only drives onto the taxiways after your `proceed`; the aircraft wai
 
 A wrong runway is queried: `confirm runway 07, we are departing runway 25`. A departure with a CTOT that is not due yet still takes off when cleared (as a real crew would; slot compliance is the controller's job): the take-off counts as a slot violation. The take-off menu warns `CTOT: not before 1430!`.
 
+### VFR flights (Tower)
+
+At airports with VFR data (Stuttgart; Jackson Hole with the FAA forms below) and with the option **VFR flights** on, light aircraft fly by sight between 07:00 and 20:00 local time. They enter and leave the control zone via the **reporting points** (Stuttgart: the compulsory reporting points W, E, S, L, O - said with the spelling alphabet, `sierra` = S) and fly the **traffic circuit** (Stuttgart: south of the runway - left-hand for 25, right-hand for 07). Callsigns are registrations (`DEABC`, said as written).
+
+| You say | Effect |
+| ------- | ------ |
+| `enter control zone via sierra [, not above 3000 feet] [, report sierra]` / `cleared to enter the control zone via sierra` | Entry clearance for an arrival (or a local flight coming back) outside the zone. Without it the crew orbits right before the point. With `not above` it stays at or below that altitude. An unknown point: `unable, we don't know reporting point X`. |
+| `join left downwind runway 25` / `join right-hand downwind runway 07` / `join base runway 25` / `make straight-in [approach] runway 25` | How to join the circuit (without a side: the standard side of the runway). Also the answer to the report at the point. To a flight already on the downwind, `join base` turns it onto base now. A departure leaving the zone: `unable, we are leaving the control zone`. |
+| `report downwind` / `report base` / `report final` / `report sierra` | Asks for a position report. On the downwind every flight reports anyway, with its intention: `DEABC, downwind runway 25, for full stop landing` (or `for touch and go`). |
+| `extend downwind [, I will call your base]` | No base turn until you say so; 2 NM beyond the threshold the crew asks `extended downwind runway 25, request base`, at 4 NM it turns by itself. On base already: `unable, we are already on base`. |
+| `turn base now` | The base turn at once (on the downwind). |
+| `number 2, follow the Cessna on downwind` / `number 2, follow DEXYZ` / `follow the A320 on final` | Follow the traffic landing ahead - by callsign or by type (`cessna`, `piper`, `diamond`, `cirrus`, an ICAO type): the crew turns base behind it (`traffic in sight, number 2`). Nothing ahead: `negative contact, say again the traffic`. |
+| `cleared touch and go runway 25` / `[runway 25,] cleared for the option` | Touch-and-go: it lands, rolls on and takes off into the next circuit (+3 points). Without it a circuit flight that wanted a touch-and-go goes around at the end of the final. |
+| `[wind ...,] runway 25, cleared to land` | A full stop landing (a circuit flight with circuits left reads back `..., full stop`). Without a clearance the crew goes around into the circuit (`going around, no landing clearance received`). |
+| `make one orbit right` / `orbit left` / `make right-hand circuits [runway 07]` | A 360-degree turn for spacing / the circuit side. |
+| `leave control zone via whiskey` | A departure or local flight: the exit point (a circuit flight: `negative, we stay in the circuit`). |
+| `squawk VFR, frequency change approved` (or `squawk 7000, ...`) | At the edge of the zone a departure asks `DEFGH, WHISKEY, leaving the control zone, request frequency change`: release it (+5 points). `squawk VFR` is 7000 (FAA: 1200). Without the release it leaves on your frequency (-5). |
+| `contact ground` | After landing (`runway 25 vacated via E`): Ground taxies it to the general aviation apron. |
+
+**Ground:** light aircraft park on aprons without numbered positions - the controller names the area (`taxi to apron GA2 [via N]`, also `apron golf alpha 2`; Jackson Hole `taxi to the FBO`) and the simulator picks the position. VFR departures call for taxi with their plan: `Stuttgart Ground, DEFGH, Piper Archer, apron GA2, information Q, VFR to Lahr via WHISKEY, request taxi` (`request taxi for circuits`, `VFR local flight via ECHO, request taxi`). There is no clearance and no start-up approval.
+
+**Pilot calls (Tower):**
+
+| Situation | Example |
+| --------- | ------- |
+| Arrival outside the zone | `Stuttgart Tower, DEABC, Cessna 172, VFR from Schwaebisch Hall, 3 minutes before SIERRA, 2500 feet, information Q, request to enter control zone for landing` |
+| At the point (when asked to report it) | `DEABC, SIERRA` |
+| On the downwind | `DEABC, downwind runway 25, for full stop landing` / `..., for touch and go` |
+| On final without a clearance | `DEABC, final runway 25` (`..., touch and go`) |
+| Far out on the extended downwind | `DEABC, extended downwind runway 25, request base` |
+| Ready at the holding point | `Stuttgart Tower, DEXYZ, holding point A, ready for departure, for circuits` / `..., ready for departure, via WHISKEY` |
+| At the exit point | `DEFGH, WHISKEY, leaving the control zone, request frequency change` |
+| Vacated | `DEABC, runway 25 vacated via E`; reminder `..., runway vacated, request taxi to apron GA2` |
+
 ### Approach / Departure (radar)
 
 *Prototype, Stuttgart.* Only to aircraft on your radar frequency (Langen Radar). Headings are magnetic, three digits.
@@ -552,6 +586,19 @@ At US airports (`phraseology: 'faa'` in the airport data, so far San Diego KSAN)
 
 **Runways** are written and said without a leading zero ("runway 9"); typing `runway 09` works too.
 
+**VFR (Jackson Hole):** in Class D airspace there is no entry clearance - two-way radio contact is enough, and the controller says how to enter the pattern. There are no published reporting points: the crews report a direction and distance (`NORTH`, `SOUTH`, `WEST`).
+
+| You say | Meaning |
+| ------- | ------- |
+| `enter left downwind runway 19` / `enter right base runway 19` / `make straight-in runway 19` | How to enter the traffic pattern |
+| `report midfield left downwind` / `report two mile final` | Position reports |
+| `make left closed traffic [runway 19]` / `make a right three sixty` | Pattern work / a 360 for spacing |
+| `runway 19, cleared for the option` / `cleared touch and go` | Touch-and-go (in the simulator the option is a touch-and-go) |
+| `left turn southbound approved` / `right turn to the west approved` / `southbound departure approved` | Departure direction |
+| `frequency change approved` / `squawk VFR` | Release at the edge of the Class D; the VFR code is 1200 |
+
+The pilots: `Jackson Tower, N123AB, Cessna 172, 10 miles south, 8500 feet, with information K, landing`, `N123AB, midfield left downwind runway 19, full stop`, `N123AB, leaving the Class Delta to the south, request frequency change`; on the ground `Jackson Ground, N123AB, Cessna 172, at the FBO, with information K, VFR to Idaho Falls, departure to the west, request taxi`.
+
 **What the pilots say differently** (the same calls as elsewhere, in US wording):
 
 | ICAO wording | FAA wording |
@@ -578,4 +625,5 @@ At US airports (`phraseology: 'faa'` in the airport data, so far San Diego KSAN)
 - Clearance amendments in parts (`climb amended ...`) - give the full clearance again.
 - Radar: turns by degrees (`turn left by 20 degrees`), `expedite descent`, `when ready descend`, `cleared via <STAR>`, `resume own navigation`, `descend via` constraints, traffic information, `squawk ident`, the Director position.
 - Non-English phraseology (German "Rollkontrolle" phrases).
+- VFR: transit flights through the control zone, special VFR, a number of circuits (`make two more circuits`), stop-and-go, traffic information to VFR flights.
 - FAA: progressive taxi, `monitor` hand-offs without a call, and US runway designators in the flight strips and menus (they keep "09"; the toolbar, the ATIS and the pilots say "9").

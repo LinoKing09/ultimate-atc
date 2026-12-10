@@ -83,7 +83,7 @@ describe.skipIf(!RUN)('soak', () => {
       for (const runway of runways) {
         for (const positions of setups) {
           for (let seed = 1; seed <= SEEDS; seed++) {
-            const sim = new Simulation({ airport, position: positions[0], positions, runway, density: DENSITY, seed, events: true, eventLevel: EVENT_LEVEL, scenario: { heavyLevel: seed % 3 === 0 ? 3 : 0 }, crewMistakes: true, radioMishaps: true, startTime: startTime(airport.timeZone, seed) });
+            const sim = new Simulation({ airport, position: positions[0], positions, runway, density: DENSITY, seed, events: true, eventLevel: EVENT_LEVEL, scenario: { heavyLevel: seed % 3 === 0 ? 3 : 0 }, crewMistakes: true, radioMishaps: true, vfrTraffic: true, startTime: startTime(airport.timeZone, seed) });
             const groundBot = createBot(sim);
             const radarBot = positions.includes('APP') ? createRadarBot(sim) : undefined;
             const bot = () => {
@@ -105,6 +105,10 @@ describe.skipIf(!RUN)('soak', () => {
                 // (in a hold for good). One cleared for the approach is on its way (also after a go-around and a transition).
                 if (!ac.onGround && ac.radar && !ac.radar.approach && !ac.radar.missedApproach && ac.phase === 'inbound' && ac.category === 'arrival' && sim.time - ac.spawnedAt > AIRBORNE_STUCK_S && !stuck.has(ac.callsign)) {
                   stuck.set(ac.callsign, `${ac.callsign} (arrival, ${ac.phase}, ${ac.frequency}) airborne for ${Math.round((sim.time - ac.spawnedAt) / 60)} min`);
+                }
+                // A VFR arrival still outside the control zone after 45 minutes (orbiting before its point for good).
+                if (!ac.onGround && ac.vfr && ac.phase === 'vfr' && ac.vfr.stage === 'inbound' && sim.time - ac.spawnedAt > AIRBORNE_STUCK_S && !stuck.has(ac.callsign)) {
+                  stuck.set(ac.callsign, `${ac.callsign} (VFR ${ac.vfr.kind}, ${ac.frequency}) outside the zone for ${Math.round((sim.time - ac.spawnedAt) / 60)} min`);
                 }
                 if (!ac.onGround || ac.phase === 'arrived' || ac.phase === 'gone') continue;
                 const m = moved.get(ac.callsign);

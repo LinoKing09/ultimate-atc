@@ -31,6 +31,7 @@ The simulator shows a condensed version of this page as the **airport briefing**
 | SIDs | Designators from a public chart index (2026) and the VATSIM Germany vSID configuration; destination restrictions and the radar sectors from the VATSIM Germany Delivery SOP; exit fix positions from public waypoint lists |
 | Frequencies | VATSIM Germany station data (`datahub`, matching the AIP values used before); ATIS from the VATSIM Germany vATIS profile |
 | Magnetic variation | NOAA World Magnetic Model (October 2026) |
+| VFR reporting points, general aviation apron GA2 | The compulsory reporting points of the control zone and their landmarks from the 187th DVO LuftVO (the German regulation on the control zones); coordinates of the landmarks after Wikipedia; the use of L (runway 25) and O (runway 07) and apron GA2 for aircraft below 2000 kg from the [VATSIM Germany knowledge base (Stuttgart)](https://knowledgebase.vatsim-germany.org/books/airports-langen-fir-edgg/page/general-4ph). The circuit, its altitude, the zone radius and the four GA2 positions are estimates - see [VFR flights](#vfr-flights) |
 
 The geometry was **digitised by hand**. Positions were measured on the charts, using the 3345 m runway as scale and the 300 m displaced threshold as a check, and converted into the simulator's runway-aligned frame. The accuracy is roughly ±10 m. Only facts are used (topology, designators, approximate positions); no chart graphics are reproduced or distributed.
 
@@ -38,7 +39,7 @@ The geometry was **digitised by hand**. Positions were measured on the charts, u
 
 **Simplified or not modelled:**
 
-- the run-up areas, the general aviation apron (GAT exits 1-3; drawn, no stands), the US Army airfield (its aprons drawn from OpenStreetMap, not used), helipads and helicopter routes,
+- the run-up areas, the general aviation apron (GAT exits 1-3; drawn - only four estimated positions on GA2 for the VFR flights, reached from N), the US Army airfield (its aprons drawn from OpenStreetMap, not used), helipads and helicopter routes,
 - on Apron South (layout since AIRAC 2512) the small stands 300-303 and the new 105-107 between 206 and 207 (the simulator has 100-104, 206 and 207),
 - while a de-icing pad is in use, the real operation closes S next to it (I-H for DP1 / DP2, H-F for DP3 / DP4); the simulator does not,
 - the intersection geometry inside the "circle" (the hot spot west of N/S, chart note 1), reduced to one junction node,
@@ -225,6 +226,22 @@ About 85% of arrivals vacate to the north. On runway 25 the others vacate to the
 **Alternative positions block their neighbours** (wingtip clearance, see [simulation model](../simulation.md)): a wide-body on 71A blocks 71 and 72 (and an aircraft on 71 or 72 blocks 71A), likewise 74A with 74/75, 9A with 9, 24A with 24 and 25, 26A with 25 and 26, 28A with 28. Narrow-bodies use them only when nothing else is free.
 
 Departures on drive-through stands don't need a pushback: they call `request taxi` and leave forwards. The stand allocation prefers Apron North; business jets go to stands 60-65. Apron South is only used when Apron North is full, but you can taxi any aircraft there.
+
+### VFR flights
+
+With the option *VFR flights* (see [simulation](../simulation.md#vfr-flights)) light aircraft fly VFR at Stuttgart (`vfr` in `edds.ts`, 4 flights per hour at the density *medium*):
+
+| Point | Spoken | Landmark | Use |
+| ----- | ------ | -------- | --- |
+| W | WHISKEY | Autobahnkreuz Stuttgart (A8 / A81) | entry and exit |
+| E | ECHO | between the Stuttgart TV tower and the Frauenkopf telecommunication tower (position estimated) | entry and exit |
+| S | SIERRA | Aichtal bridge of the B27 | entry |
+| L | LIMA | Waldenbuch telecommunication tower | exit, runway 25 |
+| O | OSCAR | Neckar bridge west of Nürtingen (position estimated) | exit, runway 07 |
+
+- **Circuit**: no VFR circuit is published for Stuttgart. The simulator flies it south of the runway, away from the terminals and the city - **left-hand for 25, right-hand for 07** (the other side when the controller says so) - at **2300 ft** (about 1000 ft above the field); inside the zone VFR flights stay at or below **3000 ft**. The control zone is modelled as a circle of **8 NM** (the real zone has an irregular shape). All estimates.
+- **Parking**: apron **GA2** (`taxi to apron GA2`), four positions in the drawn general aviation area east of the GAT, reached from N; their ids `GA2/1`-`GA2/4` are internal - lists and tags show `GA2`.
+- **Airfields** the flights come from and go to: Augsburg (EDMA), Donaueschingen (EDTD), Schwäbisch Hall (EDTY), Hahnweide (EDST), Karlsruhe/Baden-Baden (EDSB), Friedrichshafen (EDNY), Mannheim (EDFM), Freiburg (EDTF), Mengen (EDTM), Leutkirch (EDNL), Lahr (EDTL). Departures leave via the exit point towards their airfield.
 
 ## SIDs
 

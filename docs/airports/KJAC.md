@@ -23,12 +23,13 @@ The only commercial airport inside a US national park, at 6451 ft between the Te
 | Runway ends and elevations, declared distances, frequencies, approaches, remarks | FAA NASR airport data, cycle 2611 (public domain) |
 | Taxiway designators, hot spot, aprons, de-icing pad | FAA airport diagram AL-504 and hot spot list, cycle 2611 (public domain) |
 | SIDs | FAA departure procedures ALPIN FIVE, DIVYD TWO (RNAV), GEYSER SIX and TETON THREE (obstacle), cycle 2611 (public domain) |
+| VFR flights | Left traffic for both runways and the traffic pattern altitude (1000 ft above the field) from the FAA chart supplement, as given by [AOPA](https://www.aopa.org/destinations/airports/KJAC) and [airportguide.com](https://airportguide.com/airport/info/JAC); the directions NORTH / SOUTH / WEST and the four FBO positions are estimates - see [VFR flights](#vfr-flights) |
 | Traffic | Jackson Hole Airport route network (Wikipedia); operator shares, the business jet share and the destinations are estimates; the traffic by time of day is an estimated profile (*Mountain resort*, see [simulation model](../simulation.md#traffic-generation)) |
 
 **Simplified, estimated or not modelled:**
 
 - the **holding points** carry the names of their taxiways (US airports name none): A1, A2, A3, A4. **C** forks off A1 between the runway and the holding position line (hot spot 1: aircraft sometimes miss A1 and enter the blast pad) and is linked to the A1 holding point. A2 and A3 meet the runway at right angles with a fillet to either side; OpenStreetMap maps each fillet as a way of its own - the simulator leads straight from the holding point to the runway between them and draws the fillets; an arrival vacating there takes the fillet towards its stand (both lead on to A behind the holding position line); A2 also meets A head-on (the paved T junction between the fillets, which OpenStreetMap leaves out: drawn by hand), right where the lane of ramp position 7 leaves A - an arrival for positions 6-8 vacates straight towards the ramp,
-- the **parking positions** are the eleven of OpenStreetMap (1-11 along taxiway A, about 45 m apart: up to code C); no parking positions are published. The **South GA ramp** and the **FBO ramp** (part of the one apron area OpenStreetMap calls "Commercial Ramp") are drawn, without parking positions: business jets park on 1-11,
+- the **parking positions** are the eleven of OpenStreetMap (1-11 along taxiway A, about 45 m apart: up to code C); no parking positions are published. The **South GA ramp** and the **FBO ramp** (part of the one apron area OpenStreetMap calls "Commercial Ramp") are drawn, without parking positions except four estimated ones at **the FBO** for the VFR flights: business jets park on 1-11,
 - the **de-icing pad** at the north end of A (B, B1, B2 around it) is drawn, not used; its links to A are drawn too,
 - one **Ground** position: clearance delivery and ground control share 124.55, so Jackson Ground gives the clearances. **Salt Lake Center** (133.25, Jackson RCAG) works the departures and arrivals,
 - the **voluntary noise curfew** of the airport (no landings or take-offs 21:30-07:00 local, for all aircraft; [Jackson Hole Airport](https://www.jacksonholeairport.com/noise/)) is applied with the night flying restrictions of a scenario - the operators keep to it, the messages say it is voluntary; the **tower hours** are the same (0700-2130 local; class E / CTAF outside them): the simulator has no traffic outside them only with the night rules or the traffic by time of day,
@@ -65,6 +66,17 @@ Runway 19 is the calm-wind runway and the only one with an ILS (estimate: 75 % o
 | **C** | Off A1 to the south ramps (hot spot 1) |
 | **D** | From A to the South GA ramp |
 | **B**, **B1**, **B2** | Around the de-icing pad at the north end (drawn) |
+
+## VFR flights
+
+With the option *VFR flights* (see [simulation](../simulation.md#vfr-flights)) light aircraft fly VFR at Jackson Hole (3 flights per hour at the density *medium*), with the FAA forms (see [phraseology](../phraseology.md#faa-phraseology-us-airports)):
+
+- **Class D, no entry clearance**: arrivals call `Jackson Tower, N123AB, Cessna 172, 10 miles south, 8500 feet, with information K, landing`; the controller says how to enter the pattern (`enter left downwind runway 19`).
+- **No published reporting points**: the flights come from and leave to the directions **NORTH** (the Snake River valley towards Moran), **SOUTH** (the town of Jackson) and **WEST** (Teton Pass) - approximate positions at about the distance of their first call.
+- **Pattern**: left traffic for both runways at **7450 ft** (1000 ft above the field), at most **8500 ft** inside the Class D, modelled as a circle of **5 NM**.
+- **Parking**: **the FBO** on the South GA ramp (`taxi to the FBO`), four estimated positions (internal ids `FBO/1`-`FBO/4`).
+- **Airfields**: Idaho Falls, Rock Springs, Cody, Driggs, Afton, Pinedale, Bozeman, West Yellowstone, Rexburg.
+- VFR squawk **1200**.
 
 ## Procedures
 

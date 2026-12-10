@@ -2,13 +2,14 @@
 
 # Tutorials
 
-A tutorial is a guided first session for one position: a fixed, calm traffic situation, explained step by step. Start one in the **Connect** dialog with the buttons next to **Tutorial** (*Delivery*, *Ground*, *Tower*, *Approach*).
+A tutorial is a guided first session for one position: a fixed, calm traffic situation, explained step by step. Start one in the **Connect** dialog with the buttons next to **Tutorial** (*Delivery*, *Ground*, *Tower*, *Approach*, *VFR*).
 
 - [How a tutorial works](#how-a-tutorial-works)
 - [Delivery](#delivery)
 - [Ground](#ground)
 - [Tower](#tower)
 - [Approach (radar)](#approach-radar)
+- [VFR](#vfr)
 - [After the tutorial](#after-the-tutorial)
 - [For developers](#for-developers)
 
@@ -16,7 +17,7 @@ A tutorial is a guided first session for one position: a fixed, calm traffic sit
 
 ## How a tutorial works
 
-- The session is always the same: EDDS, **runway 25**, wind **250/08**, no random traffic, no special events, no random readback errors. The positions you don't staff are run by the simulator, as in a normal session.
+- The session is always the same: EDDS, **runway 25**, wind **250/08**, no random traffic, no special events, no random readback errors (the VFR lesson starts at 10:00 local time, with VFR flights on). The positions you don't staff are run by the simulator, as in a normal session.
 - The **tutorial panel** (bottom left of the scope; in mobile mode above the quick-action bar) shows the current step: what to do and why, and the **example instruction**.
   - **Show me** selects the aircraft of the step, centres the scope on it and puts the example into the command line. Send it with **Enter** or **SEND** - or use the aircraft menu or the quick-action bar instead.
   - Some steps are done **on the scope** instead of the radio (radar: assume a track Center offers, start the hand-over of a track); the text says where to click, and the button selects the aircraft.
@@ -97,6 +98,26 @@ Position: Stuttgart Approach / Departure, **Langen Radar 125.050**, on the radar
 | The quick way: a transition | CFG1753 from Antalya over TEKSI: assume it |
 | Cleared via the transition | `identified, descend altitude 5000 feet, cleared ILS approach runway 25` - it flies the TEKSI 25 transition by itself |
 | Well done | 6 NM on final, speed control, holdings, direct-to, STCA and MSAW |
+
+## VFR
+
+Position: Stuttgart Tower 118.805 with **VFR flights** (Ground and Delivery by the simulator), 10:00 local time. About 40 minutes of simulation (use 2x / 4x while the aircraft fly): an arrival, a circuit training flight and a departure, one after the other.
+
+| Step | You learn |
+| ---- | --------- |
+| VFR flights at Stuttgart | Reporting points (the diamonds: SIERRA, WHISKEY, ECHO, LIMA, OSCAR) and the circuit (dashed, south of the runway) |
+| A VFR arrival calls | DEABC, a Cessna 172, south of SIERRA: who, type, from where, position, altitude, ATIS letter, request |
+| Entry clearance | `DEABC enter control zone via sierra, not above 3000 feet, report sierra` - without it the aircraft orbits before the point |
+| Join the circuit | At SIERRA: `join left downwind runway 25, report downwind` |
+| Landing clearance | On the downwind (`for full stop landing`): `wind 250 degrees 8 knots, runway 25, cleared to land` |
+| Vacated: to Ground | `contact ground 118.605` - Ground taxies it to apron GA2 |
+| Circuit training | DEXYZ `ready for departure, for circuits`: take-off clearance |
+| Touch-and-go | On the downwind (`for touch and go`): `cleared touch and go runway 25` |
+| The last circuit | `for full stop landing`: cleared to land; sequencing with `extend downwind`, `turn base now`, `number 2, follow ...`, `orbit right` |
+| Vacated: to Ground | `contact ground 118.605` |
+| A VFR departure | DEFGH, a Piper, `ready for departure, via WHISKEY`: take-off clearance |
+| Leaving the control zone | At WHISKEY (`leaving the control zone, request frequency change`): `squawk VFR, frequency change approved` |
+| Well done | Straight-in, right-hand downwind, other reports, other exit points, circuit side; the option in the settings |
 
 ## After the tutorial
 

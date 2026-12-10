@@ -11,8 +11,10 @@ Terms used in the simulator and in this documentation. Real-world terms are expl
 | **Altimeter** | US name of the QNH, in inches of mercury: "altimeter 2992" (= 1013 hPa). Used at US airports (San Diego). |
 | **ATIS** | Automatic Terminal Information Service: recorded broadcast with runway, wind, QNH and approach procedure, identified by a letter (information R). |
 | **CATC** | Conflicting ATC clearances: the A-SMGCS alert for clearances that conflict; in the simulator, taxi routes that meet head-on. |
+| **Circuit** | The traffic circuit (US: traffic pattern) VFR flights fly beside the runway: upwind, crosswind, downwind (parallel to the runway, against the landing direction), base and final - left-hand or right-hand by the direction of the turns. See [VFR flights](simulation.md#vfr-flights). |
 | **Clearance limit** | The point an aircraft is cleared to and must not pass: the destination of a taxi instruction or a hold-short point; in an IFR clearance, the destination airport. |
 | **Combined position** | One controller staffing several positions at once (for example Delivery + Ground). |
+| **Control zone** | Controlled airspace around an aerodrome from the ground up (CTR; US: Class D surface area): VFR flights need Tower's clearance (US: two-way radio contact) to enter it. |
 | **CTOT** | Calculated take-off time: an ATFM slot from the Network Manager; take-off from CTOT -5 to +10 minutes. |
 | **DCL** | Departure clearance by datalink instead of voice. |
 | **Deadlock** | Two (or more) aircraft that block each other so that none of them can move on by itself - typically two aircraft nose to nose on a taxiway (**head-on**) or each waiting for the other at an intersection. Since 0.8 crews who see opposite traffic in time stop short of the junction between them and ask, so that one can turn off there. Otherwise the pilots report it after 60 s (`we have opposite traffic ahead, request instructions`); only the controller can resolve it (re-route one, *Resolve conflict*, a tug). See [simulation model](simulation.md#pilot-see-and-avoid). |
@@ -31,6 +33,7 @@ Terms used in the simulator and in this documentation. Real-world terms are expl
 | **PDC** | Pre-departure clearance: the US datalink clearance (DCL elsewhere). |
 | **Proceed** | The instruction word for vehicles ("Follow-me 1, proceed to DCEEO via N, F"); aircraft get "taxi". |
 | **Radio discipline** | Only one station talks at a time; after an instruction the addressed station reads back before anyone else calls. |
+| **Reporting point** | A point on the ground (a motorway junction, a bridge, a tower) where VFR flights enter and leave the control zone, named with a letter (`S` = SIERRA). |
 | **RMCA** | Runway monitoring and conflict alerting: A-SMGCS alert for aircraft approaching an occupied runway. |
 | **RNP approach** | Approach with satellite navigation (no ILS needed). |
 | **SID** | Standard instrument departure: the published departure route from the runway to the first fix (exit fix) of the flight plan. The simulator uses the real designators; each flight plan goes via the exit fix towards its destination. |
@@ -39,7 +42,9 @@ Terms used in the simulator and in this documentation. Real-world terms are expl
 | **STAR** | Standard arrival route from the entry fix to the IAF. The simulator flies it as a direct line. |
 | **STCA** | Short-term conflict alert: the radar alert for two aircraft that are, or within a minute will be, closer than 3 NM and 1000 ft. |
 | **Transition level / altitude** | Below the transition altitude (Stuttgart 5000 ft) levels are altitudes on QNH, from the transition level (FL60 or FL70 by the QNH) flight levels. Levels in between are not assigned. |
+| **Touch-and-go** | A landing in which the aircraft does not stop but takes off again at once - circuit training. "Cleared for the option" (US) leaves it to the pilot: touch-and-go, stop-and-go or full stop. |
 | **Tow** | Moving an aircraft without its own engines by a tug, e.g. from a contact stand to a remote stand. The tug driver talks to Ground: "request tow ... from stand 14 to stand 45" - "tow approved via ...". |
 | **TOBT** | Target off-block time: when the airline expects the aircraft to be ready (the simulator's ready time). |
 | **TSAT** | Target start-up approval time from the A-CDM pre-departure sequencer; start-up is approved at the TSAT. |
 | **Tug** | Towing vehicle: pushes aircraft off the stand, and turns an airliner around when it is stuck (5-10 minutes in the simulator). |
+| **VFR** | Visual flight rules: flying by sight, not on an instrument procedure - here light aircraft entering the control zone via reporting points and flying the circuit (as opposed to the IFR airliners). VFR squawk 7000 (US 1200). |

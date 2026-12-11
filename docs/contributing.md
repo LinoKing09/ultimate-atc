@@ -13,6 +13,7 @@
    npm test
    npm run build
    ```
+   Every test has a 30 s time limit (`testTimeout` in `vite.config.ts`; the simulation tests run up to three times slower on the GitHub runners, and the Pages deployment runs `npm test` too). A test that needs longer gives its own limit.
 5. Open a pull request. CI runs the same checks.
 
 ## Documentation rules

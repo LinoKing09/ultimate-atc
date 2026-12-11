@@ -51,6 +51,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Fixed
 
+- Tests: every test gets a 30 s time limit (`testTimeout`). The deployment to GitHub Pages runs the tests too, and on its slower runner a one-hour simulation test without its own limit took more than the default 5 s - the deployment failed, so the site (and the maintenance notice) stayed at the old version.
 - A wrong turn caught in time: a crew that got a new route before it noticed its wrong turn reported that wrong turn at the end of the new route instead of parking or reporting at the holding point (it stayed there, asking for instructions). A new route now replaces the wrong turn.
 - The simulator's Tower now resolves head-on conflicts of aircraft taxiing on its frequency (as the AI Ground does on its own): a departure handed over on the way to the holding point that turned back to its stand with a medical emergency stood nose to nose with the next departure for good (Stuttgart, you on Approach).
 - A crew still in the air answers `contact ground` with `confirm contact Ground, we are still airborne` instead of leaving the Tower frequency before landing.

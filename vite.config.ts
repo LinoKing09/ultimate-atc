@@ -18,5 +18,8 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     setupFiles: ['tests/setup.ts'],
+    // The simulation tests run up to three times slower on the GitHub runners than locally: no test may fail on the
+    // default 5 s there (tests that need more give their own limit).
+    testTimeout: 30_000,
   },
 });

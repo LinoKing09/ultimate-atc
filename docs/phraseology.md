@@ -178,6 +178,7 @@ If the route is impossible, the pilot replies `unable to follow route via S, say
 
 - at a runway holding point (there is room to turn), and
 - when the aircraft has been **stuck** for over 30 seconds (blocked by other traffic): a route that needs a turn is accepted, the pilot reads it back with `we need a tug to turn around, expect about 7 minutes`, and starts taxiing 5-10 minutes later. Use this to solve a [deadlock](glossary.md) when there is no junction left to turn off (the *Resolve conflict* menu offers it).
+- when it stopped short of a [blocked taxiway](simulation.md#special-events) (special event): with no way round ahead it asks for the tug itself.
 
 **Turning around on purpose**: `turn around, taxi to stand 208` (or `taxi to stand 208, turn around`) - the route starts the other way round. An airliner needs a tug for it (`... we need a tug to turn around, expect about 7 minutes`), a smaller aircraft turns on the spot. *Resolve conflict* uses it when an aircraft can only get out of a conflict by turning around; without it the crew would take a route forwards that leads back into the conflict.
 
@@ -506,7 +507,7 @@ Pilots on your frequency call on their own:
 | Opposite traffic seen in time (stops short of a junction) | `Lufthansa 5AB, opposite traffic on taxiway N, Eurowings 7TK, holding short of G, request instructions` |
 | Head-on with other traffic for over a minute            | `Lufthansa 5AB, we have opposite traffic ahead, EWG7TK, request instructions`          |
 | Took a wrong turn (option crew mistakes, with special events) | `Lufthansa 5AB, sorry, we turned onto taxiway H by mistake, holding on H, request instructions` - give a new taxi instruction |
-| Taxiway blocked ahead (special event), stopped short of it | `Lufthansa 5AB, a fuel spill on taxiway H ahead, holding position, request new taxi instructions` - give a route round it; a `via` list through the closed stretch gets `Unable, taxiway H closed between N and M, Lufthansa 5AB` |
+| Taxiway blocked ahead (special event), stopped short of it | `Lufthansa 5AB, a fuel spill on taxiway H ahead, holding position, request new taxi instructions` - give a route round it (with no way round ahead: `..., holding position, no way round ahead, request turn around with a tug and new taxi instructions` - a route that needs the turn is accepted, read back with `we need a tug to turn around`); a `via` list through the closed stretch gets `Unable, taxiway H closed between N and M, Lufthansa 5AB` |
 | Stopped for over a minute behind an aircraft that waits for instructions (for example at a vacate point) | `Lufthansa 5AB, we are blocked by Eurowings 7TK, waiting on the taxiway ahead, request instructions` |
 | Departure on Tower frequency stuck short of the holding point and far from it | `Stuttgart Ground, Lufthansa 5AB, Tower sent us back to you, we are short of the holding point, request taxi` |
 | Held short of a taxiway for over two minutes            | `Lufthansa 5AB, holding short of D, request to continue`                               |

@@ -141,9 +141,10 @@ describe.skipIf(!RUN)('soak', () => {
         }
       }
       const n = sum.n;
+      const hours = n * (LENGTH_S / 3600);
       rows.push(
-        `${airport.icao} SUMMARY (${n} sessions of 1 h): departures airborne ${(sum.dep / n).toFixed(1)}/h, arrivals parked ${(sum.arr / n).toFixed(1)}/h, collisions ${sum.coll}, ` +
-          `incursions ${sum.inc}, go-arounds ${sum.ga}, deadlock calls ${(sum.deadlock / n).toFixed(1)}/h, stuck ${fails.length}, ${(sum.ms / n / 1000).toFixed(1)} s computing time per simulated hour`,
+        `${airport.icao} SUMMARY (${n} sessions of ${LENGTH_S / 3600} h): departures airborne ${(sum.dep / hours).toFixed(1)}/h, arrivals parked ${(sum.arr / hours).toFixed(1)}/h, collisions ${sum.coll}, ` +
+          `incursions ${sum.inc}, go-arounds ${sum.ga}, deadlock calls ${(sum.deadlock / hours).toFixed(1)}/h, stuck ${fails.length}, ${(sum.ms / hours / 1000).toFixed(1)} s computing time per simulated hour`,
       );
       console.log(rows.join('\n'));
       expect(fails).toEqual([]);

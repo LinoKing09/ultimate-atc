@@ -261,13 +261,20 @@ export function createBot(sim: Simulation): () => void {
           // An engine that will not start (special event): the tug tows the aircraft back onto its stand (traffic
           // waiting behind it is no reason to wait: it can only move on once the aircraft is out of its way).
           if (ac.startProblem?.stage === 'towRequested') say(`${cs} tow back onto stand ${ac.startProblem.stand} approved`);
-          else if (ac.category === 'arrival') {
+          // (A departure returning to a stand - medical emergency, rejected take-off - is routed like an arrival.)
+          else if (ac.category === 'arrival' || (ac.category === 'departure' && ac.returnToStand)) {
             // (Facing the wrong way after a wrong turn, say: a tug turns it.)
             const stand = standFor(ac);
             if (stand && canTaxiTo(ac, stand) && !headOn({ kind: 'stand', stand })) say(`${cs} taxi to ${standPhrase(sim, stand)}`);
             else if (stand && !canTaxiTo(ac, stand)) turnAroundToStand(ac);
           }
-          else if (ac.category === 'departure') say(`${cs} taxi to runway ${sim.departureRunwayOf(ac)}`);
+          else if (ac.category === 'departure') {
+            // (Stopped short of a blocked taxiway with no way round ahead: a tug turns it.)
+            const runway = sim.departureRunwayOf(ac);
+            const r = previewTaxi(sim, ac, { type: 'taxi', destination: { kind: 'runway', runway }, via: [], holdShort: [], cross: [] });
+            const forwards = !('error' in r) && !r.route.requiresUTurn;
+            say(`${cs} ${forwards ? '' : 'turn around, '}taxi to runway ${runway}`);
+          }
           // A tow that could not find its way after the pushback: to its stand again.
           else if (ac.category === 'tow' && ac.tow) say(`${cs} taxi to stand ${ac.tow.to}`);
           break;

@@ -1225,9 +1225,10 @@ function routeOptions(sim: Simulation, ac: Aircraft): { flows: Map<string, Vec2>
 export const TUG_MIN_S = 300;
 export const TUG_MAX_S = 600;
 
-/** Stuck nose-to-nose (or reported blocked): the pilot accepts a turn-around with a tug. */
+/** Stuck nose-to-nose (or reported blocked, or stopped short of a blocked taxiway): the pilot accepts a turn-around with a tug. */
 function isStuck(sim: Simulation, ac: Aircraft): boolean {
   if (ac.request === 'blocked') return true;
+  if (ac.blockedAhead?.since !== undefined && ac.speed < 0.2) return true;
   return !!ac.blockedBy && ac.blockedSince !== undefined && sim.time - ac.blockedSince > 30 && ac.speed < 0.2;
 }
 
@@ -1520,6 +1521,8 @@ export function applyRoute(
   ac.reverse = false;
   ac.route = route;
   ac.routeDestination = dest;
+  // A new route before the crew noticed its wrong turn: it follows that one (takeWrongTurn marks the wrong turn again).
+  if (ac.wrongTurn?.taxiway) ac.wrongTurn = undefined;
   // The de-icing pad is reserved from the taxi clearance on; a de-iced aircraft keeps it until it has left.
   if (dest.kind === 'deicing') ac.deicingPad = dest.pad;
   else if (ac.deicing !== 'done') ac.deicingPad = undefined;

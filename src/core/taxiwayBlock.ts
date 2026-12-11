@@ -3,7 +3,7 @@ import { edgeVertices, otherEnd, type Airport, type TaxiEdge, type TaxiNode } fr
 import { findRoute, isRouteError } from './airport/routing';
 import { projectOnSegment, type Vec2 } from './geo';
 import type { TaxiDestination } from './phraseology/commands';
-import { aiInstruct, call } from './pilot';
+import { aiInstruct, call, previewTaxi } from './pilot';
 import { SCENARIO_EVENT_TEXT } from './scenario';
 import type { Simulation } from './simulation';
 
@@ -15,8 +15,9 @@ import type { Simulation } from './simulation';
  *   aircraft the stands take; never a runway exit, a holding point or anything within 100 m of an aircraft.
  * - The router leaves it out (airport.blockedEdges, isClosedEdge), so new routes go round it. A `via` list that can
  *   only follow the taxiway through it is refused ("unable, taxiway A closed between A3 and B").
- * - Aircraft cleared through it stop short of it. On your frequency the crew asks for a new route; positions run by
- *   the simulator re-route their traffic at once.
+ * - Aircraft cleared through it stop short of it. On your frequency the crew asks for a new route (with no way round
+ *   ahead, an airliner asks for a tug to turn it: "turn around, taxi to ..."); positions run by the simulator re-route
+ *   their traffic at once.
  * - It opens again after 15-30 minutes.
  *
  * The draws use `sim.variation`: the traffic of a seed is the same whether the event happens or not.
@@ -196,7 +197,28 @@ export function onBlockedStop(sim: Simulation, ac: Aircraft): void {
     return;
   }
   const what = b ? `${b.crew} on taxiway ${tw} ahead` : `taxiway ${tw} blocked ahead`;
-  call(sim, ac, 'route', `${sim.tel(ac)}, ${what}, holding position, request new taxi instructions`);
+  // No way round ahead (an airliner cannot turn on the taxiway): the crew asks for the tug that turns it.
+  const turn = !wayOnFor(sim, ac, false) && wayOnFor(sim, ac, true);
+  call(sim, ac, 'route', `${sim.tel(ac)}, ${what}, holding position, ${turn ? 'no way round ahead, request turn around with a tug and' : 'request'} new taxi instructions`);
+}
+
+/** Where the aircraft that stopped short of the block may go on to: where it was going, its runway or its stand. */
+function destinationsOf(sim: Simulation, ac: Aircraft): TaxiDestination[] {
+  const dests: TaxiDestination[] = [];
+  const d = ac.routeDestination;
+  if (d && d.kind !== 'holdShort' && d.kind !== 'entry') dests.push(d);
+  if (ac.category === 'departure' && !ac.returnToStand) dests.push({ kind: 'runway', runway: sim.departureRunwayOf(ac) });
+  const stand = ac.assignedStand ?? (d?.kind === 'stand' ? d.stand : undefined);
+  if (stand && ac.category !== 'departure') dests.push({ kind: 'stand', stand });
+  return dests;
+}
+
+/** A route on from where the aircraft stands: forwards, or (`turnAround`) turned by a tug first. */
+function wayOnFor(sim: Simulation, ac: Aircraft, turnAround: boolean): boolean {
+  return destinationsOf(sim, ac).some((destination) => {
+    const r = previewTaxi(sim, ac, { type: 'taxi', destination, via: [], holdShort: [], cross: [], ...(turnAround ? { turnAround } : {}) });
+    return !('error' in r) && (turnAround || !r.route.requiresUTurn);
+  });
 }
 
 /** Positions run by the simulator give the aircraft that stopped short of the block a new route. */
@@ -211,13 +233,7 @@ function rerouteStopped(sim: Simulation): void {
 
 /** A new route round the block to where the aircraft was going (a tug turns it if it cannot). */
 function reroute(sim: Simulation, ac: Aircraft): boolean {
-  const dests: TaxiDestination[] = [];
-  const d = ac.routeDestination;
-  if (d && d.kind !== 'holdShort' && d.kind !== 'entry') dests.push(d);
-  if (ac.category === 'departure' && !ac.returnToStand) dests.push({ kind: 'runway', runway: sim.departureRunwayOf(ac) });
-  const stand = ac.assignedStand ?? (d?.kind === 'stand' ? d.stand : undefined);
-  if (stand && ac.category !== 'departure') dests.push({ kind: 'stand', stand });
-  for (const destination of dests) {
+  for (const destination of destinationsOf(sim, ac)) {
     for (const turnAround of [false, true]) {
       if (aiInstruct(sim, ac, { type: 'taxi', destination, via: [], holdShort: [], cross: [], ...(turnAround ? { turnAround } : {}) })) return true;
     }

@@ -69,6 +69,24 @@ describe('crew mistakes on the ground', () => {
     expect(ac.phase).toBe('holding');
   });
 
+  it('a wrong turn caught in time: a new route before the crew notices replaces it, no report at the end', () => {
+    const { sim, ac } = untilTaxiRequest();
+    sim.forceCrewMistake = 'wrongTurn';
+    sim.transmit(`${ac.callsign} taxi to holding point A`);
+    for (let t = 0; t < 900 && !ac.wrongTurn?.taxiway; t++) sim.tick(1);
+    expect(ac.wrongTurn?.taxiway).toBeDefined();
+    run(sim, 5);
+    // (Still taxiing: before the crew reaches the end of the wrong taxiway and notices.)
+    expect(ac.request).not.toBe('route');
+    expect(sim.transmit(`${ac.callsign} taxi to holding point A`).ok).toBe(true);
+    run(sim, 1);
+    expect(ac.wrongTurn).toBeUndefined();
+    for (let t = 0; t < 900 && ac.phase !== 'holding'; t++) sim.tick(1);
+    expect(ac.phase).toBe('holding');
+    expect(sim.stats.wrongTurns).toBe(0);
+    expect(sim.messages.some((m) => m.from === ac.callsign && /by mistake/.test(m.text))).toBe(false);
+  });
+
   it('the wrong-turn report is not dropped by an earlier request to pass a slot flight', () => {
     const { sim, ac } = untilTaxiRequest();
     sim.forceCrewMistake = 'wrongTurn';

@@ -3,6 +3,7 @@ import type { Aircraft } from '../src/core/aircraft';
 import { formatScenarioCode, parseScenarioCode } from '../src/core/scenario';
 import { Simulation } from '../src/core/simulation';
 import { TAXIWAY_BLOCK_MAX_S, distanceToBlock, startTaxiwayBlock } from '../src/core/taxiwayBlock';
+import { EDDK } from '../src/data/airports/eddk';
 import { EDDS } from '../src/data/airports/edds';
 import { TNCM } from '../src/data/airports/tncm';
 
@@ -50,6 +51,28 @@ describe('taxiway blocked during the session (special event)', () => {
     expect(runUntil(sim, () => !ac.blockedAhead, 20)).toBe(true);
     expect(ac.route!.edges.some((e) => sim.airport.blockedEdges.has(e))).toBe(false);
     expect(runUntil(sim, () => ac.phase === 'holding', 900)).toBe(true);
+  }, 30_000);
+
+  it('with no way round ahead an airliner asks for a tug to turn it', () => {
+    const sim = new Simulation({ airport: EDDK, position: 'GND', positions: ['GND'], runway: '31R+24', density: 'medium', seed: 5, generateTraffic: false, events: false });
+    const ac = sim.traffic.spawnDeparture(5, { stand: 'D56', callsign: 'RYR10AU', type: 'B38M' }) as Aircraft;
+    expect(runUntil(sim, () => ac.request === 'pushback', 900)).toBe(true);
+    sim.transmit('RYR10AU push and start approved');
+    expect(runUntil(sim, () => ac.request === 'taxi', 600)).toBe(true);
+    sim.transmit('RYR10AU taxi to runway 31R');
+    expect(runUntil(sim, () => ac.phase === 'taxi' && !!ac.route && ac.speed > 1, 1200)).toBe(true);
+    expect(startTaxiwayBlock(sim, 'A')).toBe(true);
+    expect(runUntil(sim, () => ac.request === 'route', 600)).toBe(true);
+    expect(lastSaid(sim, 'RYR10AU')).toMatch(/on taxiway A ahead, holding position, no way round ahead, request turn around with a tug and new taxi instructions$/);
+    // Forwards it cannot: the tug turns it (a route that needs the turn is accepted, as when stuck).
+    sim.transmit('RYR10AU taxi to runway 31R');
+    expect(runUntil(sim, () => /we need a tug to turn around/.test(lastSaid(sim, 'RYR10AU')), 20)).toBe(true);
+    expect(ac.route!.requiresUTurn).toBe(true);
+    expect(ac.route!.edges.some((e) => sim.airport.blockedEdges.has(e))).toBe(false);
+    // (On to the runway: the way round crosses runway 24.)
+    expect(runUntil(sim, () => ac.request === 'crossing' || ac.phase === 'holding', 1800)).toBe(true);
+    if (ac.request === 'crossing') sim.transmit('RYR10AU cross runway 24');
+    expect(runUntil(sim, () => ac.phase === 'holding', 1800)).toBe(true);
   }, 30_000);
 
   it('the router leaves it out until it opens again', () => {

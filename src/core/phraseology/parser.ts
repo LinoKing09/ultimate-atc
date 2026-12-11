@@ -1548,8 +1548,9 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       } else if (follow && (TYPE_WORD.test(c.peek() ?? '') || c.peek() === 'traffic')) {
         // VFR: "number 2, follow the Cessna on downwind" - the traffic ahead in the circuit.
         const word = c.next()!;
-        result.commands.push({ type: 'follow', callsign: '', traffic: word === 'traffic' ? undefined : word });
-        while (!c.done() && !KEYWORDS.has(c.peek()!)) c.next();
+        const where: string[] = [];
+        while (!c.done() && !KEYWORDS.has(c.peek()!)) where.push(c.next()!);
+        result.commands.push({ type: 'follow', callsign: '', traffic: word === 'traffic' ? undefined : word, where: where.join(' ') || undefined });
       } else result.unparsed.push(follow ? 'follow' : 'give way');
       continue;
     }

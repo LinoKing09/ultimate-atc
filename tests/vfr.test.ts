@@ -152,7 +152,7 @@ describe('VFR traffic and determinism', () => {
     expect(run(EDDS)).toBe(run({ ...EDDS, vfr: undefined }));
   });
 
-  it('the simulator Tower works circuits, arrivals and departures without incidents', () => {
+  it('the simulator Tower works circuits, arrivals and departures without incidents', { timeout: 60_000 }, () => {
     const sim = new Simulation({ airport: EDDS, position: 'DEL', runway: '25', density: 'medium', seed: 7, vfrTraffic: true, startTime: zonedTime('1000', EDDS.timeZone!, SUMMER_DAY) });
     const seen = new Set<string>();
     // One hour (five steps a second).

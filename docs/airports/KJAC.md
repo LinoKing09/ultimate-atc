@@ -67,6 +67,8 @@ Runway 19 is the calm-wind runway and the only one with an ILS (estimate: 75 % o
 | **D** | From A to the South GA ramp |
 | **B**, **B1**, **B2** | Around the de-icing pad at the north end (drawn) |
 
+**Taxi flows** (a simulator convention after the layout, not published): A is the only parallel taxiway, so with runway **19** in use the traffic on A goes **north** (departures to A4, arrivals from A1 / A2 to the ramps), with runway **01** **south** (departures to A1, arrivals from A3 / A4). The light aircraft for the FBO roll on to the exit from which they taxi on with it (on 19 to A1) rather than turn off at A3 and taxi back south against the departures.
+
 ## VFR flights
 
 With the option *VFR flights* (see [simulation](../simulation.md#vfr-flights)) light aircraft fly VFR at Jackson Hole (3 flights per hour at the density *medium*), with the FAA forms (see [phraseology](../phraseology.md#faa-phraseology-us-airports)):
@@ -81,5 +83,5 @@ With the option *VFR flights* (see [simulation](../simulation.md#vfr-flights)) l
 ## Procedures
 
 - **Clearances** (Ground, FAA form - see [phraseology](../phraseology.md)): runway 19 **ALPIN5** (south to KICNE, then Big Piney or Idaho Falls), runway 1 **DIVYD2** (RNAV, north-east to DIVYD, then Boysen Reservoir, Dunoir, HUKET or JEDHY) for every destination.
-- **Runway 19**: departures from A4 (full length) or A3; arrivals vacate at A3, A2 or A1.
+- **Runway 19**: departures from A4 (full length) or A3; arrivals vacate at A3, A2 or A1 (light aircraft for the FBO at A1, see the taxi flows above).
 - **Runway 1**: departures from A1 (full length) or A2; arrivals vacate at A2, A3 or A4.

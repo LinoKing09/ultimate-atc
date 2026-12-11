@@ -278,6 +278,8 @@ export interface Aircraft {
   takeoffCleared?: boolean;
   /** Tower (user): landing clearance received. */
   landingCleared?: boolean;
+  /** Simulation time of the last touchdown (a full stop or a touch-and-go). */
+  touchdownAt?: number;
   /** Tower (user): "cleared for immediate take-off" / "no delay": line up briskly and roll at once. */
   immediateTakeoff?: boolean;
   /** Speed control on final: fly `kt` until `untilNm` from the threshold, then slow to the approach speed. */

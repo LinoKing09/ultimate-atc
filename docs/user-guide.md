@@ -290,7 +290,7 @@ Modern, Phosphor and Map draw aircraft and tags like PHX (radar returns, SSR sym
 | VFR traffic circuit                    | Dashed outline beside each runway end in use: the crosswind, downwind and base legs of the standard circuit |
 | Scale bar                              | Bottom left                                                                    |
 
-Details appear and disappear depending on zoom: centre lines and stand numbers only show when zoomed in.
+Details appear and disappear depending on zoom: centre lines and stand numbers only show when zoomed in. The positions of a parking area without numbered stands (Stuttgart apron GA2, the Jackson Hole FBO) show their number, the area its name once.
 
 **Navigation**
 
@@ -327,7 +327,7 @@ Like in EuroScope, **the tag items are clickable**. Hovered items are highlighte
 
 **Hovering over the callsign** adds a line with the radiotelephony callsign below it, so you know how to address the aircraft. The selected aircraft's telephony is also shown in front of the command line (`[BAW947 SPEEDBIRD 947]`).
 
-Airborne aircraft (arrivals on final, departures after take-off) show callsign, type and wake category, altitude in hundreds of feet and speed (`A034 140`), and the approach and runway (`ILS 25`) or the SID, plus a speed vector line (30 seconds ahead). On the ground the speed vector shows only above 40 kt - on the take-off and landing roll, never while taxiing.
+Airborne aircraft (arrivals on final, departures after take-off) show callsign, type and wake category, altitude in hundreds of feet and speed (`A034 140`), and the approach and runway (`ILS 25`) or the SID - a VFR flight instead the reporting point it flies to (`VFR >S`), the leg it joins (`>DWN 25`) or flies (`UPW`, `XWD`, `DWN`, `DWN EXT` extended, `BASE`, `FIN`; `T/G` a touch-and-go next) or `ORBIT` -, plus a speed vector line (30 seconds ahead). On the ground the speed vector shows only above 40 kt - on the take-off and landing roll, never while taxiing.
 
 **Compact tags when zoomed out**: below a zoom of 0.6 pixels per metre (about the whole airport in view, the typical Tower picture) every tag shows only the **callsign**, with `*` for a pending request and `PAN` for an emergency, like the minimal (untagged) label of EuroScope. The **selected** aircraft - tap it on a tablet - and the one under the mouse get the full tag; zoom in and all tags are full again. *Settings -> Data tags -> Always full* switches this off. To keep the apron readable, parked aircraft with no pending request only get a tag when you zoom in or select them. **Drag a tag** with the mouse to move it; *Reset tag position* in the aircraft menu puts it back.
 

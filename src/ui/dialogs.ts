@@ -517,7 +517,7 @@ const VFR_REFERENCE: [string, string][] = [
   ['report downwind / report base / report final / report echo', 'A position report. On the downwind every flight reports by itself with its intention ("for full stop landing" / "for touch and go").'],
   ['cleared touch and go runway 25 / cleared for the option', 'Circuit training: land and take off again without stopping (+3 points). "runway 25, cleared to land" makes it a full stop landing.'],
   ['extend downwind [, I will call your base] / turn base now', 'Sequencing in the circuit: far out on the extended downwind the crew asks "request base".'],
-  ['number 2, follow the Cessna on downwind / number 2, follow DEXYZ', 'Follow the traffic ahead (by callsign or type: cessna, piper, diamond, cirrus, a320 ...).'],
+  ['number 2, follow the Cessna on downwind / number 2, follow DEXYZ', 'Follow the traffic ahead (by callsign or type: cessna, piper, diamond, cirrus, a320 ...): the crew extends the downwind until it is far enough ahead, then turns base.'],
   ['make one orbit right / make right-hand circuits', 'A 360-degree turn for spacing / the other circuit side.'],
   ['leave control zone via whiskey', 'Departures: the exit point (they call "ready for departure, via WHISKEY"; circuit flights: "for circuits").'],
   ['squawk VFR, frequency change approved', 'At the edge of the zone the departure asks for the frequency change: release it with the VFR code (7000; +5 points).'],
@@ -646,7 +646,7 @@ export function showHelp(sim: Simulation, tab: HelpTab = lastHelpTab): void {
             ? [
                 h('h2', { text: 'VFR flights (Tower)' }),
                 h('p', {
-                  text: 'Light aircraft flying by sight (option VFR flights in the Connect dialog or the settings; 07:00-20:00 local). Arrivals call before the control zone, circuit flights and departures call ready at the holding point; Ground taxies them to and from the GA apron. Their tags show VFR, and the aircraft menu has their instructions. Tutorial: VFR.',
+                  text: 'Light aircraft flying by sight (option VFR flights in the Connect dialog or the settings; 07:00-20:00 local). Arrivals call before the control zone, circuit flights and departures call ready at the holding point; Ground taxies them to and from the GA apron. Their tags show VFR and, in the air, the reporting point or the leg of the circuit (DWN 25, BASE 25, T/G for a touch-and-go next), and the aircraft menu has their instructions. Tutorial: VFR.',
                 }),
                 h('table.ref', {}, ...(sim.faa ? FAA_VFR_REFERENCE : VFR_REFERENCE).map(([a, b]) => h('tr', {}, h('td', { text: a }), h('td', { text: b })))),
               ]

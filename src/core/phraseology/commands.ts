@@ -30,7 +30,7 @@ export type Command =
   | { type: 'holdPosition' }
   | { type: 'continue' }
   | { type: 'giveWay'; callsign: string }
-  | { type: 'follow'; callsign: string; traffic?: string }
+  | { type: 'follow'; callsign: string; traffic?: string; where?: string }
   /** "Follow the follow-me": a follow-me car leads the aircraft along its route. */
   | { type: 'followMe' }
   /**

@@ -1,7 +1,7 @@
 import { formatAltitude } from '../src/core/phraseology/format';
 import { allocateSquawk, initialClimb, sendDcl, suggestedSid } from '../src/core/delivery';
 import { routeHeadOn } from '../src/core/conflicts';
-import { conflictResolution, pushInWay, reachableFreeStand } from '../src/core/groundAI';
+import { conflictResolution, pushInWay, reachableFreeStand, routeAgainstTraffic } from '../src/core/groundAI';
 import { autoRoute, previewTaxi } from '../src/core/pilot';
 import { distance, dot, headingVector, projectOnSegment, sub } from '../src/core/geo';
 import type { Aircraft } from '../src/core/aircraft';
@@ -67,7 +67,8 @@ export function createBot(sim: Simulation): () => void {
       return !pushing && !headOnTraffic(sim, ac, pts);
     };
     if (!own || clear(own)) return own;
-    const others = sim.freeStands(ac.type.wingspanM, (s) => s.id !== own, ac).sort((a, b) => distance(a.pos, ac.pos) - distance(b.pos, ac.pos)).slice(0, 5);
+    // (VFR flights only to the GA positions, like the AI Ground.)
+    const others = sim.freeStands(ac.type.wingspanM, (s) => s.id !== own && (!ac.vfr || s.use === 'ga'), ac).sort((a, b) => distance(a.pos, ac.pos) - distance(b.pos, ac.pos)).slice(0, 5);
     const other = others.find((s) => clear(s.id))?.id;
     if (other) return other;
     // Nothing clear: the crew waits where it is (at most HEAD_ON_WAIT_S), then gets its stand anyway.
@@ -170,6 +171,8 @@ export function createBot(sim: Simulation): () => void {
       const early = ac.ctot !== undefined && t < ac.ctot - CTOT_LEAD_S;
       // Opposite traffic on the way out (CATC): the pushback / taxi waits for it (at most HEAD_ON_WAIT_S).
       // Arrivals likewise on the way in: an aircraft pushing back or taxiing out comes the other way.
+      // Departures also wait, as with the AI Ground, for an aircraft landing or rolling out - or an arrival less than 4
+      // minutes out - whose exits lead along the way out the other way (Jackson Hole: A is the only taxiway).
       const headOn = (destination: TaxiDestination = { kind: 'runway', runway: sim.departureRunwayOf(ac) }) => {
         const r = previewTaxi(sim, ac, { type: 'taxi', destination, via: [], holdShort: [], cross: [] });
         if ('error' in r) return false;
@@ -182,7 +185,10 @@ export function createBot(sim: Simulation): () => void {
         const returning =
           destination.kind !== 'stand' &&
           sim.aircraft.some((o) => o !== ac && o.onGround && o.category === 'departure' && o.request === 'taxiIn' && pts.some((p, i) => i > 0 && projectOnSegment(o.pos, pts[i - 1], p).dist < (o.type.wingspanM + ac.type.wingspanM) * 0.38 + 6));
-        if (!pushing && !returning && !headOnTraffic(sim, ac, pts)) return false;
+        if (!pushing && !returning && !headOnTraffic(sim, ac, pts) && !(destination.kind !== 'stand' && routeAgainstTraffic(sim, ac, r.route))) return false;
+        // An aircraft on the way being towed back onto its stand (an engine that will not start): wait until it is in -
+        // the tug can take longer than HEAD_ON_WAIT_S, and taxiing up to it would block its way back.
+        if (sim.aircraft.some((o) => o !== ac && o.towingIn && o.phase === 'pushback' && near(o, o.pos))) return true;
         // Per request: a new call (after a cancelled pushback, say) waits again.
         const key = `${cs}:${ac.request}:${ac.requestSince}`;
         held.set(key, held.get(key) ?? t);
@@ -226,7 +232,9 @@ export function createBot(sim: Simulation): () => void {
         case 'taxi':
           // A slot flight is held on its stand - not once it has pushed back (its slot changed meanwhile): it would
           // block the apron lane; it waits at the holding point instead (others pass it there).
-          if ((early && ac.phase === 'parked') || headOn()) break;
+          // From a taxi-out position (light aircraft at a GA apron) like a pushback: not while another aircraft taxis close
+          // by or past it (two neighbours leaving at once block each other on the apron lane).
+          if ((early && ac.phase === 'parked') || (ac.phase === 'parked' && (nearTaxi() || inWay())) || headOn()) break;
           say(`${cs} taxi to runway ${sim.departureRunwayOf(ac)}`);
           break;
         case 'taxiIn': {

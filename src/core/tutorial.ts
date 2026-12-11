@@ -421,6 +421,7 @@ const TOWER: Tutorial = {
       title: 'Vacated: to Ground',
       text: 'When it reports "runway vacated": send it to Ground.',
       focus: 'EWG7TK',
+      wait: (sim) => (asks(sim, 'EWG7TK', 'vacated') ? undefined : 'Wait for "runway vacated".'),
       example: (sim) => `EWG7TK contact ground ${freq(sim, 'GND')}`,
       done: ({ sim }) => {
         const a = ac(sim, 'EWG7TK');

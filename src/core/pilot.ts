@@ -160,7 +160,7 @@ export function executeTransmission(sim: Simulation, parsedIn: ParsedTransmissio
   const condText = parsed.condition ? `${parsed.condition.text}, ` : '';
   const canonical =
     ac && parsed.commands.length && parsed.unparsed.length === 0
-      ? `${sim.tel(ac)}, ${condText}${parsed.commands.map(formatCommand).join(', ')}`
+      ? `${sim.tel(ac)}, ${condText}${parsed.commands.map((c) => (sim.faa && c.type === 'vfrJoin' && c.leg !== 'final' ? formatCommand(c).replace(/^join /, 'enter ') : formatCommand(c))).join(', ')}`
       : raw;
   sim.frequency.controllerTransmit(sim.time, canonical, ac?.callsign);
 
@@ -1684,6 +1684,8 @@ function execHandoff(sim: Simulation, ac: Aircraft, stationType: StationType | u
     if (!type && ac.category === 'departure') type = ac.frequency === sim.stationFor('delivery') && ac.frequency !== sim.stationFor('ground') ? sim.stationFor('ground') : tower;
   }
   if (type === 'APP' && ac.onGround) return { unable: 'confirm contact Radar, we are not airborne yet' };
+  // Ground (or Delivery) for a crew still in the air (an arrival before touchdown, a flight in the circuit).
+  if ((type === 'GND' || type === 'DEL') && type !== tower && !ac.onGround) return { unable: `confirm contact ${STATION_WORD[type]}, we are still airborne` };
   if (!type) return { unable: 'say again frequency' };
   if (sim.userControls(type) && ac.frequency === type) return { unable: 'we are already on your frequency' };
   const station = sim.airport.station(type);

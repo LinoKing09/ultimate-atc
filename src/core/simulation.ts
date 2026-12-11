@@ -659,10 +659,8 @@ export class Simulation {
     updateWind(this);
     updateMet(this);
     updateNight(this);
-    if (this.config.generateTraffic !== false) {
-      this.traffic.update();
-      this.vfr?.update();
-    }
+    if (this.config.generateTraffic !== false) this.traffic.update();
+    this.vfr?.update(this.config.generateTraffic !== false);
     this.tower.update(dt);
     updateStopBars(this);
     updateRadar(this, dt);

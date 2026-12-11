@@ -7,7 +7,7 @@ import { lvpInForce } from '../core/met';
 import { stopBarLit, stopBarsInOperation, stopBarsOf, type StopBar } from '../core/stopbars';
 import type { Simulation } from '../core/simulation';
 import { circuitOutline, pointPos, pointWord, standLabel, vfrDataOf, vfrEnabled } from '../core/vfr';
-import { clearedTo, shownRequest, statusCode, type StatusStyle } from './labels';
+import { clearedTo, shownRequest, statusCode, vfrTagLine, type StatusStyle } from './labels';
 
 /**
  * The ground radar scope: draws the aerodrome chart, aircraft symbols and
@@ -1113,14 +1113,26 @@ export class Scope {
       ctx.font = `${Math.max(9, Math.min(12, 10 * z))}px Consolas, monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      // Positions of a parking area (GA2/1, GA2/2 ...) show their number, the area its name once beyond them.
+      const areas = new Map<string, { x: number; y: number; n: number; v: Vec2 }>();
       for (const s of ap.stands.values()) {
         const v = headingVector(s.heading);
         const p = this.toScreen(add(s.pos, scale(v, 22)));
+        const label = s.area ? s.id.slice(s.id.lastIndexOf('/') + 1) : s.id;
         ctx.fillStyle = this.t.standLabel;
-        ctx.fillText(s.id, p.x, p.y);
-        taken.push(box(p.x, p.y, ctx.measureText(s.id).width / 2 + 1, 6));
+        ctx.fillText(label, p.x, p.y);
+        taken.push(box(p.x, p.y, ctx.measureText(label).width / 2 + 1, 6));
         const q = this.toScreen(s.pos);
         ctx.fillRect(q.x - 1, q.y - 1, 2, 2);
+        if (s.area) {
+          const a = areas.get(s.area) ?? { x: 0, y: 0, n: 0, v };
+          areas.set(s.area, { x: a.x + s.pos.x, y: a.y + s.pos.y, n: a.n + 1, v: a.v });
+        }
+      }
+      for (const [name, a] of areas) {
+        const p = this.toScreen(add({ x: a.x / a.n, y: a.y / a.n }, scale(a.v, 40)));
+        ctx.fillText(name, p.x, p.y);
+        taken.push(box(p.x, p.y, ctx.measureText(name).width / 2 + 1, 6));
       }
     }
 
@@ -1535,7 +1547,8 @@ export class Scope {
       } else {
         lines.push([{ text: `${ac.type.icao} ${ac.type.wake}`, item: 'type' }]);
         lines.push([{ text: `A${String(Math.round(ac.altitudeFt / 100)).padStart(3, '0')} ${kt}` }]);
-        lines.push(dep ? [{ text: ac.flightPlan.sid ?? ac.flightPlan.destination, item: 'sid' }] : [{ text: `${this.sim.approachTypeFor(ac.runway ?? this.sim.runway)} ${ac.runway ?? ''}`.trim() }]);
+        if (ac.vfr) lines.push([{ text: vfrTagLine(ac) }]);
+        else lines.push(dep ? [{ text: ac.flightPlan.sid ?? ac.flightPlan.destination, item: 'sid' }] : [{ text: `${this.sim.approachTypeFor(ac.runway ?? this.sim.runway)} ${ac.runway ?? ''}`.trim() }]);
       }
     }
     // Your annotation (scratchpad): always, also on a compact tag.

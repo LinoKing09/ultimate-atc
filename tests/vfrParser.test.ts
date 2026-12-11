@@ -61,7 +61,7 @@ describe('VFR phraseology (ICAO)', () => {
   });
 
   it('reads following the traffic ahead', () => {
-    expect(cmds('DEABC number 2, follow the Cessna on downwind')).toEqual([{ type: 'sequence', number: 2 }, { type: 'follow', callsign: '', traffic: 'cessna' }]);
+    expect(cmds('DEABC number 2, follow the Cessna on downwind')).toEqual([{ type: 'sequence', number: 2 }, { type: 'follow', callsign: '', traffic: 'cessna', where: 'on downwind' }]);
     expect(cmds('DEABC number 2 follow DEXYZ')).toEqual([{ type: 'sequence', number: 2 }, { type: 'follow', callsign: 'DEXYZ' }]);
   });
 

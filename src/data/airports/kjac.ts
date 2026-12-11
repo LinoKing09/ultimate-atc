@@ -121,7 +121,7 @@ export const KJAC: AirportData = {
   // Long, cold winters (mean temperature of each month).
   climate: { monthlyMeanC: [-10, -8, -3, 2, 7, 11, 16, 15, 10, 3, -4, -9] },
   dataNotice:
-    'Layout from OpenStreetMap (© OpenStreetMap contributors, ODbL); runway, frequencies and procedures after the FAA airport diagram, departure procedures and NASR data (public domain). South GA and FBO ramps without published parking positions (four estimated FBO positions for light aircraft); VFR directions and the traffic pattern altitude approximate; de-icing pad drawn, not used; the straight link from A2 across A to the ramp drawn by hand. Not for real-world navigation.',
+    'Layout from OpenStreetMap (© OpenStreetMap contributors, ODbL); runway, frequencies and procedures after the FAA airport diagram, departure procedures and NASR data (public domain). South GA and FBO ramps without published parking positions (four estimated FBO positions for light aircraft); VFR directions and the traffic pattern altitude approximate; de-icing pad drawn, not used; taxi flows on A (north with runway 19, south with 01) a simulator convention; the straight link from A2 across A to the ramp drawn by hand. Not for real-world navigation.',
   runways: [
     {
       name: '01/19',
@@ -158,6 +158,10 @@ export const KJAC: AirportData = {
       // A2 and A3 lead on to A both ways (a fillet to either side behind the holding position line): the crew takes the
       // one towards its stand.
       exits: [...A3_EXITS, ...A2_EXITS, exitVia(built, 'A1', 'HP.7909040154')],
+      // A is the only parallel taxiway: departures taxi north on it to A4, arrivals leave the runway at the south end
+      // and taxi north to the ramps (a simulator convention after the layout, not published). The light aircraft
+      // for the FBO roll on to A1 rather than turn off at A3 and taxi back south against the departures.
+      flows: [{ taxiway: 'A', direction: 'east' }],
     },
     {
       runway: '01',
@@ -167,6 +171,8 @@ export const KJAC: AirportData = {
         { holdingPoint: 'A2', intersection: 'A2', fullLength: false },
       ],
       exits: [...A2_EXITS, ...A3_EXITS, exitVia(built, 'A4', 'HP.6225417132')],
+      // Departures south on A to A1, arrivals from the north end south to the ramps (as for 19, the other way round).
+      flows: [{ taxiway: 'A', direction: 'west' }],
     },
   ],
   sids: [

@@ -23,6 +23,12 @@ import { freePads, needsDeicing } from './deicing';
  */
 export function updateGroundAI(sim: Simulation): void {
   const ground = sim.stationFor('ground');
+  // A Tower run by the simulator resolves a head-on conflict of an aircraft taxiing on its frequency (handed over on
+  // the way to the holding point, or one sent back to its stand from there) the same way.
+  const tower = sim.stationFor('tower');
+  if (tower !== ground && !sim.userControls(tower)) {
+    for (const ac of sim.aircraft) if (ac.frequency === tower && ac.onGround && ac.phase === 'taxi') resolve(sim, ac);
+  }
   if (sim.userControls(ground)) return;
   for (const ac of sim.aircraft) {
     if (ac.frequency !== ground || !ac.onGround) continue;

@@ -71,6 +71,8 @@ export function formatCommand(c: Command): string {
     case 'giveWay':
       return `give way to ${telephonyCallsign(c.callsign)}`;
     case 'follow':
+      // VFR: the traffic by type ("follow the Cessna on final").
+      if (!c.callsign) return `follow the ${c.traffic ? (/\d/.test(c.traffic) ? c.traffic.toUpperCase() : c.traffic[0].toUpperCase() + c.traffic.slice(1)) : 'traffic'}${c.where ? ` ${c.where}` : ''}`;
       return `follow ${telephonyCallsign(c.callsign)}`;
     case 'followMe':
       return 'follow the follow-me';

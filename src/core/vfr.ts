@@ -65,6 +65,8 @@ export interface VfrState {
   follow?: string;
   /** "Make one orbit right" (or holding outside the zone): degrees still to turn and the direction. */
   orbit?: { left: number; dir: 1 | -1; hold?: boolean };
+  /** Flying on straight: the point it steers to lies inside its turn circle (see steerTo). */
+  straight?: boolean;
   /** Altitude limit given by Tower ("not above 2500 feet"), ft AMSL. */
   notAboveFt?: number;
   /** Along (m from the threshold) of the crosswind line and the base line of the current circuit. */
@@ -123,6 +125,8 @@ const VFR_AHEAD_FULL_STOP_S = 120;
  * the airliner's roll-out to its exit, the light aircraft's go-around check half a mile out, wake turbulence).
  */
 const AI_GAP_AFTER_S = 110;
+/** Seconds from crossing the threshold to the touchdown (light aircraft, about 350 m), for the traffic to follow. */
+const FOLLOW_FLARE_S = 10;
 /** What the turn onto base (slowing down) and onto final add to the time to the threshold (s). */
 const BASE_TURN_S = 10;
 const FINAL_TURN_S = 5;
@@ -311,6 +315,29 @@ function turnTowards(ac: Aircraft, desired: number, rate: number, dt: number): v
   ac.heading = normHeading(ac.heading + Math.max(-step, Math.min(step, d)));
 }
 
+/**
+ * Turns towards a point - but flies on straight while the point lies well inside the turn circle on that side
+ * (nearer its centre than STEER_INSIDE of the radius): turning at once would only circle round it for good (a point
+ * abeam, closer than the turn diameter). Flying on, the point comes out of the circle; once it is STEER_RESUME of the
+ * radius from the centre the crew turns, passing it at most (1 - STEER_INSIDE) turn radii away (inside the 400 m
+ * of a reporting point). The two limits keep the crew from switching back and forth - which would circle the point
+ * just as well.
+ */
+function steerTo(ac: Aircraft, v: VfrState, target: Vec2, rate: number, dt: number): void {
+  const bearing = headingOf(sub(target, ac.pos));
+  const turn = headingDiff(ac.heading, bearing);
+  const r = turnRadius(ac, rate);
+  const centre = add(ac.pos, scale(headingVector(normHeading(ac.heading + (turn >= 0 ? 90 : -90))), r));
+  const inside = distance(centre, target) / r;
+  v.straight = Math.abs(turn) > 5 && inside < (v.straight ? STEER_RESUME : STEER_INSIDE);
+  if (!v.straight) turnTowards(ac, bearing, rate, dt);
+}
+
+/** steerTo: a point nearer the centre of the turn circle than this share of its radius cannot be turned onto... */
+const STEER_INSIDE = 0.7;
+/** ... and the crew turns again once it is this share of the radius from the centre. */
+const STEER_RESUME = 0.85;
+
 /** Turn radius at the present speed and turn rate (m). */
 function turnRadius(ac: Aircraft, rate = CIRCUIT_TURN_RATE): number {
   return Math.max(150, ac.speed / ((rate * Math.PI) / 180));
@@ -359,6 +386,8 @@ export function updateVfrFlight(sim: Simulation, ac: Aircraft, dt: number): void
     v.touchAndGoCleared = false;
     ac.landingCleared = false;
   }
+  // Holding outside the zone: the entry clearance ends it (heading for the point again).
+  if (v.orbit?.hold && v.entryCleared) v.orbit = undefined;
   if (v.orbit) {
     flyOrbit(ac, v, dt);
   } else if (v.stage === 'outbound') flyOutbound(sim, ac, v, dt);
@@ -437,7 +466,7 @@ function flyInbound(sim: Simulation, ac: Aircraft, v: VfrState, dt: number): voi
     v.orbit = { left: 360, dir: 1, hold: true };
     return;
   }
-  turnTowards(ac, headingOf(sub(p, ac.pos)), ROUTE_TURN_RATE, dt);
+  steerTo(ac, v, p, ROUTE_TURN_RATE, dt);
   if (toPoint < 400) {
     v.stage = 'joining';
     if (v.report === 'point' && sim.userTower && ac.frequency === sim.stationFor('tower')) {
@@ -463,7 +492,7 @@ function flyJoin(sim: Simulation, ac: Aircraft, v: VfrState, dt: number): void {
   const toTarget = distance(ac.pos, target);
   setSpeed(ac, ac.type.approachSpeedKt + 30, dt);
   setAltitude(ac, join === 'final' ? Math.min(cruiseAltitude(sim, v), d.circuitAltitudeFt) : d.circuitAltitudeFt, dt);
-  turnTowards(ac, headingOf(sub(target, ac.pos)), ROUTE_TURN_RATE, dt);
+  steerTo(ac, v, target, ROUTE_TURN_RATE, dt);
   // Close to the joining point: onto the leg (also when passing it a little to the side, but not from
   // kilometres away - a flight far out to the side flies to the joining point first).
   const c = coords(f, ac.pos);
@@ -516,7 +545,7 @@ function flyCircuit(sim: Simulation, ac: Aircraft, v: VfrState, dt: number): voi
       }
       if (!user) aiSequence(sim, ac, v, c.a);
       if (v.orbit) return;
-      if (c.a <= -(BASE_M) + r && mayTurnBase(sim, v, c.a)) {
+      if (c.a <= -(BASE_M) + r && mayTurnBase(sim, ac, v, c.a)) {
         v.leg = 'base';
         v.baseAlong = Math.max(BASE_M, -c.a + r);
         v.extend = false;
@@ -556,20 +585,37 @@ function flyCircuit(sim: Simulation, ac: Aircraft, v: VfrState, dt: number): voi
 }
 
 /** May the flight turn base now (not extending, the traffic to follow has passed, a straight-in arrival not close)? */
-function mayTurnBase(sim: Simulation, v: VfrState, along: number): boolean {
+function mayTurnBase(sim: Simulation, ac: Aircraft, v: VfrState, along: number): boolean {
   if (along < -EXTENDED_MAX_M) return true;
   if (v.extend) return false;
   if (v.follow) {
     const o = sim.find(v.follow);
-    // Traffic to follow: turn base once it has passed abeam (closer to the threshold than we are).
-    if (o && o.phase !== 'gone' && !o.onGround) {
-      const f = frameOf(sim, v);
-      const oc = coords(f, o.pos);
-      if (oc.a < along - 300 || (o.phase === 'vfr' && o.vfr?.leg === 'downwind' && oc.a < along + 300)) return false;
-    }
+    if (o && o.phase !== 'gone' && !followSpaced(sim, ac, v, o, along)) return false;
     v.follow = undefined;
   }
   return true;
+}
+
+/**
+ * Traffic to follow: the crew turns base once it has passed abeam (closer to the threshold than we are) and far
+ * enough ahead that it will be off the runway when we land - as far as the simulator's Tower spaces the circuit
+ * (60 s behind a touch-and-go, 120 s behind a full stop, 110 s behind an IFR arrival, counted from its threshold).
+ */
+function followSpaced(sim: Simulation, ac: Aircraft, v: VfrState, o: Aircraft, along: number): boolean {
+  const oc = coords(frameOf(sim, v), o.pos);
+  let eta: number | undefined;
+  if (o.onGround) {
+    // Rolling out (or the touch-and-go roll): it crossed the threshold some seconds before touching down.
+    if (o.touchdownAt === undefined || (o.phase !== 'landing' && o.phase !== 'takeoff')) return true;
+    eta = o.touchdownAt - sim.time - FOLLOW_FLARE_S;
+  } else {
+    if (oc.a < along - 300 || (o.phase === 'vfr' && o.vfr?.leg === 'downwind' && oc.a < along + 300)) return false;
+    if (o.vfr && o.phase === 'vfr') eta = o.vfr.stage === 'circuit' ? circuitTime(o, o.vfr, coords(frameOf(sim, o.vfr), o.pos)) : undefined;
+    else if (o.phase === 'approach') eta = oc.a > 0 ? -oc.a / Math.max(20, o.speed) : sim.tower.timeToThreshold(o);
+  }
+  if (eta === undefined) return true;
+  const own = circuitTime(ac, v, { a: along, l: DOWNWIND_M });
+  return own === undefined || own >= eta + (o.vfr ? vfrRunwayTimeS(o.vfr) : AI_GAP_AFTER_S);
 }
 
 /** From the circuit onto the final approach (phase 'approach': the Tower code flies the last mile). */
@@ -979,7 +1025,7 @@ export function execVfr(sim: Simulation, ac: Aircraft, c: Command): VfrExec | un
       const o = c.callsign ? sim.find(c.callsign) : trafficAhead(sim, ac, c.traffic);
       if (!o) return { unable: 'negative contact, say again the traffic' };
       v.follow = o.callsign;
-      return { readback: `traffic in sight${ac.sequence ? `, number ${ac.sequence.number}` : ''}`, answers: ac.request === 'vfrReport' };
+      return { readback: 'traffic in sight', answers: ac.request === 'vfrReport' };
     }
     case 'handoff':
       // "Frequency change approved" to a departure leaving the zone.
@@ -989,7 +1035,7 @@ export function execVfr(sim: Simulation, ac: Aircraft, c: Command): VfrExec | un
         sim.stats.vfrReleased++;
         sim.updateScore();
       }
-      return { readback: sim.faa ? 'frequency change approved' : `squawk ${ac.flightPlan.squawk}, frequency change approved`, answers: ac.request === 'vfrLeave', after: () => afterVfrRelease(sim, ac) };
+      return { readback: 'frequency change approved', answers: ac.request === 'vfrLeave', after: () => afterVfrRelease(sim, ac) };
     case 'squawk':
       if (!v || ac.onGround) return undefined;
       ac.flightPlan.squawk = c.code;
@@ -1080,12 +1126,16 @@ export class VfrTraffic {
     return h >= VFR_HOURS[0] && h < VFR_HOURS[1];
   }
 
-  update(): void {
+  /**
+   * Plans and spawns VFR flights. `newFlights` false (no traffic generator, e.g. a tutorial) only brings back the
+   * local flights that left the zone - they are the same flight, not new traffic.
+   */
+  update(newFlights = true): void {
     const sim = this.sim;
     if (!vfrEnabled(sim)) return;
     const d = this.data!;
-    this.nextAt ??= sim.time + this.rng.range(30, 240);
-    if (sim.time >= this.nextAt) {
+    if (newFlights) this.nextAt ??= sim.time + this.rng.range(30, 240);
+    if (newFlights && sim.time >= this.nextAt!) {
       this.nextAt = sim.time + this.rng.exponential(3600 / Math.max(0.5, this.ratePerHour));
       if (this.inHours() && !sim.storm) {
         const mix = d.mix ?? { departures: 3, arrivals: 3, circuits: 2, local: 2 };
@@ -1102,9 +1152,11 @@ export class VfrTraffic {
     for (let i = 0; i < this.planned.length; i++) {
       const p = this.planned[i];
       if (sim.time < p.at) continue;
-      const ok = p.kind === 'arrival' || (p.kind === 'local' && p.callsign) ? this.spawnArrival(p) : this.spawnDeparture(p);
-      // No GA position free (departures) - not again; an arrival always comes.
-      if (ok || p.kind !== 'arrival') {
+      const inbound = p.kind === 'arrival' || (p.kind === 'local' && !!p.callsign);
+      if (!newFlights && !p.callsign) continue;
+      const ok = inbound ? this.spawnArrival(p) : this.spawnDeparture(p);
+      // No GA position free (departures) - not again; an arrival (or a local flight coming back) always comes.
+      if (ok || !inbound) {
         this.planned.splice(i, 1);
         i--;
       }

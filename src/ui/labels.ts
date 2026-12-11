@@ -141,3 +141,27 @@ export function shownRequest(ac: Aircraft, manual: boolean): { label: string; si
   if (manual) return ac.strip?.request ? { label: ac.strip.request, since: ac.strip.requestAt ?? 0, open: true } : undefined;
   return ac.request ? { label: requestLabel(ac), since: ac.requestSince, open: !ac.requestAck } : undefined;
 }
+
+const LEG_CODE: Record<string, string> = { upwind: 'UPW', crosswind: 'XWD', downwind: 'DWN', base: 'BASE', final: 'FIN' };
+
+/**
+ * The last line of an airborne VFR flight's tag (instead of the approach): the reporting point it flies to, the leg
+ * of the circuit it joins or flies (`EXT` extended, `T/G` a touch-and-go next) or its orbit.
+ */
+export function vfrTagLine(ac: Aircraft): string {
+  const v = ac.vfr!;
+  if (ac.phase === 'approach' || ac.phase === 'landing') return `FIN ${v.runway}`;
+  if (ac.phase === 'goAround') return `G/A ${v.runway}`;
+  if (v.orbit) return `ORBIT ${v.stage === 'circuit' ? v.runway : v.point}`;
+  switch (v.stage) {
+    case 'inbound':
+    case 'outbound':
+      return `VFR >${v.point}`;
+    case 'joining':
+      return `>${LEG_CODE[v.join ?? 'downwind']} ${v.runway}`;
+    case 'circuit':
+      return `${LEG_CODE[v.leg ?? 'downwind']}${v.leg === 'downwind' && v.extend ? ' EXT' : ''} ${v.runway}${v.intention === 'touchAndGo' ? ' T/G' : ''}`;
+    default:
+      return `VFR ${v.runway}`;
+  }
+}

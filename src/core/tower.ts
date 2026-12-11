@@ -671,6 +671,7 @@ export class TowerAI {
 
   private touchdown(ac: Aircraft): void {
     const end = this.endFor(ac.runway);
+    ac.touchdownAt = this.sim.time;
     // A touch-and-go of a VFR flight in the circuit: the take-off roll goes on from here.
     if (ac.vfr && vfrTouchdown(this.sim, ac, end)) return;
     ac.onGround = true;
@@ -821,7 +822,10 @@ export class TowerAI {
     // A light aircraft turns off at the first exit it makes that leads on to its parking position (it slows down
     // quickly; rolling on at taxi speed would only keep the runway occupied for the traffic behind it in the circuit).
     const light = ac.type.wake === 'L' && ac.type.silhouette !== 'bizjet';
-    const onward = light ? leading.slice(0, 1) : leading.filter((c) => wayOn(c) <= shortest + DETOUR_M);
+    // (Where the airport has standard taxi flows: the first from which it taxis on with them, if it makes one - Jackson
+    // Hole 19: on to A1 for the FBO rather than off at A3 and back south on A against the departures.)
+    const lightWithFlow = light ? leading.filter((c) => this.followsFlows(c.ex.path, ac)).slice(0, 1) : [];
+    const onward = light ? (lightWithFlow.length ? lightWithFlow : leading.slice(0, 1)) : leading.filter((c) => wayOn(c) <= shortest + DETOUR_M);
     // Where the airport has standard taxi flows, they plan an exit from which they taxi on with the flows, if they
     // can make one (San Diego, runway 27: Terminal 2 arrivals roll on to B9 or B10 instead of turning off early and
     // taxiing back west on B against the departures).

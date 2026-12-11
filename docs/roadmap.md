@@ -174,7 +174,8 @@ Wishes collected for the 1.x releases (from the [release report](release-1.0-rep
 - **done** (1.7) - **Interface themes**: EuroScope, Midnight, Light, Amber console and High contrast for the toolbar, lists, menus and dialogs, independent of the scope style
 - *done* - **Low visibility procedures (LVP)**: fog scenario (RVR, LVP in the ATIS), CAT II/III holding points (München, Gatwick; Stuttgart, Cologne/Bonn, Leipzig/Halle, Nuremberg, Bremen), larger spacing, slow taxiing, stop bars (switched by Tower with the clearances or by hand)
 - **done** - **Voice**: text-to-speech switched back on (runways, altitudes and abbreviations as said on the radio, no backlog at high rates, radio noise, no effect voices) - **done**; speech recognition switched back on with the radio vocabulary (`MIC` next to `TTS`) - **done**; own speech recogniser in the browser (Vosk, offline) with the radio phrases of the session as its grammar, learning from corrections, `disregard` (1.8) - **done**; iPad test passed and the pilot voices on by default (2.0) - **done**
-- planned - Smarter AI Tower after a rejected take-off; partial taxiway closures; a taxiway blocked during the session (special event)
+- planned - Smarter AI Tower after a rejected take-off; partial taxiway closures (for a whole session)
+- **done** - A stretch of taxiway blocked during the session (special event)
 - **done** (1.4) - **Cologne/Bonn (EDDK)** with its cargo hub (UPS, FedEx, DHL; cargo airlines park on the cargo aprons) and the parallel guide lines of Terminal 2, and **Bremen (EDDW)**, both after the airport recipe (sources first, the charts as tests)
 - **done** (1.4) - **Parallel runways in use at the same time** (mixed mode, dependent / staggered / independent approaches, runway per apron and size, AI Tower per runway, ATIS) and **Leipzig/Halle (EDDP)** with the DHL hub
 - **done** (1.6) - **Airports with two runways in parallel operation** - independent, dependent or segregated: the ATIS sets the runway use (mixed, segregated, semi-mixed) and the approach mode (1.5.2), and the simulation follows it; München with independent approaches and the runway by direction (1.6.0)
@@ -187,7 +188,8 @@ Wishes collected for the 1.x releases (from the [release report](release-1.0-rep
 - planned - EDDS details: GA apron and GAT exits, Apron South stands 300-303 and the new 105-107, S closed next to a de-icing pad in use (A-stands 9A, 24A, 26A, 28A, de-icing pads and P1/P2: done, see 1.x above)
 - planned - Real `follow` behaviour (follow-the-leader)
 - planned - Stand allocation per airline and terminal (Schengen / non-Schengen), contact/remote stands
-- planned - More special events (bird strike, a taxiway blocked during the session - closed taxiways for a whole session are done since 0.9; follow-me and tows are done since 0.6.1), de-icing, pilots who make mistakes (missed hold short; squawk read-back errors are done since 0.6, wrong holding points in read-backs and wrong turns are done)
+- **done** - **Bird strike** after take-off or landing with a runway inspection (special event), and a **taxiway blocked** during the session
+- planned - More special events (closed taxiways for a whole session are done since 0.9; follow-me and tows are done since 0.6.1), de-icing, pilots who make mistakes (missed hold short; squawk read-back errors are done since 0.6, wrong holding points in read-backs and wrong turns are done)
 - **done** - **Engine start problems** after the pushback (special event): a delay where the pushback ended, or the tow back onto the stand
 - **done** - **Radio mishaps** (option): blocked transmissions with the squeal (`blocked, say again`), crews asking for a long instruction again
 - **done** - **More of the game in the settings**: pilot reminders (patient / normal / impatient), wrong read-backs, slot regulations, wind changes, pause on incidents, and the traffic mix and wide-bodies of a running session

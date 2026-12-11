@@ -123,6 +123,11 @@ export class Airport {
    * uses them (also not their runway entries / exits), see routing.ts.
    */
   readonly closedTaxiways = new Set<string>();
+  /**
+   * Edges blocked for a while during the session (a special event: a stretch of one taxiway between two junctions,
+   * see taxiwayBlock.ts). The router never uses them.
+   */
+  readonly blockedEdges = new Set<TaxiEdge>();
   /** Taxiways whose every edge is permanently closed in the airport data (upper case). */
   readonly outOfServiceTaxiways = new Set<string>();
   /** De-icing pads (empty if the airport has none). */
@@ -416,10 +421,11 @@ export function otherEnd(edge: TaxiEdge, node: TaxiNode): TaxiNode {
 }
 
 /**
- * True if the edge is permanently closed (airport data) or belongs to a taxiway closed for this
- * session (stand lead-in lines never count as closed).
+ * True if the edge is permanently closed (airport data), belongs to a taxiway closed for this
+ * session (stand lead-in lines never count as closed) or is blocked for a while (taxiwayBlock.ts).
  */
 export function isClosedEdge(airport: Airport, e: TaxiEdge): boolean {
   if (e.closed) return true;
+  if (airport.blockedEdges.size > 0 && airport.blockedEdges.has(e)) return true;
   return e.kind !== 'stand' && airport.closedTaxiways.size > 0 && airport.closedTaxiways.has(e.name.toUpperCase());
 }

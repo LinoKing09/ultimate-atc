@@ -28,6 +28,8 @@ import { toSpoken } from './phraseology/speech';
 import { execTrafficInfo, updateLookout } from './trafficInfo';
 import { execWakeCaution } from './wakeCaution';
 import { execVfr, isAreaName, resolveArea, standPhrase, vfrDepartureWords, vfrReminder, vfrTaxiCall, vfrTowerCall } from './vfr';
+import { blockText, onBlockedStop } from './taxiwayBlock';
+import { runwayInspectionBlocks, runwayUnderInspection } from './birdStrike';
 
 /**
  * AI pilots: execute controller instructions, read them back, and make their
@@ -715,6 +717,10 @@ function execTower(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
         const r = nightRules(sim);
         return { unable: `unable, ${r ? curfewName(r) : 'night curfew'}, ${r ? curfewDepartures(r) : 'departures'} are not permitted until ${r ? minutesToHhmm(r.departures.until) : '0600'} local` };
       }
+      // Runway inspection after a bird strike: the vehicle is on the runway, or about to enter it.
+      const inspected = sim.tower.departureEnd(ac).runway;
+      if (runwayUnderInspection(sim, inspected)) return { unable: 'unable, there is a vehicle on the runway, the runway inspection is in progress' };
+      if (runwayInspectionBlocks(sim, inspected) && ac.phase !== 'lineup') return { unable: 'unable, runway inspection due, the vehicle is waiting to enter the runway' };
       // Thunderstorm overhead: no take-off into windshear; the crew waits until it has passed.
       if (c.type === 'takeoff' && takeoffsSuspended(sim)) {
         ac.standbyUntil = Math.max(ac.standbyUntil, sim.storm?.until ?? sim.time);
@@ -870,6 +876,7 @@ function towerCall(sim: Simulation, ac: Aircraft, stationName: string, tel: stri
       ac.towerContact = true;
       // A medical emergency on board: the crew declares it (PAN PAN three times, ICAO Annex 10 Vol II 5.3.3).
       if (ac.emergency === 'medical') call(sim, ac, 'landing', `PAN PAN, PAN PAN, PAN PAN, ${stationName}, ${tel}, medical emergency on board, ${sim.approachName(ac.runway)}, request priority landing, ambulance required`);
+      else if (ac.emergency === 'birdStrike') call(sim, ac, 'landing', `PAN PAN, PAN PAN, PAN PAN, ${stationName}, ${tel}, returning after a bird strike, engine vibrations, ${sim.approachName(ac.runway)}, request priority landing`);
       else call(sim, ac, 'landing', `${stationName}, ${tel}, ${sim.approachName(ac.runway)}`);
       return true;
     }
@@ -976,6 +983,24 @@ function resolveDestination(
   via: string[],
   holdShort: HoldShortTarget[] = [],
   forceUTurn = false,
+): { route: TaxiRoute; dest: TaxiDestination } | { error: string } {
+  const res = resolveRoute(sim, ac, dest, start, via, holdShort, forceUTurn);
+  // A route that could only follow a blocked taxiway (special event) through the closed stretch: the crew knows of it.
+  const b = sim.taxiwayBlock;
+  if ('error' in res && b && via.some((v) => v.toUpperCase() === b.taxiway) && /^unable(,| to follow route)/.test(res.error) && !/closed$/.test(res.error)) {
+    return { error: `unable, ${blockText(b)}` };
+  }
+  return res;
+}
+
+function resolveRoute(
+  sim: Simulation,
+  ac: Aircraft,
+  dest: TaxiDestination | undefined,
+  start: RouteStart,
+  via: string[],
+  holdShort: HoldShortTarget[],
+  forceUTurn: boolean,
 ): { route: TaxiRoute; dest: TaxiDestination } | { error: string } {
   // A closed taxiway in the instruction: the crew knows it from the ATIS / NOTAM.
   const closedVia = via.find((v) => sim.airport.closedTaxiways.has(v.toUpperCase()));
@@ -1502,6 +1527,7 @@ export function applyRoute(
   ac.holdPosition = false;
   ac.standBlocked = undefined;
   ac.blockDistance = undefined;
+  ac.blockedAhead = undefined;
   ac.clearedToCross = new Set(cross.map((r) => sim.airport.runwayNameFor(r)).filter((r): r is string => !!r));
   for (const h of holdShort) {
     if (h.kind === 'runway') {
@@ -1824,6 +1850,11 @@ export function onStopReached(sim: Simulation, ac: Aircraft, stop: PathStop): vo
   }
   if (stop.kind === 'destination') {
     const dest = ac.routeDestination;
+    // Stopped short of a blocked taxiway (special event): the crew asks for a new route.
+    if (stop.target === 'blocked' && ac.blockedAhead) {
+      onBlockedStop(sim, ac);
+      return;
+    }
     // Taken a wrong turn: stopped on the wrong taxiway, the crew owns up and asks for instructions.
     if (ac.wrongTurn?.taxiway) {
       const tw = ac.wrongTurn.taxiway;

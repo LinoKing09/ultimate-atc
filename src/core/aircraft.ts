@@ -142,6 +142,11 @@ export interface Aircraft {
   taxiReadbackError?: { correct: string; said: string; runway?: string; at: number };
   /** The crew will take a wrong turn on its next taxi route / has taken one onto `taxiway`. */
   wrongTurn?: { planned?: boolean; taxiway?: string };
+  /**
+   * A blocked taxiway (special event, taxiwayBlock.ts) lies on the route: the aircraft stops short of it. `since`: when
+   * it stopped there (it then waits for a new route).
+   */
+  blockedAhead?: { taxiway: string; since?: number };
   /** Radio mishaps: when the crew last asked for a long instruction again. */
   repeatAskedAt?: number;
   /**
@@ -235,8 +240,8 @@ export interface Aircraft {
   spawnedAt: number;
   /** Incident flags. */
   incident?: 'collision';
-  /** Emergency declared by the crew (PAN PAN medical). */
-  emergency?: 'medical';
+  /** Emergency declared by the crew (PAN PAN): medical, or a departure returning after a bird strike. */
+  emergency?: 'medical' | 'birdStrike';
   /** Simulation time the emergency was declared. */
   emergencySince?: number;
   /** Special situation: the take-off was rejected (aborted) on the runway. */

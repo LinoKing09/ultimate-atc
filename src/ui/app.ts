@@ -1664,7 +1664,7 @@ export class App {
       info('Stand', ac.stand ?? (ac.assignedStand ? `(${ac.assignedStand})` : '-')),
       info('Frequency', ac.frequency),
     ];
-    if (ac.emergency) items.push(info('EMERGENCY', 'PAN PAN - medical'));
+    if (ac.emergency) items.push(info('EMERGENCY', ac.emergency === 'birdStrike' ? 'PAN PAN - returning after a bird strike' : 'PAN PAN - medical'));
     items.push({ divider: true, label: '' }, { label: this.realistic ? 'Strip' : 'Aircraft menu', submenu: () => (this.realistic ? this.stripItems(ac) : this.menuItems(ac)) });
     return items;
   }

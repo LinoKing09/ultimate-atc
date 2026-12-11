@@ -12,6 +12,7 @@ import type { Simulation } from './simulation';
 import { departureAllowed } from './night';
 import { LVP_ARRIVAL_PROTECTION_S, lvpInForce } from './met';
 import { WEATHER_DECISION_NM, takeoffsSuspended, weatherGoAround } from './weather';
+import { birdStrikeLanded, onLiftoff, onTouchdown, runwayInspectionBlocks, runwayUnderInspection } from './birdStrike';
 import { radarActive } from './radar';
 import { clearStopBarsFor, litStopBarAhead } from './stopbars';
 import { standPhrase, updateVfrFlight, vfrAirborne, vfrGoAround, vfrLandingEta, vfrLowApproach, vfrStopAndGo, vfrTouchdown } from './vfr';
@@ -113,6 +114,8 @@ const LINEUP_SMOOTH_M = 30;
 const BEHIND_MARGIN_M = 30;
 /** An aircraft lined up and waiting this far behind a departure's runway entry does not keep it from lining up (metres). */
 const ENTRY_BEHIND_M = 100;
+/** A departure lines up behind one already rolling once that one is this far past its entry (metres). */
+const ROLLING_PAST_ENTRY_M = 50;
 /** A landing aircraft may cross the threshold when a preceding departure is airborne and this far down the runway (RRSM). */
 const RRSM_DISTANCE = 2400;
 /** Short final: from here on the arrival goes around if the runway is not clear. */
@@ -513,6 +516,11 @@ export class TowerAI {
         return;
       }
     }
+    // Runway inspection after a bird strike: the vehicle is on the runway - go around (no penalty).
+    if (toThreshold < GO_AROUND_CHECK_NM * M_PER_NM && toThreshold > 0 && runwayUnderInspection(this.sim, end.runway)) {
+      this.inspectionGoAround(ac);
+      return;
+    }
     // Short final with the runway not clear: go around.
     if (toThreshold < GO_AROUND_CHECK_NM * M_PER_NM && toThreshold > 0) {
       const blocker = this.landingBlocker(ac, end);
@@ -580,6 +588,19 @@ export class TowerAI {
     const why = reason === 'windshear' ? 'windshear' : `tailwind out of limits on runway ${ac.runway ?? this.end.name}`;
     if (!sim.heardOnly(ac)) sim.system(`${ac.callsign} went around - ${why} (weather, no penalty).`, 'warning', ac.callsign);
     const text = `${sim.tel(ac)}, going around, ${reason === 'windshear' ? 'windshear' : 'tailwind out of limits'}`;
+    if (ac.vfr) return vfrGoAround(sim, ac, text);
+    ac.assignedStand = undefined;
+    if (sim.isOnMyFrequency(ac)) call(sim, ac, 'radar', text);
+  }
+
+  /** Go-around because the runway is being inspected after a bird strike: not the controller's fault. */
+  private inspectionGoAround(ac: Aircraft): void {
+    const sim = this.sim;
+    ac.phase = 'goAround';
+    ac.verticalSpeedFpm = 2000;
+    ac.landingCleared = false;
+    if (!sim.heardOnly(ac)) sim.system(`${ac.callsign} went around - runway inspection in progress (no penalty).`, 'warning', ac.callsign);
+    const text = `${sim.tel(ac)}, going around, vehicle on the runway`;
     if (ac.vfr) return vfrGoAround(sim, ac, text);
     ac.assignedStand = undefined;
     if (sim.isOnMyFrequency(ac)) call(sim, ac, 'radar', text);
@@ -686,6 +707,7 @@ export class TowerAI {
     ac.onGround = true;
     ac.altitudeFt = end.elevationFt;
     ac.verticalSpeedFpm = 0;
+    onTouchdown(this.sim, ac, end);
     // Every crew brakes a little differently: 1.2-2.0 m/s^2, and now and then rolls on to the next exit.
     const v = (k: string) => this.sim.variation(`${ac.callsign}:${k}:${Math.round(this.sim.time)}`);
     this.planRollout(ac, end, ROLLOUT_DECEL * (0.75 + 0.5 * v('decel')), this.sim.rng.chance(0.15), v('long') < 0.2);
@@ -1028,6 +1050,7 @@ export class TowerAI {
   /** Called when an aircraft has stopped behind the holding position of its exit. */
   onVacated(ac: Aircraft): void {
     const sim = this.sim;
+    birdStrikeLanded(sim, ac);
     ac.phase = 'taxi';
     ac.speedLimit = undefined;
     ac.route = null;
@@ -1170,6 +1193,8 @@ export class TowerAI {
     // One departure at a time on each runway in use.
     for (const end of this.ends) {
       if (sim.aircraft.some((a) => a.phase === 'lineup' && this.sameRunway(a, end))) continue;
+      // Runway inspection after a bird strike: nobody lines up.
+      if (runwayInspectionBlocks(sim, end.runway)) continue;
       // A departure with a CTOT is only lined up when it can be airborne inside its window; others go first.
       const queue = sim.aircraft
         .filter((a) => a.frequency === sim.stationFor('tower') && a.phase === 'holding' && this.departureEnd(a).runway === end.runway)
@@ -1209,7 +1234,9 @@ export class TowerAI {
     // Time until a landing aircraft we line up behind has vacated (take-off must wait for it).
     let landingRemaining = 0;
     for (const o of this.runwayOccupants(ac, end)) {
-      if (o.phase === 'takeoff') continue;
+      // Behind a departure that is already rolling, once it has passed the entry - not in front of one that rolls
+      // towards it from further up the runway (an intersection departure).
+      if (o.phase === 'takeoff' && this.sim.airport.runwayCoordinates(end, o.pos).along > entryAlong + ROLLING_PAST_ENTRY_M) continue;
       if (o.phase === 'landing' && this.sim.airport.runwayCoordinates(end, o.pos).along > entryAlong + 300) {
         const rest = o.path ? o.path.length - o.s : 0;
         landingRemaining = Math.max(landingRemaining, rest / Math.max(o.speed, 6) + 10);
@@ -1465,6 +1492,7 @@ export class TowerAI {
       ac.verticalSpeedFpm = ac.type.climbFpm;
       ac.path = null;
       ac.airborneAt = this.sim.time;
+      onLiftoff(this.sim, ac, this.departureEnd(ac));
       this.lastDepartures.set(this.departureEnd(ac).runway, {
         airborneAt: this.sim.time,
         wake: ac.type.wake,

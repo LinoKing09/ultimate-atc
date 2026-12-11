@@ -386,7 +386,7 @@ export function showSettings(
             settings.eventLevel = i;
             changed();
           }).el,
-          'Medical emergencies, rejected take-offs and engine start problems: never, very rare ... often',
+          'Medical emergencies, rejected take-offs, engine start problems, blocked taxiways and bird strikes: never, very rare ... often',
         ],
       ),
       section(

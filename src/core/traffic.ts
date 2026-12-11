@@ -12,6 +12,7 @@ import { NON_PRECISION_SPACING_NM } from './systems';
 import { DELAYED_ARRIVAL_SHARE, NIGHT_APPROACH_ESTIMATE_S, landingStatus, nightRules, plannedReadyIn } from './night';
 import { minutesToHhmm } from './time';
 import { STORM_ARRIVAL_RATE, STORM_ARRIVAL_SPACING_NM } from './weather';
+import { INSPECTION_ARRIVAL_SPACING_NM, inspectionPlanned } from './birdStrike';
 import { LVP_ARRIVAL_SPACING_NM, LVP_DEPARTURE_GAP_NM, lvpInForce } from './met';
 import { ENTRY_INTERVAL_S, radarActive, setupInbound } from './radar';
 import { freeGaPosition, vfrLandingEta, vfrRunwayTimeS } from './vfr';
@@ -253,12 +254,14 @@ export class TrafficGenerator {
     const approach = sim.approachTypeFor(runway) === 'ILS' ? 0 : NON_PRECISION_SPACING_NM;
     // Thunderstorm: Approach spaces the arrivals out.
     const storm = sim.storm ? STORM_ARRIVAL_SPACING_NM : 0;
+    // Runway inspection after a bird strike: Approach spaces the arrivals out until it is over.
+    const inspection = inspectionPlanned(sim, end.runway) ? INSPECTION_ARRIVAL_SPACING_NM : 0;
     // Runways used with backtracks (landing or departing aircraft taxi on the runway): more room on final.
     const ops = sim.airport.runwayOps(runway);
     const backtrack = ops?.exits.some((x) => x.backtrack) ? BACKTRACK_ARRIVAL_SPACING_NM : ops?.departureEntries.some((e) => e.backtrack) ? BACKTRACK_DEPARTURE_SPACING_NM : 0;
     // Low visibility procedures: the ILS sensitive area must be clear - wider spacing, wider gaps for departures.
     const lvp = lvpInForce(sim) ? (demand >= 1 ? LVP_DEPARTURE_GAP_NM : LVP_ARRIVAL_SPACING_NM) : 0;
-    return Math.max(wake, gap, approach, storm, backtrack, lvp, ops?.arrivalSpacingNm ?? 0);
+    return Math.max(wake, gap, approach, storm, inspection, backtrack, lvp, ops?.arrivalSpacingNm ?? 0);
   }
 
   /** Night rules: a delayed arrival after the landing curfew (its schedule was before it). */

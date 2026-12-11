@@ -8,6 +8,7 @@ import type { Aircraft } from '../src/core/aircraft';
 import type { TaxiDestination } from '../src/core/phraseology/commands';
 import type { Simulation } from '../src/core/simulation';
 import { BASE_M, EXTENDED_MAX_M, circuitConflict, circuitPosition, pointWord, standPhrase } from '../src/core/vfr';
+import { runwayInspectionBlocks, runwayUnderInspection } from '../src/core/birdStrike';
 
 /**
  * The scripted controller of the soak tests: answers every call on the staffed positions with the shortest
@@ -122,7 +123,11 @@ export function createBot(sim: Simulation): () => void {
         const free = backtrack ? !sim.tower.runwayBusy(ac, sim.tower.departureEnd(ac)) : !sim.tower.runwayBusyForDeparture(ac);
         // An aircraft waiting long to cross this runway gets the next gap (as the AI Tower does): no take-off meanwhile.
         const crossingWaits = sim.aircraft.some((o) => o.request === 'crossing' && o.stoppedAt?.kind === 'runway' && o.stoppedAt.target === rwy && t - o.requestSince > CROSSING_PRIORITY_S);
-        if (!crossingWaits && !clearedNow.has(rwy) && t - (crossed.get(rwy) ?? -999) > 90 && free && sim.tower.spacingRemaining(ac) <= 0 && sim.tower.nextArrivalEta(sim.tower.departureEnd(ac), true) > (backtrack ? 180 : 90)) {
+        // Runway inspection after a bird strike: no take-off clearance (one lined up before it was due may go).
+        const inspected = runwayUnderInspection(sim, rwy) || (runwayInspectionBlocks(sim, rwy) && ac.phase !== 'lineup');
+        // An emergency on final (PAN PAN) lands first.
+        const emergency = sim.aircraft.some((o) => o.phase === 'approach' && o.emergency && sim.airport.runwayNameFor(o.runway ?? '') === rwy && sim.distanceToThresholdNm(o) < 8);
+        if (!inspected && !emergency && !crossingWaits && !clearedNow.has(rwy) && t - (crossed.get(rwy) ?? -999) > 90 && free && sim.tower.spacingRemaining(ac) <= 0 && sim.tower.nextArrivalEta(sim.tower.departureEnd(ac), true) > (backtrack ? 180 : 90)) {
           sim.transmit(`${cs} ${backtrack ? 'backtrack ' : ''}runway ${ac.runway}, cleared for take-off`);
           clearedNow.add(rwy);
           continue;

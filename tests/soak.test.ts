@@ -9,6 +9,7 @@ import type { Density, VfrAmount } from '../src/core/levels';
 import { AIRPORTS } from '../src/data/airports';
 import { createBot } from './bot';
 import { createRadarBot } from './radarBot';
+import { distanceToBlock } from '../src/core/taxiwayBlock';
 
 /**
  * Soak test (the 2.0 criterion "no dead ends at any airport"): every airport, every runway direction (parallel
@@ -93,9 +94,14 @@ describe.skipIf(!RUN)('soak', () => {
               radarBot?.();
             };
             let deadlockCalls = 0;
+            let blocks = 0;
+            let birdStrikes = 0;
             sim.on('message', (m) => {
               if (/opposite traffic|blocked by/.test(m.text)) deadlockCalls++;
+              if (/^Airport operations: taxiway \S+ closed/.test(m.text)) blocks++;
+              if (/^Airport operations: bird strike reported/.test(m.text)) birdStrikes++;
             });
+            const intoBlock = new Set<string>();
             const moved = new Map<string, { x: number; y: number; t: number }>();
             const stuck = new Map<string, string>();
             const t0 = performance.now();
@@ -113,6 +119,12 @@ describe.skipIf(!RUN)('soak', () => {
                   stuck.set(ac.callsign, `${ac.callsign} (VFR ${ac.vfr.kind}, ${ac.frequency}) outside the zone for ${Math.round((sim.time - ac.spawnedAt) / 60)} min`);
                 }
                 if (!ac.onGround || ac.phase === 'arrived' || ac.phase === 'gone') continue;
+                // A taxiway blocked for a while (special event): nobody taxis into the stretch (its ends are junctions).
+                const b = sim.taxiwayBlock;
+                if (b && (distanceToBlock(sim, ac.pos) ?? Infinity) < 3 && b.edges.every((e) => distance(e.from.pos, ac.pos) > 40 && distance(e.to.pos, ac.pos) > 40) && !intoBlock.has(ac.callsign)) {
+                  intoBlock.add(ac.callsign);
+                  fails.push(`${airport.icao} ${runway} ${positions.join('+')} seed ${seed}: ${ac.callsign} taxied into the blocked stretch of ${b.taxiway} at ${Math.round(sim.time)} s`);
+                }
                 const m = moved.get(ac.callsign);
                 if (!m || distance(m, ac.pos) > 3 || ac.phase === 'parked' || ac.phase === 'holding') moved.set(ac.callsign, { x: ac.pos.x, y: ac.pos.y, t: sim.time });
                 else if (sim.time - m.t > STUCK_S && !stuck.has(ac.callsign)) stuck.set(ac.callsign, whyStuck(ac, m.t));
@@ -121,7 +133,7 @@ describe.skipIf(!RUN)('soak', () => {
             const ms = performance.now() - t0;
             const s = sim.stats;
             const label = `${airport.icao} ${runway.padEnd(7)} ${positions.join('+').padEnd(11)} seed ${seed}`;
-            rows.push(`${label}: airborne ${String(s.departuresAirborne).padStart(2)}, parked ${String(s.arrivalsParked).padStart(2)}, collisions ${s.collisions}, incursions ${s.incursions}, go-arounds ${s.goArounds}, deadlock calls ${deadlockCalls}${positions.includes('APP') ? `, to Tower ${s.arrivalsToTower}, to Center ${s.departuresToCenter}, separation losses ${s.radarSeparationLosses}` : ''}, stuck ${stuck.size}, ${(ms / 1000).toFixed(1)} s`);
+            rows.push(`${label}: airborne ${String(s.departuresAirborne).padStart(2)}, parked ${String(s.arrivalsParked).padStart(2)}, collisions ${s.collisions}, incursions ${s.incursions}, go-arounds ${s.goArounds}, deadlock calls ${deadlockCalls}${blocks || birdStrikes ? `, taxiway blocks ${blocks}, bird strikes ${birdStrikes}` : ''}${positions.includes('APP') ? `, to Tower ${s.arrivalsToTower}, to Center ${s.departuresToCenter}, separation losses ${s.radarSeparationLosses}` : ''}, stuck ${stuck.size}, ${(ms / 1000).toFixed(1)} s`);
             Object.assign(sum, { dep: sum.dep + s.departuresAirborne, arr: sum.arr + s.arrivalsParked, coll: sum.coll + s.collisions, inc: sum.inc + s.incursions, ga: sum.ga + s.goArounds, deadlock: sum.deadlock + deadlockCalls, ms: sum.ms + ms, n: sum.n + 1 });
             if (s.collisions) fails.push(`${label}: ${s.collisions} collision(s)`);
             for (const st of stuck.values()) fails.push(`${label}: stuck ${st}`);

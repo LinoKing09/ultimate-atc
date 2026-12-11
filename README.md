@@ -38,7 +38,7 @@
   - They keep visual separation on the ground (they stop behind other traffic, give way at crossings) and report when they are stuck.
   - Airliners can't turn around on a taxiway: routes that need a 180 degree turn are refused, unless the aircraft is stuck and calls a tug.
 - **AI Tower** with a [researched separation model](docs/tower-operations.md): departure, wake turbulence and runway separation, line-up behind landing or departing traffic, and departure gaps between arrivals. It lines up and launches the departures you hand over (and moves on or sends back departures you handed over short of the holding point), lands arrivals and picks an exit, and sends arrivals around if the runway is blocked.
-- **Special events** (rare, can be switched off): medical emergencies (PAN PAN), rejected take-offs and engine start problems after the pushback (a delay on the taxilane, or a tow back onto the stand).
+- **Special events** (rare, can be switched off): medical emergencies (PAN PAN), rejected take-offs, engine start problems after the pushback (a delay on the taxilane, or a tow back onto the stand), a stretch of taxiway blocked for a while (crews stop short of it and need a new route) and bird strikes (a runway inspection; now and then the departure returns with PAN PAN).
 - **Crew mistakes and radio mishaps** (options, off by default): wrong holding points in read-backs and wrong turns on the ground; blocked transmissions (two pilots at once, with the squeal - `blocked, say again`) and crews asking to say a long instruction again.
 - **Safety nets:** collisions, runway incursions and go-arounds are detected and counted against your score.
 - **Voice** (see the [user guide](docs/user-guide.md#9-voice)):

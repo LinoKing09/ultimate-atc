@@ -1,4 +1,5 @@
 import { edgeVertices, isClosedEdge, type TaxiEdge } from '../core/airport/airport';
+import { inspectionVehicle } from '../core/birdStrike';
 import { pavementGeometry, type PavementGeometry } from '../core/airport/pavement';
 import type { Aircraft } from '../core/aircraft';
 import { catcAlert } from '../core/conflicts';
@@ -885,10 +886,10 @@ export class Scope {
     ctx.restore();
   }
 
-  /** Closed taxiways (scenario option): red, hatched, with the designator crossed out. */
+  /** Closed taxiways (scenario option) and a stretch blocked for a while (special event): red, hatched. */
   private drawClosedTaxiways(): void {
     const ap = this.sim.airport;
-    if (!ap.closedTaxiways.size) return;
+    if (!ap.closedTaxiways.size && !ap.blockedEdges.size) return;
     const ctx = this.ctx;
     const z = this.zoom;
     ctx.save();
@@ -1623,6 +1624,9 @@ export class Scope {
     if (this.t.phx) this.updateHistory(list);
     for (const ac of list) this.drawAircraft(ac, this.colorFor(ac, now));
     this.drawVehicles();
+    // The runway inspection after a bird strike: the airport operations vehicle on the runway.
+    const insp = inspectionVehicle(this.sim);
+    if (insp) this.drawVehicle(insp.pos, insp.heading, 4.6, 1.9, this.t.followMe, 'OPS INSPECTION');
     for (const ac of list) {
       // Declutter: quiet parked aircraft only get a tag when zoomed in or selected.
       const quiet = (ac.phase === 'parked' && !this.request(ac)) || ac.phase === 'arrived';

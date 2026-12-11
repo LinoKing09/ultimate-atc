@@ -35,6 +35,8 @@ import { startThunderstorm, updateWeather, windWords, type StormState, type Wind
 import { allowedApproachModes, arrivalEnds, capitalize, defaultRunwayKey, departureEnds, inSector, roleOf, rolesAllowed, runwayEndsOf, runwaySetOf, runwayUseWords, runwayWords, sameRoles, usableAlone, usRunway, type ParallelUse } from './runways';
 import { updateStopBars } from './stopbars';
 import { VfrTraffic } from './vfr';
+import { startTaxiwayBlock, updateTaxiwayBlock, type TaxiwayBlockState } from './taxiwayBlock';
+import { planBirdStrike, updateBirdStrike, type BirdStrikeState } from './birdStrike';
 
 export type { Density } from './levels';
 
@@ -398,6 +400,14 @@ export class Simulation {
   observedWind: Wind;
   /** Active thunderstorm (scenario event), see weather.ts. */
   storm?: StormState;
+  /** A stretch of taxiway blocked for a while (special event), see taxiwayBlock.ts. */
+  taxiwayBlock?: TaxiwayBlockState;
+  /** A bird strike and the runway inspection after it (special event), see birdStrike.ts. */
+  birdStrike?: BirdStrikeState;
+  /** A departure that returns after its bird strike: it comes back on final at `at`. */
+  birdStrikeReturn?: { callsign: string; type: string; at: number };
+  /** Scenario event and tests: the next take-off or landing ('any'), or of this kind, has a bird strike. */
+  forceBirdStrike?: 'any' | 'continue' | 'return' | 'arrival';
   /** Offset of the airport's local time from UTC at the session start (minutes). */
   readonly utcOffsetMin: number;
   /** Scheduled scenario events not yet due, earliest first. */
@@ -666,6 +676,8 @@ export class Simulation {
     Simulation.simulatedSeconds += dt;
     this.updateScenario();
     updateWeather(this);
+    updateTaxiwayBlock(this);
+    updateBirdStrike(this);
     updateWind(this);
     updateMet(this);
     updateNight(this);
@@ -801,6 +813,14 @@ export class Simulation {
     switch (e.kind) {
       case 'thunderstorm':
         return startThunderstorm(this);
+      case 'taxiwayBlocked': {
+        const r = startTaxiwayBlock(this);
+        // An airport without a stretch that has a way round it: the event is dropped.
+        if (r === 'never') this.system(`${SCENARIO_EVENT_TEXT.taxiwayBlocked}: no taxiway here can be closed with a way round it - the taxiway block of this scenario does not happen.`);
+        return r !== false;
+      }
+      case 'birdStrike':
+        return planBirdStrike(this);
       case 'medicalArrival':
         this.forceMedicalArrival = true;
         return true;

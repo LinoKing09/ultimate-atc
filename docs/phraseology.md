@@ -506,6 +506,7 @@ Pilots on your frequency call on their own:
 | Opposite traffic seen in time (stops short of a junction) | `Lufthansa 5AB, opposite traffic on taxiway N, Eurowings 7TK, holding short of G, request instructions` |
 | Head-on with other traffic for over a minute            | `Lufthansa 5AB, we have opposite traffic ahead, EWG7TK, request instructions`          |
 | Took a wrong turn (option crew mistakes, with special events) | `Lufthansa 5AB, sorry, we turned onto taxiway H by mistake, holding on H, request instructions` - give a new taxi instruction |
+| Taxiway blocked ahead (special event), stopped short of it | `Lufthansa 5AB, a fuel spill on taxiway H ahead, holding position, request new taxi instructions` - give a route round it; a `via` list through the closed stretch gets `Unable, taxiway H closed between N and M, Lufthansa 5AB` |
 | Stopped for over a minute behind an aircraft that waits for instructions (for example at a vacate point) | `Lufthansa 5AB, we are blocked by Eurowings 7TK, waiting on the taxiway ahead, request instructions` |
 | Departure on Tower frequency stuck short of the holding point and far from it | `Stuttgart Ground, Lufthansa 5AB, Tower sent us back to you, we are short of the holding point, request taxi` |
 | Held short of a taxiway for over two minutes            | `Lufthansa 5AB, holding short of D, request to continue`                               |
@@ -514,6 +515,10 @@ Pilots on your frequency call on their own:
 | Medical emergency, departure (while taxiing)            | `Stuttgart Ground, Lufthansa 5AB, PAN PAN, PAN PAN, PAN PAN, medical emergency on board, request immediate return to the stand, ambulance required` |
 | Night curfew missed (jet still taxiing at 2300 local)   | `Stuttgart Ground, Eurowings 1AB, we have missed the night curfew, request taxi back to stand 12` |
 | Thunderstorm, go-around on final                        | `Lufthansa 5AB, going around, windshear` (or `..., tailwind out of limits`) |
+| Bird strike, departure (25 s after lift-off, Tower)     | `Lufthansa 5AB, we had a bird strike during the take-off from runway 25, all engines normal, continuing`, or `PAN PAN, PAN PAN, PAN PAN, Lufthansa 5AB, bird strike on departure, engine vibrations, we will return to land, request vectors` |
+| Bird strike, returning on final                         | `PAN PAN, PAN PAN, PAN PAN, Stuttgart Tower, Lufthansa 5AB, returning after a bird strike, engine vibrations, ILS approach runway 25, request priority landing` |
+| Bird strike, arrival (after touch-down)                 | `Eurowings 7TK, for your information, we had a bird strike on short final runway 25` |
+| Runway inspection after a bird strike                   | Line-up or take-off clearance: `Unable, there is a vehicle on the runway, the runway inspection is in progress` (while it is due: `Unable, runway inspection due, the vehicle is waiting to enter the runway`); on final: `Lufthansa 5AB, going around, vehicle on the runway` |
 | Rejected take-off (at once, on your Tower frequency)    | `Lufthansa 5AB, stopping` |
 | Rejected take-off (after vacating, Tower)               | `Stuttgart Tower, Lufthansa 5AB, we rejected take-off due to a bird strike, runway 25 vacated via D` |
 | Rejected take-off (after vacating)                      | `Stuttgart Ground, Lufthansa 5AB, we rejected take-off due to a bird strike, vacated runway 25 via D, request taxi back to the stand` (or `..., due to a take-off configuration warning, problem solved, ..., request taxi for another departure`) |

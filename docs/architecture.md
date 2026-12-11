@@ -56,6 +56,8 @@ ultimate-atc/
 │   │   ├── radio.ts           # single-frequency radio with queued pilot transmissions, blocked transmissions
 │   │   ├── radioMishaps.ts    # option radio mishaps: when two calls block each other, "blocked, say again", crews asking for an instruction again
 │   │   ├── startProblems.ts   # special event: engine start problems after the pushback (delay, tow back onto the stand)
+│   │   ├── taxiwayBlock.ts    # special event: a stretch of taxiway blocked for a while (choice with a way round, stops, re-routes)
+│   │   ├── birdStrike.ts      # special event: bird strike after take-off or landing, runway inspection, return with PAN PAN
 │   │   ├── simulation.ts      # the world: owns everything above, fixed-step loop, stats
 │   │   └── phraseology/
 │   │       ├── commands.ts    # Command types (the parser's output)

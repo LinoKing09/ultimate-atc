@@ -14,7 +14,7 @@ import { minutesToHhmm } from './time';
 import { STORM_ARRIVAL_RATE, STORM_ARRIVAL_SPACING_NM } from './weather';
 import { LVP_ARRIVAL_SPACING_NM, LVP_DEPARTURE_GAP_NM, lvpInForce } from './met';
 import { ENTRY_INTERVAL_S, radarActive, setupInbound } from './radar';
-import { freeGaPosition } from './vfr';
+import { freeGaPosition, vfrLandingEta, vfrRunwayTimeS } from './vfr';
 
 const SPAWN_DISTANCE_NM = 12;
 /** From this density step on ("medium to heavy", 3) a session with an empty airport starts busy. */
@@ -296,6 +296,16 @@ export class TrafficGenerator {
       return followerTime >= sim.tower.timeToThreshold(last);
     };
     if (!behind(this.lastArrivalOnFinal(runway), this.requiredArrivalSpacingNm(follower.wake, runway))) return false;
+    // A VFR flight in the circuit landing on this runway first (on its base or final, or on the downwind): the
+    // arrival crosses the threshold after it has rolled on to its exit (or taken off again).
+    const physical = sim.airport.runwayEnd(runway)?.runway;
+    const p0 = approachProfile(follower.approachSpeedKt);
+    const ownTime = timeOnFinalS(p0, SPAWN_DISTANCE_NM, 0, targetSpeedKt(p0, SPAWN_DISTANCE_NM));
+    for (const a of sim.aircraft) {
+      if (!a.vfr || sim.airport.runwayEnd(a.vfr.runway)?.runway !== physical) continue;
+      const eta = a.phase === 'approach' ? sim.tower.timeToThreshold(a) : vfrLandingEta(sim, a);
+      if (eta !== undefined && ownTime < eta + vfrRunwayTimeS(a.vfr)) return false;
+    }
     // Parallel runways: the diagonal radar separation to the arrivals on the adjacent finals (dependent 1.5 NM,
     // staggered 3 NM; none for independent approaches). Far enough apart, there is no wake turbulence between them.
     const mode = sim.parallelUse?.approaches;

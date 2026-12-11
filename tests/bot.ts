@@ -7,7 +7,7 @@ import { distance, dot, headingVector, projectOnSegment, sub } from '../src/core
 import type { Aircraft } from '../src/core/aircraft';
 import type { TaxiDestination } from '../src/core/phraseology/commands';
 import type { Simulation } from '../src/core/simulation';
-import { pointWord, standPhrase } from '../src/core/vfr';
+import { BASE_M, circuitConflict, circuitPosition, pointWord, standPhrase } from '../src/core/vfr';
 
 /**
  * The scripted controller of the soak tests: answers every call on the staffed positions with the shortest
@@ -132,6 +132,25 @@ export function createBot(sim: Simulation): () => void {
         way.done();
         continue;
       }
+      // VFR circuit (Tower): the same sequencing as the simulator's Tower - extend the downwind while turning base would
+      // bring the flight too close to other traffic, the base turn once it would not (beyond the normal base turn).
+      const v = ac.vfr;
+      if (tower && v && v.stage === 'circuit' && v.leg === 'downwind' && !v.orbit && ac.phase === 'vfr' && ac.frequency === sim.stationFor('tower') && Math.floor(t) % 5 === 0 && !sim.frequency.isBusy(t)) {
+        const conflict = circuitConflict(sim, ac);
+        if (conflict && !v.extend) {
+          sim.transmit(`${cs} extend downwind`);
+          continue;
+        }
+        if (!conflict && v.extend && (circuitPosition(sim, ac)?.a ?? 0) < -BASE_M) {
+          sim.transmit(`${cs} turn base now`);
+          continue;
+        }
+      }
+      // ... and on base or final the landing (touch-and-go) clearance, if the downwind report was answered otherwise.
+      if (tower && v && v.stage === 'circuit' && (v.leg === 'base' || v.leg === 'final') && !ac.landingCleared && !ac.onGround && ac.frequency === sim.stationFor('tower') && Math.floor(t) % 5 === 0 && !sim.frequency.isBusy(t)) {
+        sim.transmit(vfrLanding(ac));
+        continue;
+      }
       // A wrong squawk in the read-back is corrected.
       if (ac.readbackError && t - ac.lastCallAt >= 3 && t - ac.lastCallAt < 4) sim.transmit(`${cs} negative, squawk ${ac.readbackError.squawk}`);
       // Each call is answered once 3 s after it; a call that could not be answered yet (traffic, runway busy) is
@@ -253,11 +272,12 @@ export function createBot(sim: Simulation): () => void {
           if (ac.vfr) say(sim.faa ? `${cs} enter ${ac.vfr.side} downwind runway ${ac.vfr.runway}` : `${cs} enter control zone via ${pointWord(ac.vfr.point).toLowerCase()}`);
           break;
         case 'vfrReport':
-          if (ac.vfr) say(ac.vfr.stage === 'circuit' ? vfrLanding(ac) : `${cs} join ${ac.vfr.side} downwind runway ${ac.vfr.runway}`);
+          // (On the downwind with traffic to fit in: extended first - the landing clearance follows on base.)
+          if (ac.vfr) say(ac.vfr.stage !== 'circuit' ? `${cs} join ${ac.vfr.side} downwind runway ${ac.vfr.runway}` : circuitConflict(sim, ac) ? `${cs} extend downwind` : vfrLanding(ac));
           break;
         case 'vfrJoin':
-          // "Extended downwind, request base".
-          say(`${cs} turn base now`);
+          // "Extended downwind, request base" - once the gap is there.
+          if (ac.vfr?.leg === 'downwind' && !circuitConflict(sim, ac)) say(`${cs} turn base now`);
           break;
         case 'vfrLeave':
           say(`${cs} ${sim.faa ? '' : 'squawk VFR, '}frequency change approved`);

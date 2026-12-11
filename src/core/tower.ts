@@ -30,6 +30,9 @@ const GLIDE_SLOPE = Math.tan((3 * Math.PI) / 180);
 const ROLLOUT_DECEL = 1.6; // m/s^2 normal landing roll-out
 /** A light propeller aircraft (wake category L) brakes down to this after touchdown and rolls on to its exit (m/s, 20 kt). */
 const LIGHT_ROLL_SPEED = 20 * KT_TO_MS;
+/** ... unless its exit is further than LIGHT_FAR_EXIT_M from the touchdown: then it rolls on at this (m/s, 35 kt). */
+const LIGHT_FAR_ROLL_SPEED = 35 * KT_TO_MS;
+const LIGHT_FAR_EXIT_M = 900;
 const REJECT_DECEL = 3.0; // m/s^2 rejected take-off
 /** Harder braking (m/s^2, about autobrake MED) for an exit that leads on when the normal one would not. */
 const HARD_BRAKING_DECEL = 3.0;
@@ -285,7 +288,7 @@ export class TowerAI {
   nextArrivalEta(end?: RunwayEnd, crossing = false): number {
     let best = Infinity;
     for (const a of this.sim.aircraft) {
-      // VFR flights in the circuit count from the downwind abeam the threshold on (base, final).
+      // VFR flights in the circuit count from the downwind on (not while told to extend it), then base and final.
       if (a.phase === 'vfr' && a.vfr) {
         const t = vfrLandingEta(this.sim, a);
         if (t !== undefined && (!end || this.sim.airport.runwayNameFor(a.vfr.runway) === end.runway)) best = Math.min(best, t);
@@ -532,7 +535,17 @@ export class TowerAI {
       }
       return o;
     }
-    return this.sim.aircraft.find((o) => o !== ac && ((o.phase === 'landing' && this.sameRunway(o, end)) || this.crossingConflict(o, end)));
+    // An arrival just ahead on the same final that has not touched down yet (a VFR flight that turned in close in
+    // front): it will still be on the runway.
+    const toThreshold = (p: { x: number; y: number }) => this.sim.airport.runwayCoordinates(end, end.threshold).along - this.sim.airport.runwayCoordinates(end, p).along;
+    const own = toThreshold(ac.pos);
+    return this.sim.aircraft.find(
+      (o) =>
+        o !== ac &&
+        ((o.phase === 'landing' && this.sameRunway(o, end)) ||
+          (o.phase === 'approach' && o.runway === end.name && toThreshold(o.pos) < own && toThreshold(o.pos) > -TOUCHDOWN_DISTANCE - 100) ||
+          this.crossingConflict(o, end))
+    );
   }
 
   /** The crew goes around on its own: runway occupied, or (you staff Tower) no landing clearance. */
@@ -893,7 +906,8 @@ export class TowerAI {
     // A rejected take-off brakes at once down to runway taxi speed, then rolls on to the exit; a landing
     // brakes as needed for its exit.
     // (A light aircraft brakes at once too, down to its speed for rolling on to the exit.)
-    const rollOn = brakeNow ? REJECT_ROLL_SPEED : light ? LIGHT_ROLL_SPEED : undefined;
+    // (... faster to an exit far down the runway, e.g. when the first one is blocked by a departure holding at it.)
+    const rollOn = brakeNow ? REJECT_ROLL_SPEED : light ? (sExit > LIGHT_FAR_EXIT_M ? LIGHT_FAR_ROLL_SPEED : LIGHT_ROLL_SPEED) : undefined;
     const braking = (s: number) => (rollOn !== undefined ? Math.sqrt(Math.max(rollOn * rollOn, v0 * v0 - 2 * decel * s)) : Infinity);
     // On the exit the crew keeps its exit speed until it is behind the runway holding point (the runway
     // is then vacated), then slows down gently to taxi speed.

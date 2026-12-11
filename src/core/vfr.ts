@@ -83,6 +83,8 @@ export interface VfrState {
 export const DOWNWIND_M = 1500;
 /** Base turn: the base leg lies this far before the threshold (m). */
 export const BASE_M = 1500;
+/** How far outside the downwind (or before the base) a joining flight may be and still count as on the leg. */
+const JOIN_SIDE_M = 1200;
 /** AGL the crew climbs to before the crosswind turn (ft). */
 const CROSSWIND_AGL_FT = 500;
 /** Turn rate in the circuit and en route (deg/s). */
@@ -109,12 +111,26 @@ const GONE_BEYOND_NM = 1.5;
 const EXTENDED_ASK_M = 2 * M_PER_NM;
 /** ... and turns base on its own here (m). */
 const EXTENDED_MAX_M = 4 * M_PER_NM;
-/** The AI Tower keeps a VFR flight on the downwind while it would land less than this before an IFR arrival (s) ... */
-const AI_GAP_BEFORE_S = 60;
-/** ... or less than this after one (s; wake turbulence behind the airliner). */
-const AI_GAP_AFTER_S = 90;
-/** The simulator Tower keeps a VFR flight in the circuit this far (seconds) behind a VFR flight landing ahead. */
-const AI_VFR_GAP_S = 75;
+/**
+ * The next landing crosses the threshold at least this long after a VFR flight (s): after a touch-and-go, and after a
+ * full stop (it rolls on to its exit - at Stuttgart 25 about 1 km to E). The simulator's Tower sequences the circuit by
+ * it, and the traffic generator lets an IFR arrival onto the final only behind it.
+ */
+const VFR_AHEAD_TOUCH_AND_GO_S = 60;
+const VFR_AHEAD_FULL_STOP_S = 120;
+/**
+ * The simulator's Tower keeps a VFR flight on the downwind while it would land less than this after an IFR arrival (s:
+ * the airliner's roll-out to its exit, the light aircraft's go-around check half a mile out, wake turbulence).
+ */
+const AI_GAP_AFTER_S = 110;
+/** What the turn onto base (slowing down) and onto final add to the time to the threshold (s). */
+const BASE_TURN_S = 10;
+const FINAL_TURN_S = 5;
+/**
+ * ... and while a departure lines up (or waits lined up) on the runway and it would land in less than this (s: the
+ * rest of the line-up, the take-off roll, the light aircraft's go-around check half a mile out).
+ */
+const AI_LINEUP_GAP_S = 140;
 /** Local flights come back after this many minutes. */
 const LOCAL_RETURN_MIN = [20, 45] as const;
 /** Circuit training flights fly this many circuits (the last a full stop). */
@@ -251,6 +267,11 @@ export function circuitOutline(sim: Simulation, runway: string): Vec2[] | undefi
 }
 
 /** Along (m past the threshold) and lateral (m towards the circuit side) of a position. */
+/** Where a VFR flight is in its circuit: along from the threshold (negative before it) and out to the circuit side (m). */
+export function circuitPosition(sim: Simulation, ac: Aircraft): { a: number; l: number } | undefined {
+  return ac.vfr ? coords(frameOf(sim, ac.vfr), ac.pos) : undefined;
+}
+
 function coords(f: Frame, p: Vec2): { a: number; l: number } {
   const d = sub(p, f.t);
   return { a: dot(d, f.u), l: dot(d, f.c) };
@@ -443,12 +464,13 @@ function flyJoin(sim: Simulation, ac: Aircraft, v: VfrState, dt: number): void {
   setSpeed(ac, ac.type.approachSpeedKt + 30, dt);
   setAltitude(ac, join === 'final' ? Math.min(cruiseAltitude(sim, v), d.circuitAltitudeFt) : d.circuitAltitudeFt, dt);
   turnTowards(ac, headingOf(sub(target, ac.pos)), ROUTE_TURN_RATE, dt);
-  // Close to the joining point: onto the leg (also when passing it a little to the side).
+  // Close to the joining point: onto the leg (also when passing it a little to the side, but not from
+  // kilometres away - a flight far out to the side flies to the joining point first).
   const c = coords(f, ac.pos);
   const reached =
     toTarget < 500 ||
-    (join === 'downwind' && c.l > DOWNWIND_M * 0.6 && c.a < f.len / 2 + 400 && c.a > -BASE_M) ||
-    (join === 'base' && c.a < -BASE_M + 300 && c.l > 0) ||
+    (join === 'downwind' && c.l > DOWNWIND_M * 0.6 && c.l < DOWNWIND_M + JOIN_SIDE_M && c.a < f.len / 2 + 400 && c.a > -BASE_M) ||
+    (join === 'base' && c.a < -BASE_M + 300 && c.a > -BASE_M - JOIN_SIDE_M && c.l > 0 && c.l < DOWNWIND_M + JOIN_SIDE_M) ||
     (join === 'final' && Math.abs(c.l) < 600 && c.a < -M_PER_NM && c.a > -3.5 * M_PER_NM);
   if (!reached) return;
   v.stage = 'circuit';
@@ -493,11 +515,14 @@ function flyCircuit(sim: Simulation, ac: Aircraft, v: VfrState, dt: number): voi
         if (user) downwindCall(sim, ac, v);
       }
       if (!user) aiSequence(sim, ac, v, c.a);
+      if (v.orbit) return;
       if (c.a <= -(BASE_M) + r && mayTurnBase(sim, v, c.a)) {
         v.leg = 'base';
         v.baseAlong = Math.max(BASE_M, -c.a + r);
         v.extend = false;
         v.baseAsked = false;
+        // Its "request base" (extended downwind) is no longer open once it turns by itself.
+        if (ac.request === 'vfrJoin') ac.request = null;
       }
       // Extended far out: the crew asks for the base turn, and turns on its own at last.
       if (user && v.extend && c.a < -EXTENDED_ASK_M && !v.baseAsked) {
@@ -593,8 +618,10 @@ export function vfrTouchdown(sim: Simulation, ac: Aircraft, end: RunwayEnd): boo
   if (!v) return false;
   const cleared = sim.userTower ? v.touchAndGoCleared : v.intention === 'touchAndGo';
   if (!cleared || v.intention !== 'touchAndGo') {
-    // A full stop: the flight ends here and taxis to a GA position.
+    // A full stop: the flight ends here and taxis to a GA position (no longer to the holding point it once taxied to
+    // for its circuits - a way out of a conflict on the ground leads to the apron).
     ac.category = 'arrival';
+    ac.routeDestination = undefined;
     ac.assignedStand ??= freeGaPosition(sim, ac, ac.type)?.id;
     v.stage = 'ground';
     return false;
@@ -646,43 +673,82 @@ function aiClearEntry(sim: Simulation, v: VfrState): void {
 }
 
 /**
- * The simulator's Tower fits a VFR flight on the downwind between the IFR arrivals: it extends the downwind while an
- * IFR arrival would land too close before or after it.
+ * Would a VFR flight on the downwind land too close to other traffic if it turned base at the normal point (abeam the
+ * threshold or beyond: now)? Too close: less than AI_GAP_AFTER_S after an IFR arrival, less than its runway time before one (or before a VFR
+ * flight on base or final behind it), less than the runway time of a VFR flight landing ahead, or within
+ * AI_LINEUP_GAP_S while a departure lines up. The simulator's Tower extends the downwind then (the scripted controller
+ * of the soak test asks it too).
+ */
+export function circuitConflict(sim: Simulation, ac: Aircraft): boolean {
+  const v = ac.vfr;
+  if (!v || ac.phase !== 'vfr' || v.stage !== 'circuit' || v.leg !== 'downwind') return false;
+  const f = frameOf(sim, v);
+  const c = coords(f, ac.pos);
+  // Time from here to the threshold: the rest of the downwind, the base leg and the final.
+  const tVfr = circuitTime(ac, v, c) ?? 0;
+  const before = vfrRunwayTimeS(v);
+  return sim.aircraft.some((o) => {
+    if (o === ac) return false;
+    if (o.vfr) {
+      if (o.vfr.runway !== v.runway) return false;
+      const t = o.phase === 'landing' ? 0 : etaToLand(sim, o);
+      if (t === undefined) return false;
+      // A VFR flight landing ahead (in the circuit, on final or still rolling out): far enough behind it ...
+      if (t <= tVfr) return tVfr - t < vfrRunwayTimeS(o.vfr);
+      // ... and not in front of one already on base or final.
+      return (o.phase === 'approach' || o.vfr.leg === 'base' || o.vfr.leg === 'final') && t - tVfr < before;
+    }
+    // A departure lined up (or lining up) on this runway and not rolling yet: extend until it rolls.
+    if (o.phase === 'lineup') return sim.tower.departureEnd(o).runway === f.end.runway && tVfr < AI_LINEUP_GAP_S;
+    if (o.phase !== 'approach' || o.runway !== f.end.name) return false;
+    const t = sim.tower.timeToThreshold(o);
+    return t > tVfr - AI_GAP_AFTER_S && t < tVfr + before;
+  });
+}
+
+/**
+ * The simulator's Tower fits a VFR flight on the downwind between the other traffic: it extends the downwind while
+ * the flight would land too close to it (circuitConflict).
  */
 function aiSequence(sim: Simulation, ac: Aircraft, v: VfrState, along: number): void {
   if (along > 0) return;
-  const f = frameOf(sim, v);
-  // Time from here to the threshold: the rest of the downwind, the base leg and the final.
-  const speed = Math.max(20, ac.speed);
-  const tVfr = (Math.max(0, along + BASE_M) + DOWNWIND_M + BASE_M) / speed;
-  const conflict = sim.aircraft.some((o) => {
-    if (o === ac) return false;
-    if (o.vfr) {
-      // Another VFR flight landing ahead (in the circuit, on final or still rolling out): far enough behind it.
-      if (o.vfr.runway !== v.runway) return false;
-      const t = o.phase === 'landing' ? 0 : etaToLand(sim, o);
-      return t !== undefined && t <= tVfr && tVfr - t < AI_VFR_GAP_S;
-    }
-    if (o.phase !== 'approach' || o.runway !== f.end.name) return false;
-    const t = sim.tower.timeToThreshold(o);
-    return t > tVfr - AI_GAP_AFTER_S && t < tVfr + AI_GAP_BEFORE_S;
-  });
-  v.extend = conflict && along > -EXTENDED_MAX_M;
+  const conflict = circuitConflict(sim, ac);
+  v.extend = conflict;
+  // At the end of the extended downwind and still no gap: one orbit (away from the runway), then look again - rather
+  // than turn in on a long final in front of an airliner.
+  if (conflict && along < -EXTENDED_MAX_M + 200) {
+    const f = frameOf(sim, v);
+    const back = scale(f.u, -1);
+    v.orbit = { left: 360, dir: dot({ x: back.y, y: -back.x }, f.c) > 0 ? 1 : -1 };
+  }
 }
 
 // ====================================================================== estimates
 
-/** Seconds until a VFR flight in the circuit (downwind past the threshold, base, final) crosses the threshold. */
+/** Seconds until a VFR flight in the circuit (downwind unless extended, base, final) crosses the threshold. */
 export function vfrLandingEta(sim: Simulation, ac: Aircraft): number | undefined {
   const v = ac.vfr;
-  if (!v || ac.phase !== 'vfr' || v.stage !== 'circuit') return undefined;
-  const f = frameOf(sim, v);
-  const c = coords(f, ac.pos);
-  const speed = Math.max(20, ac.speed);
-  if (v.leg === 'final') return Math.max(0, -c.a) / speed;
-  if (v.leg === 'base') return (Math.max(0, c.l) + (v.baseAlong ?? BASE_M)) / speed;
-  if (v.leg === 'downwind' && c.a < 0 && !v.extend) return (Math.max(0, c.a + BASE_M) + DOWNWIND_M + BASE_M) / speed;
-  return undefined;
+  if (!v || ac.phase !== 'vfr' || v.stage !== 'circuit' || v.orbit || (v.leg === 'downwind' && v.extend)) return undefined;
+  return circuitTime(ac, v, coords(frameOf(sim, v), ac.pos));
+}
+
+/** How long after a VFR flight crosses the threshold the next landing may cross it (s). */
+export function vfrRunwayTimeS(v: VfrState): number {
+  return v.intention === 'touchAndGo' ? VFR_AHEAD_TOUCH_AND_GO_S : VFR_AHEAD_FULL_STOP_S;
+}
+
+/**
+ * Seconds from a point of the circuit to the threshold, at the speeds of the legs (downwind, base, final), plus what
+ * the turns onto base (slowing down) and final take.
+ */
+function circuitTime(ac: Aircraft, v: VfrState, c: { a: number; l: number }): number | undefined {
+  const speed = (plusKt: number) => (ac.type.approachSpeedKt + plusKt) * KT_TO_MS;
+  if (v.leg === 'final') return Math.max(0, -c.a) / speed(0);
+  if (v.leg === 'base') return Math.max(0, c.l) / speed(10) + (v.baseAlong ?? BASE_M) / speed(0) + FINAL_TURN_S;
+  if (v.leg !== 'downwind') return undefined;
+  // (Beyond the base turn, extended: the base turn is here and the final as long.)
+  const turn = Math.max(BASE_M, -c.a);
+  return (c.a + turn) / speed(25) + DOWNWIND_M / speed(10) + turn / speed(0) + BASE_TURN_S + FINAL_TURN_S;
 }
 
 // ====================================================================== pilot calls

@@ -43,6 +43,15 @@ export const EVENT_LEVELS: { factor: number; label: string }[] = [
   { factor: 4, label: 'Often' },
 ];
 
+/** How many VFR flights (option "VFR flights"): a factor on the airport's VFR rate. */
+export type VfrAmount = 'few' | 'normal' | 'many';
+export const VFR_AMOUNTS: { value: VfrAmount; label: string; factor: number }[] = [
+  { value: 'few', label: 'Few', factor: 0.5 },
+  { value: 'normal', label: 'Normal', factor: 1 },
+  { value: 'many', label: 'Many', factor: 2 },
+];
+export const vfrAmountOf = (a: VfrAmount | undefined): (typeof VFR_AMOUNTS)[number] => VFR_AMOUNTS.find((x) => x.value === a) ?? VFR_AMOUNTS[1];
+
 /** Default event step (the standard rates). */
 export const DEFAULT_EVENT_LEVEL = 2;
 

@@ -7,7 +7,7 @@ import { distance, dot, headingVector, projectOnSegment, sub } from '../src/core
 import type { Aircraft } from '../src/core/aircraft';
 import type { TaxiDestination } from '../src/core/phraseology/commands';
 import type { Simulation } from '../src/core/simulation';
-import { BASE_M, circuitConflict, circuitPosition, pointWord, standPhrase } from '../src/core/vfr';
+import { BASE_M, EXTENDED_MAX_M, circuitConflict, circuitPosition, pointWord, standPhrase } from '../src/core/vfr';
 
 /**
  * The scripted controller of the soak tests: answers every call on the staffed positions with the shortest
@@ -89,9 +89,12 @@ export function createBot(sim: Simulation): () => void {
       return;
     }
   };
-  /** A VFR flight in the circuit: the touch-and-go it wants, or the landing. */
-  const vfrLanding = (ac: Aircraft): string =>
-    ac.vfr?.intention === 'touchAndGo' ? `${ac.callsign} cleared touch and go runway ${ac.vfr.runway}` : `${ac.callsign} runway ${ac.vfr?.runway ?? ac.runway} cleared to land`;
+  /** A VFR flight in the circuit: the touch-and-go (stop-and-go, low approach) it wants, or the landing. */
+  const vfrLanding = (ac: Aircraft): string => {
+    const v = ac.vfr;
+    const what = v?.intention === 'touchAndGo' ? 'touch and go' : v?.intention === 'stopAndGo' ? 'stop and go' : v?.intention === 'lowApproach' ? 'low approach' : undefined;
+    return what ? `${ac.callsign} cleared ${what} runway ${v!.runway}` : `${ac.callsign} runway ${v?.runway ?? ac.runway} cleared to land`;
+  };
   /** Its way across the runway and on (CROSSING_LOOK_M) meets traffic coming the other way: it waits (at most HEAD_ON_WAIT_S). */
   const crossingIntoTraffic = (ac: Aircraft): boolean => {
     if (!ac.path) return false;
@@ -140,6 +143,12 @@ export function createBot(sim: Simulation): () => void {
         const conflict = circuitConflict(sim, ac);
         if (conflict && !v.extend) {
           sim.transmit(`${cs} extend downwind`);
+          continue;
+        }
+        // At the end of the extended downwind (where the crew would turn base on its own) and still no gap: one orbit
+        // away from the runway, as the simulator's Tower has it fly.
+        if (conflict && v.extend && (circuitPosition(sim, ac)?.a ?? 0) < -EXTENDED_MAX_M + 600) {
+          sim.transmit(`${cs} make one orbit ${v.side === 'left' ? 'right' : 'left'}`);
           continue;
         }
         if (!conflict && v.extend && (circuitPosition(sim, ac)?.a ?? 0) < -BASE_M) {

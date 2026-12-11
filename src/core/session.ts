@@ -14,7 +14,7 @@ import type { ScenarioSetup } from './scenario';
 import { HANDOVER_S, Simulation, type AtisChange, type SimConfig, type TransmitResult } from './simulation';
 import type { SystemId } from './systems';
 import type { StationType } from './airport/types';
-import { clampLevel, type Density, type TrafficMix } from './levels';
+import { clampLevel, type Density, type TrafficMix, type VfrAmount } from './levels';
 import { setWindChanges } from './met';
 import type { PilotReminders, SlotLevel } from './options';
 import { setStopBar } from './stopbars';
@@ -62,8 +62,8 @@ export type SessionAction =
   | { k: 'heavyLevel'; level: number }
   /** Traffic by time of day (the airport's daily profile) on or off. */
   | { k: 'dailyTraffic'; on: boolean }
-  /** VFR flights on or off (from now on). */
-  | { k: 'vfrTraffic'; on: boolean };
+  /** VFR flights on or off and how many (from now on). */
+  | { k: 'vfrTraffic'; on: boolean; amount?: VfrAmount };
 
 /** What an action returns to the UI: a transmission's result, or an error text. */
 export type ActionResult = TransmitResult | string | undefined;
@@ -173,6 +173,7 @@ function apply(sim: Simulation, a: SessionAction): ActionResult {
       return undefined;
     case 'vfrTraffic':
       sim.config.vfrTraffic = a.on;
+      if (a.amount) sim.config.vfrAmount = a.amount;
       return undefined;
   }
 }
@@ -204,6 +205,7 @@ export interface SavedSession {
     windChanges?: boolean;
     dailyTraffic?: boolean;
     vfrTraffic?: boolean;
+    vfrAmount?: VfrAmount;
     start?: 'empty' | 'handover';
     seed: number;
     /** Start of the session (Unix ms) as passed to the simulation. */
@@ -269,6 +271,7 @@ export function saveSession(sim: Simulation, name: string, controlSeconds: numbe
       windChanges: c.windChanges,
       dailyTraffic: c.dailyTraffic,
       vfrTraffic: c.vfrTraffic,
+      vfrAmount: c.vfrAmount,
       start: c.start,
       seed: sim.seed,
       // The simulation shifts its clock back for a 'handover' start: undo that to get what was passed in.

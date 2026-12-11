@@ -5,6 +5,11 @@ import { zonedTime } from '../src/core/time';
 import { EDDS } from '../src/data/airports/edds';
 import { KJAC } from '../src/data/airports/kjac';
 import { circuitPosition, pointPos, vfrPoint } from '../src/core/vfr';
+import { formatCommand } from '../src/core/phraseology/format';
+import { nearbyTraffic, trafficInfoAbout, typeFits, typePhrase } from '../src/core/trafficInfo';
+import { checkWakeCaution, wakeLead } from '../src/core/wakeCaution';
+import { AIRCRAFT_TYPES } from '../src/data/aircraftTypes';
+import { parseTransmission } from '../src/core/phraseology/parser';
 
 // Every VFR instruction of the phraseology table, flown: what the crew reads back and what it then does.
 
@@ -49,6 +54,8 @@ function circuitFlight(sim: Simulation, cs: string, circuits = 2): Aircraft {
   const ac = sim.vfr!.spawnDeparture({ at: sim.time, kind: 'circuits', callsign: cs, type: 'C172' }) as Aircraft;
   ac.vfr!.circuitsLeft = circuits;
   ac.vfr!.intention = circuits > 1 ? 'touchAndGo' : 'fullStop';
+  // Touch-and-goes only (no stop-and-go or low approach in between).
+  ac.vfr!.practice = false;
   must(sim, () => ac.request === 'departure', 1800, `${cs} never ready for departure`);
   sim.transmit(`${cs} runway ${ac.vfr!.runway} cleared for take-off`);
   must(sim, () => ac.phase === 'vfr', 600, `${cs} did not get airborne`);
@@ -285,6 +292,7 @@ describe('VFR with you as Ground (Stuttgart)', () => {
   it('a circuit flight asks for taxi from apron GA2, an arrival is taxied there', () => {
     const sim = stuttgart('25', 'GND');
     const dep = sim.vfr!.spawnDeparture({ at: sim.time, kind: 'circuits', callsign: 'DEXYZ', type: 'C172' }) as Aircraft;
+    dep.vfr!.practice = false;
     must(sim, () => dep.request === 'taxi', 300, 'no taxi request');
     expect(lastSaid(sim, 'DEXYZ')).toMatch(/^Stuttgart Ground, DEXYZ, Cessna 172, apron GA2, information [A-Z], request taxi for circuits$/);
     sim.transmit('DEXYZ taxi to holding point A runway 25 via N');
@@ -350,5 +358,148 @@ describe('VFR at Jackson Hole (FAA)', () => {
     hears(sim, 'N123AB', /final runway 19/i, 1500);
     sim.transmit('N123AB runway 19 cleared to land');
     must(sim, () => ac.request === 'vacated', 900, 'did not land');
+  });
+});
+
+describe('VFR circuits: stop-and-go, low approach, number of circuits (Stuttgart, ICAO)', () => {
+  it('cleared stop and go: stops on the runway, waits, takes off again into the circuit', () => {
+    const sim = stuttgart();
+    const ac = circuitFlight(sim, 'DEXYZ', 2);
+    hears(sim, 'DEXYZ', /downwind runway 25, for touch and go/i, 900);
+    sim.transmit('DEXYZ cleared stop and go runway 25');
+    hears(sim, 'DEXYZ', /cleared stop and go runway 25/i, 30);
+    must(sim, () => ac.phase === 'takeoff' && ac.speed === 0, 600, 'did not stop on the runway');
+    const stoppedAt = sim.time;
+    must(sim, () => ac.phase === 'vfr', 120, 'not airborne after the stop-and-go');
+    expect(sim.time - stoppedAt).toBeGreaterThan(14);
+    expect(ac.vfr?.leg).toBe('upwind');
+    expect(sim.stats.touchAndGos).toBe(1);
+    // The last circuit: a full stop.
+    expect(ac.vfr?.intention).toBe('fullStop');
+  });
+
+  it('a crew that plans a low approach says so, and "cleared for the option" lets it fly one (no touchdown)', () => {
+    const sim = stuttgart();
+    const ac = circuitFlight(sim, 'DEXYZ', 2);
+    ac.vfr!.intention = 'lowApproach';
+    hears(sim, 'DEXYZ', /downwind runway 25, for low approach/i, 900);
+    sim.transmit('DEXYZ runway 25, cleared for the option');
+    hears(sim, 'DEXYZ', /cleared for the option runway 25/i, 30);
+    let lowest = Infinity;
+    must(sim, () => {
+      if (ac.phase === 'approach') lowest = Math.min(lowest, ac.altitudeFt - sim.tower.endFor('25').elevationFt);
+      return sim.stats.touchAndGos === 1;
+    }, 900, 'no low approach');
+    expect(ac.touchdownAt).toBeUndefined();
+    expect(ac.onGround).toBe(false);
+    expect(lowest).toBeGreaterThan(30);
+    expect(ac.phase).toBe('vfr');
+    expect(ac.vfr?.leg).toBe('upwind');
+  });
+
+  it('cleared low approach: over the runway and away, not on it', () => {
+    const sim = stuttgart();
+    const ac = circuitFlight(sim, 'DEXYZ', 2);
+    hears(sim, 'DEXYZ', /downwind runway 25, for touch and go/i, 900);
+    sim.transmit('DEXYZ cleared low approach runway 25');
+    hears(sim, 'DEXYZ', /cleared low approach runway 25/i, 30);
+    must(sim, () => sim.stats.touchAndGos === 1, 900, 'no low approach');
+    expect(ac.touchdownAt).toBeUndefined();
+  });
+
+  it('make two more circuits: a flight on its last circuit flies three, with touch-and-goes', () => {
+    const sim = stuttgart();
+    const ac = circuitFlight(sim, 'DEXYZ', 1);
+    expect(ac.vfr?.intention).toBe('fullStop');
+    sim.transmit('DEXYZ make two more circuits');
+    hears(sim, 'DEXYZ', /^Two more circuits, DEXYZ/i, 30);
+    expect(ac.vfr?.circuitsLeft).toBe(3);
+    expect(ac.vfr?.intention).toBe('touchAndGo');
+    hears(sim, 'DEXYZ', /downwind runway 25, for touch and go/i, 900);
+  });
+
+  it('this will be your last circuit: the flight lands full stop instead of its touch-and-goes', () => {
+    const sim = stuttgart();
+    const ac = circuitFlight(sim, 'DEXYZ', 3);
+    sim.transmit('DEXYZ this will be your last circuit');
+    hears(sim, 'DEXYZ', /^Last circuit, full stop, DEXYZ/i, 30);
+    expect(ac.vfr?.circuitsLeft).toBe(1);
+    hears(sim, 'DEXYZ', /downwind runway 25, for full stop landing/i, 900);
+    sim.transmit('DEXYZ runway 25 cleared to land');
+    must(sim, () => ac.request === 'vacated', 600, 'did not land and vacate');
+    expect(sim.stats.touchAndGos).toBe(0);
+  });
+
+  it('an IFR flight is told it is not VFR', () => {
+    const sim = stuttgart();
+    sim.traffic.spawnArrival(6, { callsign: 'EWG7TK', type: 'A320' });
+    sim.transmit('EWG7TK make full stop');
+    hears(sim, 'EWG7TK', /we are IFR/i, 30);
+  });
+});
+
+describe('Traffic information and wake turbulence cautions', () => {
+  it('the type said in traffic information is read back and fits its type - for every aircraft type', () => {
+    const ctx = { callsigns: ['DEABC'], taxiways: new Set<string>() };
+    for (const t of AIRCRAFT_TYPES.values()) {
+      const phrase = typePhrase(t);
+      const r = parseTransmission(`DEABC traffic ${phrase} on final`, ctx);
+      expect(r.unparsed, `${t.icao}: ${phrase}`).toEqual([]);
+      const c = r.commands[0];
+      expect(c?.type, t.icao).toBe('trafficInfo');
+      if (c?.type === 'trafficInfo') expect(typeFits(t, c.typeText ?? c.traffic!), `${t.icao}: ${c.typeText}`).toBe(true);
+    }
+  });
+
+  it('traffic information about an airliner on final: "traffic in sight" or "looking out" and then in sight; points once', () => {
+    const sim = stuttgart();
+    const ac = circuitFlight(sim, 'DEXYZ', 2);
+    must(sim, () => ac.vfr?.leg === 'downwind', 600, 'never on the downwind');
+    const arr = sim.traffic.spawnArrival(3, { callsign: 'EWG7TK', type: 'A320' })!;
+    expect(nearbyTraffic(sim, ac)).toContain(arr);
+    const info = trafficInfoAbout(sim, ac, arr);
+    expect(info.where).toBe('on final runway 25');
+    const phrase = formatCommand(info);
+    sim.transmit(`DEXYZ ${phrase}`);
+    hears(sim, 'DEXYZ', /^(Traffic in sight|Looking out), DEXYZ/i, 30);
+    if (/Looking out/.test(lastSaid(sim, 'DEXYZ'))) hears(sim, 'DEXYZ', /^DEXYZ, traffic in sight/i, 200);
+    expect(sim.stats.trafficInfos).toBe(1);
+    sim.transmit(`DEXYZ ${formatCommand(trafficInfoAbout(sim, ac, arr))}`);
+    runUntil(sim, () => false, 10);
+    expect(sim.stats.trafficInfos).toBe(1);
+  });
+
+  it('traffic information that fits nothing: "looking out", then "negative contact"', () => {
+    const sim = stuttgart();
+    const ac = circuitFlight(sim, 'DEXYZ', 2);
+    sim.transmit("DEXYZ traffic 6 o'clock, 2 miles, Boeing 747, 5000 feet");
+    hears(sim, 'DEXYZ', /^Looking out, DEXYZ/i, 30);
+    hears(sim, 'DEXYZ', /^DEXYZ, negative contact/i, 60);
+    expect(sim.stats.trafficInfos).toBe(0);
+    expect(ac.lookout).toBeUndefined();
+  });
+
+  it('a light aircraft landing less than 2 minutes behind an A320: the caution earns points, a missing one is a warning', () => {
+    const sim = stuttgart();
+    const end = sim.tower.endFor('25');
+    const vfr = sim.vfr!.spawnArrival({ at: sim.time, kind: 'arrival', callsign: 'DEABC', type: 'C172', point: 'E' })!;
+    const arr = sim.traffic.spawnArrival(2, { callsign: 'EWG7TK', type: 'A320' })!;
+    // On final ahead: the menu offers the caution.
+    expect(wakeLead(sim, vfr, end, true)?.o).toBe(arr);
+    expect(wakeLead(sim, vfr, end)).toBeUndefined();
+    // The A320 has landed 30 s ago.
+    arr.touchdownAt = sim.time - 30;
+    expect(wakeLead(sim, vfr, end)).toEqual({ o: arr, what: 'landing' });
+    checkWakeCaution(sim, vfr, end, 'landed');
+    expect(sim.stats.wakeCautionsMissed).toBe(1);
+    expect(sim.messages.at(-1)?.text).toMatch(/DEABC \(C172\) landed less than 2 minutes behind the A320 without a wake turbulence caution/);
+    sim.transmit('DEABC caution wake turbulence, landing A320');
+    hears(sim, 'DEABC', /^Caution wake turbulence, DEABC/i, 30);
+    checkWakeCaution(sim, vfr, end, 'landed');
+    expect(sim.stats.wakeCautions).toBe(1);
+    // Two and a half minutes after it: no caution needed.
+    arr.touchdownAt = sim.time - 150;
+    checkWakeCaution(sim, vfr, end, 'landed');
+    expect(sim.stats.wakeCautionsMissed).toBe(1);
   });
 });

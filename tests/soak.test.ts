@@ -5,7 +5,7 @@ import { distance } from '../src/core/geo';
 import { defaultRunwayKey, usableAlone } from '../src/core/runways';
 import { Simulation } from '../src/core/simulation';
 import { zonedTime } from '../src/core/time';
-import type { Density } from '../src/core/levels';
+import type { Density, VfrAmount } from '../src/core/levels';
 import { AIRPORTS } from '../src/data/airports';
 import { createBot } from './bot';
 import { createRadarBot } from './radarBot';
@@ -26,6 +26,8 @@ const ONLY = env.SOAK_AIRPORT?.toUpperCase();
 const DENSITY = (env.SOAK_DENSITY ?? 'medium') as Density;
 /** Also Tower alone (the AI runs Ground): `SOAK_AI_GROUND=1`. */
 const AI_GROUND = !!env.SOAK_AI_GROUND;
+/** How many VFR flights (few, normal, many; default normal): `SOAK_VFR=many`. */
+const VFR_AMOUNT = (env.SOAK_VFR ?? 'normal') as VfrAmount;
 /** Session length (s), default one hour. */
 const LENGTH_S = Number(env.SOAK_HOURS ?? 1) * 3600;
 /** Special events, step 0-4 of EVENT_LEVELS (default: rare); `SOAK_EVENT_LEVEL=4` for many of them. */
@@ -83,7 +85,7 @@ describe.skipIf(!RUN)('soak', () => {
       for (const runway of runways) {
         for (const positions of setups) {
           for (let seed = 1; seed <= SEEDS; seed++) {
-            const sim = new Simulation({ airport, position: positions[0], positions, runway, density: DENSITY, seed, events: true, eventLevel: EVENT_LEVEL, scenario: { heavyLevel: seed % 3 === 0 ? 3 : 0 }, crewMistakes: true, radioMishaps: true, vfrTraffic: true, startTime: startTime(airport.timeZone, seed) });
+            const sim = new Simulation({ airport, position: positions[0], positions, runway, density: DENSITY, seed, events: true, eventLevel: EVENT_LEVEL, scenario: { heavyLevel: seed % 3 === 0 ? 3 : 0 }, crewMistakes: true, radioMishaps: true, vfrTraffic: true, vfrAmount: VFR_AMOUNT, startTime: startTime(airport.timeZone, seed) });
             const groundBot = createBot(sim);
             const radarBot = positions.includes('APP') ? createRadarBot(sim) : undefined;
             const bot = () => {

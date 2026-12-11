@@ -72,6 +72,7 @@ describe('VFR circuits (user Tower)', () => {
   it('flies circuits with a touch-and-go and lands full stop on the last one', () => {
     const sim = edds();
     const ac = sim.vfr!.spawnDeparture({ at: sim.time, kind: 'circuits', callsign: 'DEXYZ', type: 'C172' }) as Aircraft;
+    ac.vfr!.practice = false;
     ac.vfr!.circuitsLeft = 2;
     // Ground (simulator) taxies it to the runway and hands it over.
     expect(runUntil(sim, () => ac.frequency === sim.stationFor('tower') && ac.request === 'departure', 1800)).toBe(true);
@@ -97,6 +98,7 @@ describe('VFR circuits (user Tower)', () => {
   it('a flight without a landing clearance goes around into the circuit', () => {
     const sim = edds();
     const ac = sim.vfr!.spawnDeparture({ at: sim.time, kind: 'circuits', callsign: 'DEXYZ', type: 'C172' }) as Aircraft;
+    ac.vfr!.practice = false;
     expect(runUntil(sim, () => ac.request === 'departure', 1800)).toBe(true);
     sim.transmit('DEXYZ runway 25 cleared for take-off');
     hears(sim, 'DEXYZ', /downwind runway 25/i, 1200);

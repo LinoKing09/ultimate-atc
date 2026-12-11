@@ -180,6 +180,44 @@ const KEYWORDS = new Set([
 /** Aircraft type words usable in conditional clearances ("behind the A320"). */
 const TYPE_WORD = /^(a\d{3}|a\d{2}n|b\d{3}|b\d{2}m|7\d7|e\d{3}|crj\d*|dh8d|q400|at\d\d|atr|airbus|boeing|embraer|bombardier|dash|citation|challenger|bizjet|jet|heavy|cessna|piper|diamond|cirrus|c172|p28a|da40|sr22)$/;
 
+/** Type words of traffic information besides the aircraft types ("traffic, a helicopter ..."). */
+const EXTRA_TYPE_WORDS = new Set(['helicopter', 'glider', 'microlight', 'ultralight', 'balloon', 'paraglider', 'aircraft']);
+
+/** A word that names an aircraft type in traffic information and conditions ("a320", "cessna", "boeing", "helicopter"). */
+export function isTypeWord(word: string): boolean {
+  return TYPE_WORD.test(word) || EXTRA_TYPE_WORDS.has(word);
+}
+
+/** Directions of flight in traffic information. */
+const TRAFFIC_DIRECTIONS: string[][] = [
+  ['opposite', 'direction'],
+  ['same', 'direction'],
+  ['crossing', 'left', 'to', 'right'],
+  ['crossing', 'right', 'to', 'left'],
+  ['crossing', 'from', 'left', 'to', 'right'],
+  ['crossing', 'from', 'right', 'to', 'left'],
+  ['converging'],
+  ['overtaking'],
+  ['northbound'],
+  ['southbound'],
+  ['eastbound'],
+  ['westbound'],
+  ['northeastbound'],
+  ['northwestbound'],
+  ['southeastbound'],
+  ['southwestbound'],
+];
+
+/** Words that describe where the traffic is in traffic information ("on final", "in the circuit", "departing"). */
+const TRAFFIC_WHERE = new Set([
+  'on', 'in', 'the', 'a', 'at', 'over', 'overhead', 'abeam', 'approaching', 'passing', 'from', 'to',
+  'final', 'short', 'long', 'downwind', 'base', 'upwind', 'crosswind', 'circuit', 'pattern', 'left', 'right', 'hand',
+  'departing', 'departed', 'landing', 'landed', 'arriving', 'climb', 'descend', 'level',
+  'orbiting', 'holding', 'field', 'airfield', 'inbound', 'outbound', 'leaving', 'entering', 'joining',
+  'vfr', 'ifr', 'slow', 'fast', 'moving', 'closing', 'unknown', 'type', 'just', 'lifted', 'off', 'rolling', 'lined', 'up',
+  'straight', 'extended', 'centreline', 'centerline', 'zone', 'control',
+]);
+
 /** What a sequence number / expected delay refers to. */
 const SEQUENCE_FOR: Record<string, string> = {
   push: 'pushback', pushback: 'pushback', start: 'start-up', startup: 'start-up', taxi: 'taxi',
@@ -768,12 +806,189 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
     return undefined;
   };
 
+  /** An aircraft type as said: "A320", "Airbus A320", "Boeing 737 800", "Cessna 172", "helicopter" (tokens, lower case). */
+  const readTypeWords = (): string[] | undefined => {
+    const first = c.peek() ?? '';
+    if (!TYPE_WORD.test(first) && !EXTRA_TYPE_WORDS.has(first)) return undefined;
+    const out = [c.next()!];
+    // "A3 20" / "7 37" split by recognition.
+    if (/^[a-z]\d$/.test(out[0]) && /^\d+$/.test(c.peek() ?? '')) out[0] += c.next();
+    // (A model number has at most three digits: "737 800", "172"; "2500" after the type is the altitude.)
+    while (c.peek() && (TYPE_WORD.test(c.peek()!) || (/^\d{1,3}$/.test(c.peek()!) && !['o\'clock', 'oclock', 'o', 'clock', 'mile', 'miles', 'nm', 'feet', 'ft', 'thousand', 'hundred'].includes(c.peek(1) ?? '')))) out.push(c.next()!);
+    return out;
+  };
+  /** A type as written in the read-back: "Airbus A320", "Boeing 737 800". */
+  const typeText = (words: string[]): string => words.map((t) => (/\d/.test(t) ? t.toUpperCase() : t.charAt(0).toUpperCase() + t.slice(1))).join(' ');
+
+  /**
+   * Traffic information: "traffic 2 o'clock, 3 miles, opposite direction, Airbus A320 on final runway 25, 2000 feet[,
+   * report traffic in sight]". The parts come in any order; the first word that fits none ends it.
+   */
+  const readTrafficInfo = (): boolean => {
+    const save = c.i;
+    c.next();
+    c.accept('information');
+    c.accept('is');
+    const cmd: Extract<Command, { type: 'trafficInfo' }> = { type: 'trafficInfo' };
+    const where: string[] = [];
+    let parts = 0;
+    for (;;) {
+      const t = c.peek();
+      if (t === undefined) break;
+      const t1 = c.peek(1);
+      // "2 o'clock", "2 oclock", "2 o clock"
+      if (/^\d{1,2}$/.test(t) && (t1 === "o'clock" || t1 === 'oclock' || t1 === 'clock' || (t1 === 'o' && c.peek(2) === 'clock'))) {
+        const n = Number(t);
+        c.i += t1 === 'o' ? 3 : 2;
+        if (n >= 1 && n <= 12) cmd.clock = n;
+        parts++;
+        continue;
+      }
+      // "3 miles", "1.5 miles", "4 nm"
+      if (/^\d+(\.\d+)?$/.test(t) && ['mile', 'miles', 'nm', 'nautical'].includes(t1 ?? '')) {
+        cmd.miles = Number(t);
+        c.i += 2;
+        c.accept('miles');
+        parts++;
+        continue;
+      }
+      const dir = TRAFFIC_DIRECTIONS.find((d) => d.every((x, k) => c.peek(k) === x));
+      if (dir) {
+        c.i += dir.length;
+        cmd.direction = dir.filter((x) => x !== 'from').join(' ');
+        parts++;
+        continue;
+      }
+      if (!cmd.traffic) {
+        const words = readTypeWords();
+        if (words) {
+          cmd.traffic = words[0];
+          cmd.typeText = typeText(words);
+          parts++;
+          continue;
+        }
+      }
+      // "2000 feet", "altitude 2000", "two thousand five hundred"
+      if (cmd.altitudeFt === undefined && (t === 'altitude' || (/^\d+$/.test(t) && ['feet', 'ft', 'thousand', 'hundred'].includes(t1 ?? '')))) {
+        const alt = readAltitude(c);
+        if (alt && 'feet' in alt) {
+          cmd.altitudeFt = alt.feet;
+          parts++;
+          continue;
+        }
+        c.i = save;
+        return false;
+      }
+      // A bare altitude ("Boeing 737, 8500"): hundreds of feet, from 500 on.
+      if (cmd.altitudeFt === undefined && /^\d{3,5}$/.test(t) && Number(t) >= 500 && Number(t) % 100 === 0) {
+        cmd.altitudeFt = Number(c.next());
+        parts++;
+        continue;
+      }
+      // "report (the) traffic in sight", "report in sight"
+      if (t === 'report' && (c.acceptSeq('report', 'traffic', 'in', 'sight') || c.acceptSeq('report', 'the', 'traffic', 'in', 'sight') || c.acceptSeq('report', 'in', 'sight') || c.acceptSeq('report', 'when', 'in', 'sight'))) {
+        cmd.reportInSight = true;
+        continue;
+      }
+      // "on final runway 25", "at SIERRA", "in the circuit", "departing", "climbing" (not "climb altitude 3000").
+      if (t === 'runway' && /^\d/.test(t1 ?? '')) {
+        c.next();
+        const r = readRunway(c);
+        where.push(`runway ${r ?? ''}`.trim());
+        continue;
+      }
+      if ((t === 'climb' || t === 'descend') && (/^\d/.test(t1 ?? '') || ['to', 'altitude', 'flight', 'via', 'fl'].includes(t1 ?? ''))) break;
+      if (TRAFFIC_WHERE.has(t)) {
+        where.push(c.next()!);
+        continue;
+      }
+      if (['at', 'over', 'overhead', 'abeam', 'approaching', 'passing'].includes(where[where.length - 1] ?? '')) {
+        const point = readPoint();
+        if (point) {
+          where.push(point);
+          continue;
+        }
+      }
+      break;
+    }
+    // Trailing filler words ("on the") do not describe anything.
+    while (where.length && ['on', 'the', 'a', 'at', 'in', 'from', 'to', 'over'].includes(where[where.length - 1])) {
+      where.pop();
+      c.i--;
+    }
+    if (where.length) {
+      cmd.where = where.map((x) => (x === 'climb' ? 'climbing' : x === 'descend' ? 'descending' : x)).join(' ');
+      parts++;
+    }
+    if (!parts) {
+      c.i = save;
+      return false;
+    }
+    result.commands.push(cmd);
+    return true;
+  };
+
+  /** "caution wake turbulence[, departing A330]", "caution wake turbulence from the landing Boeing 737". */
+  const readWakeCaution = (): boolean => {
+    if (!c.acceptSeq('caution', 'wake')) return false;
+    c.accept('turbulence', 'turbulent');
+    const what: string[] = [];
+    c.accept('from', 'behind');
+    c.accept('the', 'a', 'an');
+    if (['departing', 'arriving', 'landing', 'preceding', 'heavy'].includes(c.peek() ?? '')) what.push(c.next()!);
+    const words = readTypeWords();
+    if (words) what.push(typeText(words));
+    if (words && ['departing', 'landing', 'arriving'].includes(c.peek() ?? '')) what.push(c.next()!);
+    result.commands.push({ type: 'wakeCaution', ...(what.length ? { what: what.join(' ') } : {}) });
+    return true;
+  };
+
   /**
    * VFR instructions (Tower): entering and leaving the control zone via reporting points, joining the circuit, circuits,
    * orbits, touch-and-go. Returns true if one was read.
    */
   const readVfr = (w: string): boolean => {
     const save = c.i;
+    if (w === 'traffic' && readTrafficInfo()) return true;
+    if (w === 'caution' && readWakeCaution()) return true;
+    // "make two more circuits", "make another circuit", "one more circuit"; FAA "make one more closed traffic".
+    {
+      let k = w === 'make' ? 1 : 0;
+      let count: number | undefined;
+      if (c.peek(k) === 'another') {
+        count = 1;
+        k++;
+      } else if (/^\d$/.test(c.peek(k) ?? '') && c.peek(k + 1) === 'more') {
+        count = Number(c.peek(k));
+        k += 2;
+      }
+      if (count !== undefined && c.peek(k) === 'closed') k++;
+      if (count !== undefined && count > 0 && ['circuit', 'circuits', 'traffic', 'pattern', 'patterns'].includes(c.peek(k) ?? '')) {
+        c.i += k + 1;
+        c.accept('pattern');
+        result.commands.push({ type: 'moreCircuits', count });
+        return true;
+      }
+    }
+    // "make full stop (landing)", "full stop", "make this a full stop"; "this will be your last circuit", "last circuit".
+    {
+      const last = [['this', 'will', 'be', 'your', 'last'], ['this', 'is', 'your', 'last'], ['make', 'this', 'your', 'last'], ['last']].find((s) => s.every((x, k) => c.peek(k) === x));
+      if (last && ['circuit', 'pattern', 'traffic'].includes(c.peek(last.length) ?? '')) {
+        c.i += last.length + 1;
+        c.accept('pattern');
+        c.acceptSeq('full', 'stop');
+        c.accept('landing');
+        result.commands.push({ type: 'fullStop', last: true });
+        return true;
+      }
+      const full = [['make', 'full', 'stop'], ['make', 'this', 'a', 'full', 'stop'], ['make', 'this', 'full', 'stop'], ['full', 'stop']].find((s) => s.every((x, k) => c.peek(k) === x));
+      if (full) {
+        c.i += full.length;
+        c.accept('landing');
+        result.commands.push({ type: 'fullStop' });
+        return true;
+      }
+    }
     // "enter control zone via ECHO", "cleared to enter the control zone via ECHO"; FAA "enter left downwind runway 19".
     if (w === 'enter' || (w === 'cleared' && c.peek(1) === 'to' && c.peek(2) === 'enter')) {
       c.i += w === 'enter' ? 1 : 3;
@@ -935,11 +1150,12 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
         c.accept('a', 'the');
       }
       const option = c.accept('option');
-      if (option || c.acceptSeq('touch', 'and', 'go')) {
+      const mode = !option && w === 'cleared' ? (c.acceptSeq('stop', 'and', 'go') ? 'stopAndGo' : c.acceptSeq('low', 'approach') ? 'lowApproach' : undefined) : undefined;
+      if (option || mode || c.acceptSeq('touch', 'and', 'go')) {
         let runway = pendingRunway;
         if (c.accept('runway')) runway = readRunway(c) ?? runway;
         c.accept('approved');
-        result.commands.push({ type: 'touchAndGo', ...(runway ? { runway } : {}), ...(option ? { option } : {}) });
+        result.commands.push({ type: 'touchAndGo', ...(runway ? { runway } : {}), ...(option ? { option } : {}), ...(mode ? { mode } : {}) });
         return true;
       }
       c.i = save;

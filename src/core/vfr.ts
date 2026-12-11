@@ -8,10 +8,12 @@ import { KT_TO_MS, M_PER_FT, M_PER_NM, add, distance, dot, headingDiff, headingO
 import { Path } from './path';
 import { call, inform } from './pilot';
 import { pointWord } from './phraseology/speech';
+import { countWord } from './phraseology/format';
 import type { Command } from './phraseology/commands';
 import { Rng } from './random';
-import { DENSITIES, densityIndex } from './levels';
+import { DENSITIES, densityIndex, vfrAmountOf } from './levels';
 import type { Simulation } from './simulation';
+import { CTOT_EARLY_S } from './delivery';
 
 /**
  * VFR flights at a controlled aerodrome (option "VFR traffic", airports with `vfr` data): light aircraft that leave
@@ -26,6 +28,8 @@ import type { Simulation } from './simulation';
 export type VfrKind = 'departure' | 'arrival' | 'circuits' | 'local';
 export type CircuitLeg = 'upwind' | 'crosswind' | 'downwind' | 'base' | 'final';
 export type VfrJoin = 'downwind' | 'base' | 'final';
+/** The end of a circuit: a touch-and-go, a stop-and-go (stop on the runway, take off again), a low approach, or a full stop landing. */
+export type VfrIntention = 'touchAndGo' | 'stopAndGo' | 'lowApproach' | 'fullStop';
 
 export interface VfrState {
   kind: VfrKind;
@@ -42,10 +46,14 @@ export interface VfrState {
   runway: string;
   side: 'left' | 'right';
   leg?: CircuitLeg;
-  /** Circuits still to fly (circuit training): a touch-and-go each, the last one a full stop. */
+  /** Circuits still to fly (circuit training), this one included: a touch-and-go (or stop-and-go, low approach) each, the last one a full stop. */
   circuitsLeft: number;
   /** What the crew does at the end of this circuit. */
-  intention: 'touchAndGo' | 'fullStop';
+  intention: VfrIntention;
+  /** Circuit training: the crew flies a stop-and-go or a low approach now and then instead of a touch-and-go. */
+  practice?: boolean;
+  /** Stop-and-go: braking on the runway (no `until`), or stopped until `until` (sim time) - then the take-off roll. */
+  stopAndGo?: { until?: number };
   /** Arrivals: cleared to enter the control zone (FAA: told how to enter the traffic pattern). */
   entryCleared?: boolean;
   /** How the arrival joins the circuit (Tower's instruction; default the downwind). */
@@ -112,7 +120,7 @@ const GONE_BEYOND_NM = 1.5;
 /** On the extended downwind: the crew asks for the base turn this far beyond the threshold (m) ... */
 const EXTENDED_ASK_M = 2 * M_PER_NM;
 /** ... and turns base on its own here (m). */
-const EXTENDED_MAX_M = 4 * M_PER_NM;
+export const EXTENDED_MAX_M = 4 * M_PER_NM;
 /**
  * The next landing crosses the threshold at least this long after a VFR flight (s): after a touch-and-go, and after a
  * full stop (it rolls on to its exit - at Stuttgart 25 about 1 km to E). The simulator's Tower sequences the circuit by
@@ -120,6 +128,15 @@ const EXTENDED_MAX_M = 4 * M_PER_NM;
  */
 const VFR_AHEAD_TOUCH_AND_GO_S = 60;
 const VFR_AHEAD_FULL_STOP_S = 120;
+/** ... after a stop-and-go (it stops on the runway and rolls again) and after a low approach (it does not land). */
+const VFR_AHEAD_STOP_AND_GO_S = 100;
+const VFR_AHEAD_LOW_APPROACH_S = 40;
+/** Circuit training: shares of the circuits ending in a stop-and-go and in a low approach (the rest touch-and-goes). */
+const STOP_AND_GO_SHARE = 0.1;
+const LOW_APPROACH_SHARE = 0.1;
+/** Stop-and-go: braking on the runway (m/s^2) and the time stopped before the take-off roll (s). */
+const STOP_AND_GO_DECEL = 1.8;
+const STOP_AND_GO_WAIT_S = 15;
 /**
  * The simulator's Tower keeps a VFR flight on the downwind while it would land less than this after an IFR arrival (s:
  * the airliner's roll-out to its exit, the light aircraft's go-around check half a mile out, wake turbulence).
@@ -135,6 +152,13 @@ const FINAL_TURN_S = 5;
  * rest of the line-up, the take-off roll, the light aircraft's go-around check half a mile out).
  */
 const AI_LINEUP_GAP_S = 140;
+/**
+ * ... and while a departure has been ready at the holding point for longer than this (s) and it would land in less than
+ * DEPARTURE_GAP_S (at the end of the extended downwind: an orbit) - between the IFR arrivals a busy circuit would
+ * otherwise take every gap the departure needs to line up and take off.
+ */
+const DEPARTURE_PRIORITY_S = 90;
+const DEPARTURE_GAP_S = 240;
 /** Local flights come back after this many minutes. */
 const LOCAL_RETURN_MIN = [20, 45] as const;
 /** Circuit training flights fly this many circuits (the last a full stop). */
@@ -652,7 +676,7 @@ export function vfrAirborne(sim: Simulation, ac: Aircraft): void {
     v.stage = 'circuit';
     v.leg = 'upwind';
     v.runway = ac.runway ?? sim.runway;
-    v.intention = v.circuitsLeft > 1 ? 'touchAndGo' : 'fullStop';
+    v.intention = v.circuitsLeft > 1 ? circuitOption(sim, ac, v) : 'fullStop';
   } else {
     v.stage = 'outbound';
   }
@@ -662,8 +686,8 @@ export function vfrAirborne(sim: Simulation, ac: Aircraft): void {
 export function vfrTouchdown(sim: Simulation, ac: Aircraft, end: RunwayEnd): boolean {
   const v = ac.vfr;
   if (!v) return false;
-  const cleared = sim.userTower ? v.touchAndGoCleared : v.intention === 'touchAndGo';
-  if (!cleared || v.intention !== 'touchAndGo') {
+  const cleared = sim.userTower ? v.touchAndGoCleared : v.intention !== 'fullStop';
+  if (!cleared || (v.intention !== 'touchAndGo' && v.intention !== 'stopAndGo')) {
     // A full stop: the flight ends here and taxis to a GA position (no longer to the holding point it once taxied to
     // for its circuits - a way out of a conflict on the ground leads to the apron).
     ac.category = 'arrival';
@@ -678,8 +702,10 @@ export function vfrTouchdown(sim: Simulation, ac: Aircraft, end: RunwayEnd): boo
   ac.altitudeFt = end.elevationFt;
   ac.verticalSpeedFpm = 0;
   ac.phase = 'takeoff';
-  // Reconfigures and applies power: the take-off roll goes on from a little below the touchdown speed.
-  ac.speed = Math.min(ac.speed, (ac.type.vrKt - 15) * KT_TO_MS);
+  // Stop-and-go: brakes to a stop first (see vfrStopAndGo); a touch-and-go reconfigures and applies power - the take-off
+  // roll goes on from a little below the touchdown speed.
+  if (v.intention === 'stopAndGo') v.stopAndGo = {};
+  else ac.speed = Math.min(ac.speed, (ac.type.vrKt - 15) * KT_TO_MS);
   ac.path = new Path([ac.pos, add(ac.pos, scale(headingVector(end.heading), 5000))]);
   ac.s = 0;
   ac.stops = [];
@@ -688,6 +714,56 @@ export function vfrTouchdown(sim: Simulation, ac: Aircraft, end: RunwayEnd): boo
   sim.stats.touchAndGos += sim.isOnMyFrequency(ac) ? 1 : 0;
   sim.updateScore();
   return true;
+}
+
+/**
+ * Over the threshold of a low approach (cleared for it - the simulator's Tower clears what the crew asks for): the
+ * flight climbs away into the circuit without touching down. Returns true if it did.
+ */
+export function vfrLowApproach(sim: Simulation, ac: Aircraft): boolean {
+  const v = ac.vfr;
+  if (!v || v.intention !== 'lowApproach' || !(sim.userTower ? v.touchAndGoCleared : true)) return false;
+  v.circuitsLeft = Math.max(1, v.circuitsLeft - 1);
+  v.kind = 'circuits';
+  sim.stats.touchAndGos += sim.isOnMyFrequency(ac) ? 1 : 0;
+  sim.updateScore();
+  vfrAirborne(sim, ac);
+  return true;
+}
+
+/**
+ * The stop-and-go on the runway (phase 'takeoff', called by the take-off roll): brakes to a stop, waits, then the roll
+ * goes on. Returns true while it brakes or stands.
+ */
+export function vfrStopAndGo(sim: Simulation, ac: Aircraft, dt: number): boolean {
+  const s = ac.vfr?.stopAndGo;
+  if (!s) return false;
+  if (s.until === undefined) {
+    ac.speed = Math.max(0, ac.speed - STOP_AND_GO_DECEL * dt);
+    ac.s += ac.speed * dt;
+    if (ac.path) ac.pos = ac.path.pointAt(ac.s);
+    if (ac.speed <= 0) s.until = sim.time + STOP_AND_GO_WAIT_S;
+    return true;
+  }
+  ac.speed = 0;
+  if (sim.time < s.until) return true;
+  ac.vfr!.stopAndGo = undefined;
+  return false;
+}
+
+/**
+ * What a circuit training crew does at the end of a circuit that is not its last: a touch-and-go, now and then (crews
+ * of the generated traffic) a stop-and-go or a low approach.
+ */
+function circuitOption(sim: Simulation, ac: Aircraft, v: VfrState): VfrIntention {
+  if (!v.practice) return 'touchAndGo';
+  const x = sim.variation(`${ac.callsign}:option:${v.circuitsLeft}`);
+  return x < STOP_AND_GO_SHARE ? 'stopAndGo' : x < STOP_AND_GO_SHARE + LOW_APPROACH_SHARE ? 'lowApproach' : 'touchAndGo';
+}
+
+/** The intention as the crew says it: "touch and go", "stop and go", "low approach", "full stop". */
+export function intentionWords(i: VfrIntention): string {
+  return i === 'touchAndGo' ? 'touch and go' : i === 'stopAndGo' ? 'stop and go' : i === 'lowApproach' ? 'low approach' : 'full stop';
 }
 
 /** A VFR flight goes around: back into the circuit (upwind), it stays with Tower. */
@@ -722,7 +798,8 @@ function aiClearEntry(sim: Simulation, v: VfrState): void {
  * Would a VFR flight on the downwind land too close to other traffic if it turned base at the normal point (abeam the
  * threshold or beyond: now)? Too close: less than AI_GAP_AFTER_S after an IFR arrival, less than its runway time before one (or before a VFR
  * flight on base or final behind it), less than the runway time of a VFR flight landing ahead, or within
- * AI_LINEUP_GAP_S while a departure lines up. The simulator's Tower extends the downwind then (the scripted controller
+ * AI_LINEUP_GAP_S while a departure lines up, or within DEPARTURE_GAP_S while one has been ready at the holding point
+ * for DEPARTURE_PRIORITY_S. The simulator's Tower extends the downwind then (the scripted controller
  * of the soak test asks it too).
  */
 export function circuitConflict(sim: Simulation, ac: Aircraft): boolean {
@@ -735,6 +812,10 @@ export function circuitConflict(sim: Simulation, ac: Aircraft): boolean {
   const before = vfrRunwayTimeS(v);
   return sim.aircraft.some((o) => {
     if (o === ac) return false;
+    // A departure ready at the holding point of this runway for a while (and not waiting for its slot): room for it.
+    if (o.phase === 'holding' && o.category === 'departure' && o.frequency === sim.stationFor('tower') && sim.time - (o.holdingSince ?? sim.time) > DEPARTURE_PRIORITY_S) {
+      return (o.ctot === undefined || sim.time + 60 >= o.ctot - CTOT_EARLY_S) && sim.tower.departureEnd(o).runway === f.end.runway && tVfr < DEPARTURE_GAP_S;
+    }
     if (o.vfr) {
       if (o.vfr.runway !== v.runway) return false;
       const t = o.phase === 'landing' ? 0 : etaToLand(sim, o);
@@ -780,7 +861,16 @@ export function vfrLandingEta(sim: Simulation, ac: Aircraft): number | undefined
 
 /** How long after a VFR flight crosses the threshold the next landing may cross it (s). */
 export function vfrRunwayTimeS(v: VfrState): number {
-  return v.intention === 'touchAndGo' ? VFR_AHEAD_TOUCH_AND_GO_S : VFR_AHEAD_FULL_STOP_S;
+  switch (v.intention) {
+    case 'touchAndGo':
+      return VFR_AHEAD_TOUCH_AND_GO_S;
+    case 'stopAndGo':
+      return VFR_AHEAD_STOP_AND_GO_S;
+    case 'lowApproach':
+      return VFR_AHEAD_LOW_APPROACH_S;
+    default:
+      return VFR_AHEAD_FULL_STOP_S;
+  }
 }
 
 /**
@@ -824,7 +914,7 @@ function entryCall(sim: Simulation, ac: Aircraft, v: VfrState): void {
   const alt = altitudeWords(ac.altitudeFt);
   if (sim.faa) {
     // FAA: who, where, altitude, ATIS, intention.
-    const what = v.kind === 'local' ? 'returning, full stop' : v.intention === 'touchAndGo' ? 'for touch and go' : 'landing';
+    const what = v.kind === 'local' ? 'returning, full stop' : v.intention !== 'fullStop' ? `for ${intentionWords(v.intention)}` : 'landing';
     call(sim, ac, 'vfrEntry', `${station}, ${sim.tel(ac)}, ${typeWords(ac)}, ${pointNmText(sim, ac, v)}, ${alt}, with ${info}, ${what}`);
     return;
   }
@@ -833,10 +923,10 @@ function entryCall(sim: Simulation, ac: Aircraft, v: VfrState): void {
 }
 
 function downwindCall(sim: Simulation, ac: Aircraft, v: VfrState): void {
-  const what = v.intention === 'touchAndGo' ? 'touch and go' : 'full stop';
+  const what = intentionWords(v.intention);
   const tel = sim.tel(ac);
   if (v.report === 'downwind') v.report = undefined;
-  const text = sim.faa ? `${tel}, midfield ${v.side} downwind runway ${v.runway}, ${what}` : `${tel}, downwind runway ${v.runway}, ${what === 'full stop' ? 'for full stop landing' : 'for touch and go'}`;
+  const text = sim.faa ? `${tel}, midfield ${v.side} downwind runway ${v.runway}, ${what}` : `${tel}, downwind runway ${v.runway}, for ${v.intention === 'fullStop' ? 'full stop landing' : what}`;
   // Already cleared (e.g. "cleared to land" on the base before): the report needs no answer.
   if (ac.landingCleared || v.touchAndGoCleared) inform(sim, ac, text);
   else call(sim, ac, 'vfrReport', text);
@@ -845,7 +935,7 @@ function downwindCall(sim: Simulation, ac: Aircraft, v: VfrState): void {
 function finalCall(sim: Simulation, ac: Aircraft, v: VfrState): void {
   if (ac.landingCleared || v.touchAndGoCleared) return;
   if (v.report === 'final') v.report = undefined;
-  const what = v.intention === 'touchAndGo' ? ', touch and go' : sim.faa ? ', full stop' : '';
+  const what = v.intention !== 'fullStop' ? `, ${intentionWords(v.intention)}` : sim.faa ? ', full stop' : '';
   call(sim, ac, 'landing', `${sim.tel(ac)}, final runway ${v.runway}${what}`);
 }
 
@@ -895,7 +985,7 @@ export function vfrReminder(sim: Simulation, ac: Aircraft): string | undefined {
     case 'vfrLeave':
       return `${tel}, request frequency change`;
     case 'vfrReport':
-      return `${tel}, ${v.leg ?? 'downwind'} runway ${v.runway}, ${v.intention === 'touchAndGo' ? 'touch and go' : 'full stop'}`;
+      return `${tel}, ${v.leg ?? 'downwind'} runway ${v.runway}, ${intentionWords(v.intention)}`;
     case 'vfrJoin':
       return `${tel}, extended downwind, request base`;
     default:
@@ -995,11 +1085,41 @@ export function execVfr(sim: Simulation, ac: Aircraft, c: Command): VfrExec | un
     case 'touchAndGo':
       if (!v || ac.onGround || !(ac.phase === 'vfr' || ac.phase === 'approach')) return { unable: 'say again' };
       if (c.runway && c.runway !== v.runway) return { unable: `confirm runway ${c.runway}, we are in the circuit runway ${v.runway}` };
-      v.intention = 'touchAndGo';
+      // "Cleared for the option": the crew does what it planned (a full stop too); else what it is cleared for.
+      if (!c.option) v.intention = c.mode ?? 'touchAndGo';
       v.touchAndGoCleared = true;
       ac.landingCleared = true;
       v.extend = false;
-      return { readback: c.option ? `cleared for the option runway ${v.runway}` : `cleared touch and go runway ${v.runway}`, answers: ac.request === 'landing' || ac.request === 'vfrReport' };
+      return {
+        readback: c.option ? `cleared for the option runway ${v.runway}` : `cleared ${intentionWords(v.intention)} runway ${v.runway}`,
+        answers: ac.request === 'landing' || ac.request === 'vfrReport',
+      };
+    case 'moreCircuits': {
+      if (!v) return { unable: 'say again' };
+      if (v.stage === 'outbound' || (v.kind !== 'circuits' && v.stage === 'ground' && ac.category === 'departure')) return { unable: 'negative, we are leaving the control zone' };
+      if (ac.onGround && ac.category === 'arrival') return { unable: 'negative, we have landed, full stop' };
+      const words = `${countWord(c.count)} more circuit${c.count === 1 ? '' : 's'}`;
+      if (v.stage === 'ground') {
+        // Circuit training before the take-off: this many circuits.
+        v.circuitsLeft = c.count;
+        return { readback: words };
+      }
+      // In the air: this circuit and as many more.
+      v.circuitsLeft = c.count + 1;
+      if (v.intention === 'fullStop') {
+        v.intention = circuitOption(sim, ac, v);
+        // A landing clearance does not clear a touch-and-go: the crew asks again on final.
+        if (!v.touchAndGoCleared) ac.landingCleared = false;
+      }
+      return { readback: words, answers: ac.request === 'vfrReport' };
+    }
+    case 'fullStop':
+      if (!v || v.stage === 'outbound') return { unable: 'say again' };
+      if (v.stopAndGo) return { unable: 'unable, we are on the runway' };
+      v.circuitsLeft = 1;
+      v.intention = 'fullStop';
+      v.touchAndGoCleared = false;
+      return { readback: c.last && !sim.faa ? 'last circuit, full stop' : 'full stop', answers: ac.request === 'vfrReport' };
     case 'circuit': {
       if (!v) return { unable: 'say again' };
       if (c.runway) {
@@ -1110,15 +1230,17 @@ export class VfrTraffic {
   }
 
   /**
-   * VFR flights per hour: the airport's own figure (at medium density), scaled with the traffic density - not with
-   * the airport's IFR rate factor or the scenario's IFR mix (a small airline airport can have plenty of light aircraft).
+   * VFR flights per hour: the airport's own figure (at medium density), scaled with the traffic density and the amount
+   * of VFR flights (few 0.5, normal 1, many 2) - not with the airport's IFR rate factor or the scenario's IFR mix (a
+   * small airline airport can have plenty of light aircraft).
    */
   get ratePerHour(): number {
     const d = this.data;
     if (!d) return 0;
     const base = DENSITIES[densityIndex(this.sim.config.density)];
     const medium = DENSITIES[densityIndex('medium')];
-    return (d.ratePerHour ?? 4) * Math.min(2, Math.max(0.4, (base.departures + base.arrivals) / (medium.departures + medium.arrivals)));
+    const density = Math.min(2, Math.max(0.4, (base.departures + base.arrivals) / (medium.departures + medium.arrivals)));
+    return (d.ratePerHour ?? 4) * density * vfrAmountOf(this.sim.config.vfrAmount).factor;
   }
 
   private inHours(t = this.sim.time): boolean {
@@ -1249,6 +1371,7 @@ export class VfrTraffic {
       side: circuitSides(sim, runway)[0],
       circuitsLeft: p.kind === 'circuits' ? circuits : 1,
       intention: p.kind === 'circuits' ? 'touchAndGo' : 'fullStop',
+      practice: p.kind === 'circuits',
     };
     sim.aircraft.push(ac);
     return ac;

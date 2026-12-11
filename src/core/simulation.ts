@@ -25,7 +25,7 @@ import { Airspace, updateRadar } from './radar';
 import type { PilotRequest } from './aircraft';
 import { call, inform } from './pilot';
 import { TrafficGenerator } from './traffic';
-import { EVENT_LEVELS, clampLevel, type Density } from './levels';
+import { EVENT_LEVELS, clampLevel, type Density, type VfrAmount } from './levels';
 import { reminderFactor, reminderInterval, type PilotReminders, type SlotLevel } from './options';
 import { updateNight } from './night';
 import { deicingActive } from './deicing';
@@ -101,6 +101,8 @@ export interface SimConfig {
    * local flights (airports with VFR data, see vfr.ts), between 07 and 20 local. Default: off.
    */
   vfrTraffic?: boolean;
+  /** How many VFR flights: few, normal (default) or many (a factor 0.5 / 1 / 2 on the airport's VFR rate). */
+  vfrAmount?: VfrAmount;
   /** Training scenario: traffic mix, more heavies, scheduled events (see scenario.ts). */
   scenario?: ScenarioSetup;
   /**
@@ -197,6 +199,11 @@ export interface Stats {
   /** Tower: VFR flights released from the control zone ("frequency change approved") and touch-and-goes on your frequency. */
   vfrReleased: number;
   touchAndGos: number;
+  /** Traffic information about traffic close by (once per pair of aircraft). */
+  trafficInfos: number;
+  /** Light aircraft that landed or took off less than 2 minutes behind a heavier one: with / without a wake turbulence caution. */
+  wakeCautions: number;
+  wakeCautionsMissed: number;
   score: number;
 }
 
@@ -376,6 +383,9 @@ export class Simulation {
     atisNotCorrected: 0,
     vfrReleased: 0,
     touchAndGos: 0,
+    trafficInfos: 0,
+    wakeCautions: 0,
+    wakeCautionsMissed: 0,
     score: 0,
   };
 

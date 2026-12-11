@@ -1,6 +1,7 @@
 import type { Simulation } from '../core/simulation';
 import { h } from './dom';
-import { DENSITIES, EVENT_LEVELS, HEAVY_SHARES, MIXES, densityIndex, mixIndex, type TrafficMix } from '../core/levels';
+import { DENSITIES, EVENT_LEVELS, HEAVY_SHARES, MIXES, densityIndex, mixIndex, type TrafficMix, type VfrAmount } from '../core/levels';
+import { vfrPicker } from './vfrPicker';
 import { PILOT_REMINDERS, SLOT_LEVELS } from '../core/options';
 import { levelSlider } from './levelSlider';
 import { dropdown, segmented } from './pickers';
@@ -54,7 +55,8 @@ export function showSettings(
       dailyTraffic: () => boolean;
       setDailyTraffic: (on: boolean) => void;
       vfrTraffic: () => boolean;
-      setVfrTraffic: (on: boolean) => void;
+      vfrAmount: () => VfrAmount;
+      setVfrTraffic: (on: boolean, amount: VfrAmount) => void;
     };
   },
 ): void {
@@ -86,16 +88,13 @@ export function showSettings(
     return el;
   };
   // VFR flights: this session's (and kept for new ones), or only the choice for new sessions.
-  const vfrTrafficBox = () => {
-    const el = h('input', { type: 'checkbox' });
-    el.checked = opts.session ? opts.session.vfrTraffic() : settings.vfrTraffic;
-    el.addEventListener('change', () => {
-      settings.vfrTraffic = el.checked;
-      opts.session?.setVfrTraffic(el.checked);
+  const vfrTrafficBox = () =>
+    vfrPicker(opts.session ? opts.session.vfrTraffic() : settings.vfrTraffic, opts.session ? opts.session.vfrAmount() : settings.vfrAmount, (on, amount) => {
+      settings.vfrTraffic = on;
+      settings.vfrAmount = amount;
+      opts.session?.setVfrTraffic(on, amount);
       changed();
-    });
-    return el;
-  };
+    }).el;
   const ttsRow = () => {
     const test = h('button', { type: 'button', text: 'Test', disabled: !opts.tts, title: 'Speak a test phrase' });
     const result = h('div.test-result');
@@ -360,7 +359,7 @@ export function showSettings(
         [
           'VFR flights',
           vfrTrafficBox(),
-          'On (default): at airports with VFR data (Stuttgart, Jackson Hole) light aircraft fly VFR between 07:00 and 20:00 local time - departures and arrivals via the reporting points of the control zone, circuits with touch-and-go and local flights that come back later. They call Tower outside the zone and Ground on the GA apron. Changes this session from now on and is kept for new sessions (a scenario code brings its own: V)',
+          'Normal (default): at airports with VFR data (Stuttgart, Jackson Hole) light aircraft fly VFR between 07:00 and 20:00 local time - departures and arrivals via the reporting points of the control zone, circuits with touch-and-go (now and then a stop-and-go or a low approach) and local flights that come back later. They call Tower outside the zone and Ground on the GA apron. Few: half as many, Many: twice as many. Changes this session from now on and is kept for new sessions (a scenario code brings its own: V, V1 few, V3 many)',
         ],
         ...(opts.session
           ? ([

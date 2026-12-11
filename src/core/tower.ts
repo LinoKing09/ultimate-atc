@@ -14,7 +14,8 @@ import { LVP_ARRIVAL_PROTECTION_S, lvpInForce } from './met';
 import { WEATHER_DECISION_NM, takeoffsSuspended, weatherGoAround } from './weather';
 import { radarActive } from './radar';
 import { clearStopBarsFor, litStopBarAhead } from './stopbars';
-import { standPhrase, updateVfrFlight, vfrAirborne, vfrGoAround, vfrLandingEta, vfrTouchdown } from './vfr';
+import { standPhrase, updateVfrFlight, vfrAirborne, vfrGoAround, vfrLandingEta, vfrLowApproach, vfrStopAndGo, vfrTouchdown } from './vfr';
+import { checkWakeCaution } from './wakeCaution';
 
 /**
  * AI tower controller. Owns the runway: flies arrivals down the final
@@ -51,6 +52,8 @@ const FIRM_BRAKING_GAIN_M = 400;
 const FLOW_LANE_M = 25;
 /** An exit whose way on (roll-out and taxi) is this much longer than from a later one is a detour: the crew rolls on (m). */
 const DETOUR_M = 400;
+/** An aircraft taxiing faster than this (m/s, about 4 kt) past the end of an exit does not block it. */
+const EXIT_BLOCKING_SPEED = 2;
 /** Slowing down to taxi speed behind the exit's holding point (m/s^2). */
 const EXIT_DECEL = 1.0;
 /** After a rejected take-off the crew slows to this speed at once and rolls to the next exit (m/s). */
@@ -518,6 +521,11 @@ export class TowerAI {
         return;
       }
     }
+    // A VFR flight cleared for a low approach climbs away over the threshold (50 ft) into the circuit.
+    if (ac.vfr && toThreshold < 0 && ac.vfr.intention === 'lowApproach' && vfrLowApproach(this.sim, ac)) {
+      checkWakeCaution(this.sim, ac, end, 'flew a low approach');
+      return;
+    }
     if (toThreshold < -TOUCHDOWN_DISTANCE) this.touchdown(ac);
   }
 
@@ -671,6 +679,7 @@ export class TowerAI {
 
   private touchdown(ac: Aircraft): void {
     const end = this.endFor(ac.runway);
+    checkWakeCaution(this.sim, ac, end, 'landed');
     ac.touchdownAt = this.sim.time;
     // A touch-and-go of a VFR flight in the circuit: the take-off roll goes on from here.
     if (ac.vfr && vfrTouchdown(this.sim, ac, end)) return;
@@ -787,14 +796,20 @@ export class TowerAI {
         const vExit = (ex.rapid ? 20 + 8 * vary : 11 + 5 * vary) * KT_TO_MS;
         const needed = (v0 * v0 - vExit * vExit) / (2 * decel);
         return { ex, node, along, vExit, ok: along - here >= needed, south: ex.path[1].endsWith('2') };
-      })
-      // Don't take an exit that is blocked by an aircraft waiting behind its holding point, or by a departure
-      // holding at it (an exit that is also a departure entry).
-      .filter((c) => {
-        const stop = sim.airport.node(c.ex.path[c.ex.path.length - 1]).pos;
-        const hp = sim.airport.node(c.ex.path[1]);
-        return !sim.aircraft.some((o) => o !== ac && o.onGround && (distance(o.pos, stop) < 70 || o.stoppedAt?.nodeId === hp.id));
       });
+    // Don't take an exit that is blocked by an aircraft waiting behind its holding point, or by a departure
+    // holding at it (an exit that is also a departure entry) - not by one taxiing past, it is gone before the arrival
+    // gets there - unless every exit the aircraft could still make, even braking hard, is blocked: then it rolls on to
+    // one of them rather than plan one it cannot make (Jackson Hole 19: a light aircraft waiting behind A1 for Ground
+    // and a departure taxiing past A2 left only A3, already behind an A321 touching down - it turned off there at
+    // 70 kt on paper and taxied back round B1 against the departures).
+    const unblocked = all.filter((c) => {
+      const stop = sim.airport.node(c.ex.path[c.ex.path.length - 1]).pos;
+      const hp = sim.airport.node(c.ex.path[1]);
+      return !sim.aircraft.some((o) => o !== ac && o.onGround && ((distance(o.pos, stop) < 70 && o.speed < EXIT_BLOCKING_SPEED) || o.stoppedAt?.nodeId === hp.id));
+    });
+    const makeable = (c: (typeof all)[number]) => c.along > here + 5 && (brakeNow || c.along - here >= (v0 * v0 - c.vExit * c.vExit) / (2 * HARD_BRAKING_DECEL));
+    if (unblocked.some(makeable) || !all.some(makeable)) all = unblocked;
     // Nor one whose taxiway leads head-on into an aircraft taxiing out along it towards the runway (Memmingen 24: a
     // departure on its way to holding point N) - Tower has the arrival roll on to another exit, if there is one ahead.
     const clear = all.filter((c) => !this.exitAgainstTaxiing(c.ex.path, ac));
@@ -866,7 +881,11 @@ export class TowerAI {
     const pays = (c: (typeof usable)[number]) => usable.length > 0 || ac.type.wingspanM > HARD_BRAKING_MIN_WINGSPAN_M || c.along + this.onwardLength(c.ex.path, ac) < endTotal;
     const reachHard = onward.length || brakeNow || !brakeHarder ? [] : candidates.filter((c) => c.along - here >= (v0 * v0 - c.vExit * c.vExit) / (2 * HARD_BRAKING_DECEL) && this.leadsToStand(c.ex.path, ac) && pays(c));
     const hard = reachHard.filter((c) => this.followsFlows(c.ex.path, ac)).slice(0, 1);
-    if (!hard.length) hard.push(...reachHard.slice(0, 1));
+    // None of them with the flows, but an exit at the runway end is: the crew rolls on to it rather than brake hard for
+    // an earlier one and taxi back against the flow (Jackson Hole 19: an A321 for stand 3 on to A1, not hard for A2
+    // and south on A head-on into the departures).
+    const endWithFlow = sim.airport.flowVectors(sim.isRunwayInUse(ac.runway) ? ac.runway! : sim.runway).size > 0 && last.some((c) => this.leadsToStand(c.ex.path, ac) && this.followsFlows(c.ex.path, ac));
+    if (!hard.length && !endWithFlow) hard.push(...reachHard.slice(0, 1));
     // With standard taxi flows crews plan their exit by their stand: when the first exit they make normally from
     // which they taxi on with the flows means a much longer way (roll-out and taxi) than an earlier one with the
     // flows, they brake firmly (autobrake medium) for that one if they can make it (San Diego 27: Terminal 1 arrivals
@@ -1418,6 +1437,7 @@ export class TowerAI {
       ac.takeoffCleared = false;
       ac.immediateTakeoff = false;
     }
+    checkWakeCaution(sim, ac, this.departureEnd(ac), 'took off');
     ac.phase = 'takeoff';
     this.lastTakeoffAt = sim.time;
     // Special event: rejected take-off.
@@ -1430,6 +1450,8 @@ export class TowerAI {
   }
 
   private takeoffRoll(ac: Aircraft, dt: number): void {
+    // A stop-and-go brakes to a stop on the runway and waits before it rolls again.
+    if (ac.vfr?.stopAndGo && vfrStopAndGo(this.sim, ac, dt)) return;
     ac.speed += TAKEOFF_ACCEL * dt;
     ac.s += ac.speed * dt;
     if (ac.path) ac.pos = ac.path.pointAt(ac.s);

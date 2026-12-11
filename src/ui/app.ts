@@ -6,7 +6,7 @@ import { capitalize, runwayWords, usRunway } from '../core/runways';
 import type { Compass, StationType } from '../core/airport/types';
 import type { Aircraft } from '../core/aircraft';
 import { distance, headingDiff, headingOf, sub, type Vec2 } from '../core/geo';
-import { formatCommand } from '../core/phraseology/format';
+import { countWord, formatCommand } from '../core/phraseology/format';
 import { BREAK_BREAK, afterDisregard, parseTransmission } from '../core/phraseology/parser';
 import { applyCorrections, isCorrection, learnCorrection, learntCorrections, type CorrectionStore } from '../core/phraseology/corrections';
 import { radioPhrases, sessionPhraseContext } from '../core/phraseology/radioPhrases';
@@ -35,7 +35,9 @@ import { offered } from '../core/radar';
 import { shownRequest, styledStatus } from './labels';
 import { vehicleTel, type Vehicle } from '../core/vehicles';
 import { PopupMenu, type MenuItem } from './menu';
-import { circuitSides, pointWord, usablePoints, vfrDataOf } from '../core/vfr';
+import { circuitSides, intentionWords, pointWord, usablePoints, vfrDataOf, type VfrIntention } from '../core/vfr';
+import { nearbyTraffic, trafficInfoAbout } from '../core/trafficInfo';
+import { wakeLead, wakeLeadWords } from '../core/wakeCaution';
 import { Scope, type TagItem } from './scope';
 import { RadarScope, type RadarTagItem } from './radarScope';
 import { PerfMonitor, overlayText, showPerformance } from './perfStats';
@@ -820,8 +822,9 @@ export class App {
             if (on !== !!this.sim.config.dailyTraffic) this.act({ k: 'dailyTraffic', on });
           },
           vfrTraffic: () => !!this.sim.config.vfrTraffic,
-          setVfrTraffic: (on) => {
-            if (on !== !!this.sim.config.vfrTraffic) this.act({ k: 'vfrTraffic', on });
+          vfrAmount: () => this.sim.config.vfrAmount ?? 'normal',
+          setVfrTraffic: (on, amount) => {
+            if (on !== !!this.sim.config.vfrTraffic || amount !== (this.sim.config.vfrAmount ?? 'normal')) this.act({ k: 'vfrTraffic', on, amount });
           },
         } });
   }
@@ -2332,9 +2335,9 @@ export class App {
     const arrival = Number.isFinite(eta) ? `next arrival ${Math.round(eta)} s` : 'no arrival';
     // VFR flights in the air: entering, the circuit, leaving.
     if (ac.vfr && !ac.onGround && ac.phase === 'vfr') items.push(...this.vfrItems(ac));
-    if (ac.vfr && ac.phase === 'approach' && ac.vfr.intention === 'touchAndGo') {
-      const phrase = sim.faa ? `runway ${ac.vfr.runway}, cleared for the option` : `cleared touch and go runway ${ac.vfr.runway}`;
-      items.push({ label: sim.faa ? `Runway ${ac.vfr.runway}, cleared for the option` : `Cleared touch and go runway ${ac.vfr.runway}`, disabled: !!ac.vfr.touchAndGoCleared, hint: sim.tower.runwayBusy(ac, rwyEnd) ? 'runway occupied!' : 'requested', action: () => this.say(ac, phrase) });
+    if (ac.vfr && ac.phase === 'approach' && ac.vfr.intention !== 'fullStop') {
+      const phrase = this.vfrOptionPhrase(ac.vfr.intention, ac.vfr.runway);
+      items.push({ label: capitalize(phrase), disabled: !!ac.vfr.touchAndGoCleared, hint: sim.tower.runwayBusy(ac, rwyEnd) ? 'runway occupied!' : 'requested', action: () => this.say(ac, phrase) });
     }
     // Tower may give taxi instructions too: a vacated arrival on to a point short of the next taxiway (the stand is Ground's).
     if (ac.onGround && ac.phase === 'taxi' && (ac.category !== 'departure' || ac.returnToStand)) {
@@ -2430,6 +2433,7 @@ export class App {
       const exits = sim.airport.exits(rwy);
       items.push({ label: 'Vacate via', submenu: () => exits.map((e) => ({ label: `Taxiway ${e.name}`, hint: e.rapid ? 'rapid' : undefined, action: () => this.say(ac, `vacate via ${e.name}`) })) });
     }
+    items.push(...this.trafficItems(ac));
     const cross = ac.onGround && ac.stoppedAt?.kind === 'runway' ? this.crossingRunway(ac) : undefined;
     if (cross) items.push({ label: `Cross runway ${cross}`, hint: !sim.tower.crossingFree(ac.stoppedAt!.target) ? 'runway occupied!' : arrival, action: () => this.say(ac, `cross runway ${cross}`) });
     // Ground takes every aircraft that is physically on the taxiways (clear of the runway): also a departure rolling
@@ -2442,6 +2446,43 @@ export class App {
     if (ac.rejectedTakeoff) items.push({ label: 'Say reason', hint: 'rejected take-off', action: () => this.say(ac, 'say reason') });
     if (ac.request) items.push({ label: 'Standby', action: () => this.say(ac, 'standby') });
     items.push({ label: 'Say again', action: () => this.say(ac, 'say again') });
+    return items;
+  }
+
+  /** The clearance for the end of a circuit: "cleared touch and go runway 25" (FAA "runway 19, cleared for the option"). */
+  private vfrOptionPhrase(intention: VfrIntention, rwy: string): string {
+    if (this.sim.faa && intention === 'touchAndGo') return `runway ${rwy}, cleared for the option`;
+    return `cleared ${intentionWords(intention)} runway ${rwy}`;
+  }
+
+  /**
+   * Traffic information about the traffic close by (in the air, on the runway) and the wake turbulence caution for a
+   * light aircraft behind a heavier one.
+   */
+  private trafficItems(ac: Aircraft): MenuItem[] {
+    const sim = this.sim;
+    const items: MenuItem[] = [];
+    const moving = !ac.onGround || ['holding', 'lineup'].includes(ac.phase) || (ac.phase === 'taxi' && ac.category === 'departure' && ac.routeDestination?.kind === 'holdingPoint');
+    if (!moving) return items;
+    const near = nearbyTraffic(sim, ac).slice(0, 6);
+    if (near.length) {
+      items.push({
+        label: 'Traffic information',
+        submenu: () =>
+          near.map((o) => {
+            const phrase = formatCommand(trafficInfoAbout(sim, ac, o));
+            return { label: capitalize(phrase), hint: o.callsign, action: () => this.say(ac, phrase) };
+          }),
+      });
+    }
+    if (ac.type.wake === 'L') {
+      const end = ac.onGround ? sim.tower.departureEnd(ac) : sim.tower.endFor(ac.vfr?.runway ?? ac.runway ?? sim.runway);
+      const lead = wakeLead(sim, ac, end, true);
+      if (lead) {
+        const phrase = `caution wake turbulence, ${wakeLeadWords(lead)}`;
+        items.push({ label: 'Caution wake turbulence', hint: `${wakeLeadWords(lead)}${ac.wakeCautionAt !== undefined ? ' - given' : ''}`, action: () => this.say(ac, phrase) });
+      }
+    }
     return items;
   }
 
@@ -2502,15 +2543,32 @@ export class App {
         disabled: !ahead.length,
         submenu: () => ahead.map((o) => ({ label: o.callsign, hint: `${o.type.icao} ${o.vfr?.leg ?? 'final'}`, action: () => this.say(ac, `number 2, follow ${o.callsign}`) })),
       });
-      const touch = v.intention === 'touchAndGo';
-      const touchPhrase = sim.faa ? `runway ${rwy}, cleared for the option` : `cleared touch and go runway ${rwy}`;
+      const touch = v.intention !== 'fullStop';
+      const touchPhrase = this.vfrOptionPhrase(v.intention, rwy);
       items.push({
-        label: touch ? (sim.faa ? `Runway ${rwy}, cleared for the option` : `Cleared touch and go runway ${rwy}`) : `Cleared to land runway ${rwy}`,
-        hint: ac.request === 'vfrReport' || ac.request === 'landing' ? (touch ? 'touch and go' : 'full stop') : undefined,
+        label: touch ? capitalize(touchPhrase) : `Cleared to land runway ${rwy}`,
+        hint: ac.request === 'vfrReport' || ac.request === 'landing' ? intentionWords(v.intention) : undefined,
         disabled: touch ? !!v.touchAndGoCleared : !!ac.landingCleared,
         action: () => this.say(ac, touch ? touchPhrase : `${this.windPhrase()}, runway ${rwy}, cleared to land`),
       });
       if (touch) items.push({ label: `Cleared to land runway ${rwy} (full stop)`, action: () => this.say(ac, `${this.windPhrase()}, runway ${rwy}, cleared to land`) });
+      const others = (['touchAndGo', 'stopAndGo', 'lowApproach'] as const).filter((i) => i !== v.intention);
+      items.push({
+        label: 'Other clearance',
+        submenu: () => [
+          ...others.map((i) => ({ label: capitalize(`cleared ${intentionWords(i)} runway ${rwy}`), action: () => this.say(ac, `cleared ${intentionWords(i)} runway ${rwy}`) })),
+          ...(sim.faa ? [] : [{ label: `Runway ${rwy}, cleared for the option`, action: () => this.say(ac, `runway ${rwy}, cleared for the option`) }]),
+        ],
+      });
+      items.push({
+        label: 'Circuits',
+        hint: v.circuitsLeft > 1 ? `${v.circuitsLeft - 1} more planned` : v.intention === 'fullStop' ? 'last' : undefined,
+        submenu: () => [
+          ...[1, 2, 3].map((n) => ({ label: `Make ${countWord(n)} more circuit${n === 1 ? '' : 's'}`, action: () => this.say(ac, `make ${countWord(n)} more circuit${n === 1 ? '' : 's'}`) })),
+          { label: 'Make full stop', disabled: v.intention === 'fullStop', action: () => this.say(ac, 'make full stop') },
+          ...(sim.faa ? [] : [{ label: 'This will be your last circuit', disabled: v.intention === 'fullStop', action: () => this.say(ac, 'this will be your last circuit') }]),
+        ],
+      });
       items.push({
         label: sim.faa ? 'Make ... traffic' : 'Make ... circuits',
         submenu: () => sides.map((side) => ({ label: sim.faa ? `${side} closed traffic` : `${side}-hand circuits`, hint: side === v.side ? 'flying' : undefined, action: () => this.say(ac, sim.faa ? `make ${side} closed traffic` : `make ${side}-hand circuits`) })),

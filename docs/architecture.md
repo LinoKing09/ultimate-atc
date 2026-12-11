@@ -50,7 +50,9 @@ ultimate-atc/
 │   │   ├── systems.ts         # airport/ATC systems (A-SMGCS services, A-CDM, DCL, ILS) and their states
 │   │   ├── vehicles.ts        # follow-me cars, tug positions, tow creation
 │   │   ├── traffic.ts         # traffic generator: departures, arrivals (Approach spacing, runway per arrival), callsigns, stands
-│   │   ├── vfr.ts             # VFR flights (option): their traffic generator, circuits, reporting points, touch-and-go, the VFR instructions
+│   │   ├── vfr.ts             # VFR flights (option): their traffic generator, circuits, reporting points, touch-and-go, stop-and-go, low approach, the VFR instructions
+│   │   ├── trafficInfo.ts     # traffic information: which aircraft the controller means, "traffic in sight" / "looking out" / "negative contact"
+│   │   ├── wakeCaution.ts     # wake turbulence cautions to light aircraft behind heavier ones (score, warning)
 │   │   ├── radio.ts           # single-frequency radio with queued pilot transmissions, blocked transmissions
 │   │   ├── radioMishaps.ts    # option radio mishaps: when two calls block each other, "blocked, say again", crews asking for an instruction again
 │   │   ├── startProblems.ts   # special event: engine start problems after the pushback (delay, tow back onto the stand)

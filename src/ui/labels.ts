@@ -143,14 +143,17 @@ export function shownRequest(ac: Aircraft, manual: boolean): { label: string; si
 }
 
 const LEG_CODE: Record<string, string> = { upwind: 'UPW', crosswind: 'XWD', downwind: 'DWN', base: 'BASE', final: 'FIN' };
+/** What a circuit ends in, on the tag: touch-and-go, stop-and-go, low approach (nothing for a full stop). */
+const INTENTION_CODE: Record<string, string> = { touchAndGo: ' T/G', stopAndGo: ' S/G', lowApproach: ' L/A', fullStop: '' };
 
 /**
  * The last line of an airborne VFR flight's tag (instead of the approach): the reporting point it flies to, the leg
- * of the circuit it joins or flies (`EXT` extended, `T/G` a touch-and-go next) or its orbit.
+ * of the circuit it joins or flies (`EXT` extended, `T/G` a touch-and-go next, `S/G` a stop-and-go, `L/A` a low approach)
+ * or its orbit.
  */
 export function vfrTagLine(ac: Aircraft): string {
   const v = ac.vfr!;
-  if (ac.phase === 'approach' || ac.phase === 'landing') return `FIN ${v.runway}`;
+  if (ac.phase === 'approach' || ac.phase === 'landing') return `FIN ${v.runway}${INTENTION_CODE[v.intention]}`;
   if (ac.phase === 'goAround') return `G/A ${v.runway}`;
   if (v.orbit) return `ORBIT ${v.stage === 'circuit' ? v.runway : v.point}`;
   switch (v.stage) {
@@ -160,7 +163,7 @@ export function vfrTagLine(ac: Aircraft): string {
     case 'joining':
       return `>${LEG_CODE[v.join ?? 'downwind']} ${v.runway}`;
     case 'circuit':
-      return `${LEG_CODE[v.leg ?? 'downwind']}${v.leg === 'downwind' && v.extend ? ' EXT' : ''} ${v.runway}${v.intention === 'touchAndGo' ? ' T/G' : ''}`;
+      return `${LEG_CODE[v.leg ?? 'downwind']}${v.leg === 'downwind' && v.extend ? ' EXT' : ''} ${v.runway}${INTENTION_CODE[v.intention]}`;
     default:
       return `VFR ${v.runway}`;
   }

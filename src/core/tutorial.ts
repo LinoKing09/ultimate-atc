@@ -681,6 +681,7 @@ function vfrDeparture(sim: Simulation, callsign: string, kind: 'circuits' | 'dep
   if (a?.vfr && kind === 'circuits') {
     a.vfr.circuitsLeft = 2;
     a.vfr.intention = 'touchAndGo';
+    a.vfr.practice = false;
   }
 }
 /** It has reported on the downwind (or, later, on final) and waits for an answer. */

@@ -314,13 +314,18 @@ At airports with VFR data (Stuttgart; Jackson Hole with the FAA forms below) and
 | ------- | ------ |
 | `enter control zone via sierra [, not above 3000 feet] [, report sierra]` / `cleared to enter the control zone via sierra` | Entry clearance for an arrival (or a local flight coming back) outside the zone. Without it the crew orbits right before the point. With `not above` it stays at or below that altitude. An unknown point: `unable, we don't know reporting point X`. |
 | `join left downwind runway 25` / `join right-hand downwind runway 07` / `join base runway 25` / `make straight-in [approach] runway 25` | How to join the circuit (without a side: the standard side of the runway). Also the answer to the report at the point. To a flight already on the downwind, `join base` turns it onto base now. A departure leaving the zone: `unable, we are leaving the control zone`. |
-| `report downwind` / `report base` / `report final` / `report sierra` | Asks for a position report. On the downwind every flight reports anyway, with its intention: `DEABC, downwind runway 25, for full stop landing` (or `for touch and go`). |
+| `report downwind` / `report base` / `report final` / `report sierra` | Asks for a position report. On the downwind every flight reports anyway, with its intention: `DEABC, downwind runway 25, for full stop landing` (or `for touch and go`, `for stop and go`, `for low approach`). |
 | `extend downwind [, I will call your base]` | No base turn until you say so; 2 NM beyond the threshold the crew asks `extended downwind runway 25, request base`, at 4 NM it turns by itself. On base already: `unable, we are already on base`. |
 | `turn base now` | The base turn at once (on the downwind). |
 | `number 2, follow the Cessna on downwind` / `number 2, follow DEXYZ` / `follow the A320 on final` | Follow the traffic landing ahead - by callsign or by type (`cessna`, `piper`, `diamond`, `cirrus`, an ICAO type): the crew reads back `number 2, traffic in sight` and turns base once the traffic is far enough ahead to be off the runway when it lands (it extends the downwind until then). Nothing ahead: `negative contact, say again the traffic`. |
-| `cleared touch and go runway 25` / `[runway 25,] cleared for the option` | Touch-and-go: it lands, rolls on and takes off into the next circuit (+3 points). Without it a circuit flight that wanted a touch-and-go goes around at the end of the final. |
+| `cleared touch and go runway 25` / `[runway 25,] cleared for the option` | Touch-and-go: it lands, rolls on and takes off into the next circuit (+3 points). Without it a circuit flight that wanted a touch-and-go goes around at the end of the final. `cleared for the option` leaves the choice to the crew (touch-and-go, stop-and-go or low approach - what it asked for). |
+| `cleared stop and go runway 25` / `runway 25, cleared low approach` | Stop-and-go: it lands, brakes to a stop on the runway, waits 15 s and takes off again; low approach: it flies down the final to about 50 ft over the threshold and climbs away into the circuit without touching down (each +3 points). Circuit crews now and then ask for one themselves (`..., downwind runway 25, for stop and go`). |
+| `make two more circuits` / `[make] one more circuit` / `make another circuit` (FAA `make one more closed traffic`) | The number of circuits from the one it flies now: a flight that planned a full stop flies on (touch-and-go). Read-back `two more circuits`. Landed already: `negative, we have landed, full stop`; a flight leaving the zone: `unable`. |
+| `this will be your last circuit` / `last circuit, full stop` / `make full stop` (FAA `make this a full stop`) | The circuit it flies now is the last one: it lands with a full stop (clear it to land). |
 | `[wind ...,] runway 25, cleared to land` | A full stop landing (a circuit flight with circuits left reads back `..., full stop`). Without a clearance the crew goes around into the circuit (`going around, no landing clearance received`). |
 | `make one orbit right` / `orbit left` / `make right-hand circuits [runway 07]` | A 360-degree turn for spacing / the circuit side. |
+| `traffic 2 o'clock, 3 miles, opposite direction, Airbus A320 on final runway 25, 2000 feet [, report traffic in sight]` | Traffic information, in any of its parts: clock position, distance, direction (`opposite direction`, `same direction`, `crossing left to right`, `southbound`, ...), type (`Airbus A320`, `Cessna 172`, `Cessna`, `A320`, `helicopter`), where (`on final`, `on downwind`, `departing runway 25`, `at sierra`), altitude, `climbing` / `descending`. The crew looks for the aircraft that fits: `traffic in sight` if it sees it (an airliner from 4 NM, a light aircraft from 2.5 NM, less in poor visibility), else `looking out` (FAA `looking`) and `traffic in sight` once it sees it - or `negative contact` after 30 s if nothing fits. +2 points once per pair when the traffic is within 5 NM and 1500 ft. Also to IFR flights. |
+| `caution wake turbulence [, departing A330]` | Wake turbulence caution to a light aircraft that lands, flies a low approach or takes off less than 2 minutes behind a heavier aircraft (medium or more) on the same runway: +2 points; without it the debriefing warns. Also in front of another instruction (`caution wake turbulence, departing A330, runway 25, cleared to land`). |
 | `leave control zone via whiskey` | A departure or local flight: the exit point (a circuit flight: `negative, we stay in the circuit`). |
 | `squawk VFR, frequency change approved` (or `squawk 7000, ...`) | At the edge of the zone a departure asks `DEFGH, WHISKEY, leaving the control zone, request frequency change`: release it (+5 points). `squawk VFR` is 7000 (FAA: 1200). Without the release it leaves on your frequency (-5). |
 | `contact ground` | After landing (`runway 25 vacated via E`): Ground taxies it to the general aviation apron. |
@@ -333,8 +338,9 @@ At airports with VFR data (Stuttgart; Jackson Hole with the FAA forms below) and
 | --------- | ------- |
 | Arrival outside the zone | `Stuttgart Tower, DEABC, Cessna 172, VFR from Schwaebisch Hall, 3 minutes before SIERRA, 2500 feet, information Q, request to enter control zone for landing` |
 | At the point (when asked to report it) | `DEABC, SIERRA` |
-| On the downwind | `DEABC, downwind runway 25, for full stop landing` / `..., for touch and go` |
-| On final without a clearance | `DEABC, final runway 25` (`..., touch and go`) |
+| On the downwind | `DEABC, downwind runway 25, for full stop landing` / `..., for touch and go` / `..., for stop and go` / `..., for low approach` |
+| On final without a clearance | `DEABC, final runway 25` (`..., touch and go`, `..., low approach`) |
+| Traffic information | `traffic in sight` / `looking out` (FAA `looking`), later `DEABC, traffic in sight` or `DEABC, negative contact` |
 | Far out on the extended downwind | `DEABC, extended downwind runway 25, request base` |
 | Ready at the holding point | `Stuttgart Tower, DEXYZ, holding point A, ready for departure, for circuits` / `..., ready for departure, via WHISKEY` |
 | At the exit point | `DEFGH, WHISKEY, leaving the control zone, request frequency change` |
@@ -593,7 +599,8 @@ At US airports (`phraseology: 'faa'` in the airport data, so far San Diego KSAN)
 | `enter left downwind runway 19` / `enter right base runway 19` / `make straight-in runway 19` | How to enter the traffic pattern |
 | `report midfield left downwind` / `report two mile final` | Position reports |
 | `make left closed traffic [runway 19]` / `make a right three sixty` | Pattern work / a 360 for spacing |
-| `runway 19, cleared for the option` / `cleared touch and go` | Touch-and-go (in the simulator the option is a touch-and-go) |
+| `runway 19, cleared for the option` / `cleared touch and go` / `cleared stop and go` / `cleared low approach` | The option leaves it to the crew (what it asked for: touch-and-go, stop-and-go or low approach) |
+| `make one more closed traffic` / `make this a full stop` | The number of circuits / the last one |
 | `left turn southbound approved` / `right turn to the west approved` / `southbound departure approved` | Departure direction |
 | `frequency change approved` / `squawk VFR` | Release at the edge of the Class D; the VFR code is 1200 |
 
@@ -619,11 +626,11 @@ The pilots: `Jackson Tower, N123AB, Cessna 172, 10 miles south, 8500 feet, with 
 
 ## Not supported (yet)
 
-- Taxi via a runway (backtrack), `line up runway 25 at D` (intersection line-up by Tower), traffic information and wake turbulence cautions.
+- Taxi via a runway (backtrack), `line up runway 25 at D` (intersection line-up by Tower).
 - `follow` with real follow-the-leader behaviour.
 - Expected-start-up phrases with a time (`expect start-up at 1452`); use `expect start-up in 5 minutes`.
 - Clearance amendments in parts (`climb amended ...`) - give the full clearance again.
-- Radar: turns by degrees (`turn left by 20 degrees`), `expedite descent`, `when ready descend`, `cleared via <STAR>`, `resume own navigation`, `descend via` constraints, traffic information, `squawk ident`, the Director position.
+- Radar: turns by degrees (`turn left by 20 degrees`), `expedite descent`, `when ready descend`, `cleared via <STAR>`, `resume own navigation`, `descend via` constraints, `squawk ident`, the Director position.
 - Non-English phraseology (German "Rollkontrolle" phrases).
-- VFR: transit flights through the control zone, special VFR, a number of circuits (`make two more circuits`), stop-and-go, traffic information to VFR flights.
+- VFR: transit flights through the control zone, special VFR, traffic information from the crews (`traffic in sight` only answers yours).
 - FAA: progressive taxi, `monitor` hand-offs without a call, and US runway designators in the flight strips and menus (they keep "09"; the toolbar, the ATIS and the pilots say "9").

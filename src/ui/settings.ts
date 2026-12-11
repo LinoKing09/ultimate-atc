@@ -1,5 +1,5 @@
 import type { CorrectionStore } from '../core/phraseology/corrections';
-import { DEFAULT_EVENT_LEVEL, clampLevel, type Density } from '../core/levels';
+import { DEFAULT_EVENT_LEVEL, VFR_AMOUNTS, clampLevel, type Density, type VfrAmount } from '../core/levels';
 import { PILOT_REMINDERS, SLOT_LEVELS, type PilotReminders, type SlotLevel } from '../core/options';
 
 /**
@@ -29,8 +29,9 @@ export interface Settings {
   windChanges: boolean;
   /** Traffic by time of day (the airport's daily profile) in new sessions without a scenario code. */
   dailyTraffic: boolean;
-  /** VFR flights (light aircraft: circuits, reporting points, local flights) at airports with VFR data. */
+  /** VFR flights (light aircraft: circuits, reporting points, local flights) at airports with VFR data, and how many. */
   vfrTraffic: boolean;
+  vfrAmount: VfrAmount;
   /** Pause the simulation by itself when something goes wrong: never, on a collision or runway incursion, or also on a go-around. */
   pauseOn: PauseOn;
   /** Session start: an empty airport, or taking over traffic in progress from the controller before you. */
@@ -117,6 +118,7 @@ const DEFAULTS: Settings = {
   windChanges: true,
   dailyTraffic: false,
   vfrTraffic: true,
+  vfrAmount: 'normal',
   pauseOn: 'off',
   start: 'empty',
   tts: true,
@@ -175,6 +177,7 @@ export function loadSettings(): Settings {
       s.windChanges = s.windChanges !== false;
       s.dailyTraffic = s.dailyTraffic === true;
       s.vfrTraffic = s.vfrTraffic !== false;
+      if (!VFR_AMOUNTS.some((a) => a.value === s.vfrAmount)) s.vfrAmount = DEFAULTS.vfrAmount;
       return s;
     }
   } catch {

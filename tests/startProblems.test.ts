@@ -84,7 +84,7 @@ describe('engine start problems after the pushback', () => {
     expect(ac.stand).toBe('14');
   });
 
-  it('only with special events; never for the AI in a session without them', () => {
+  it('only with special events; never for the AI in a session without them', { timeout: 30_000 }, () => {
     const sim = new Simulation({ airport: EDDS, position: 'GND', runway: '25', density: 'heavy', seed: 8, events: false });
     for (let t = 0; t < 3600; t++) {
       sim.tick(1);

@@ -46,7 +46,7 @@ EDDS-25-MB0-S20-T2215.N.CE.CS-K7Q2M      (with the optional options part)
 | Runway   | `25`        | Runway in use at the start. `AUTO` = from the random wind. Parallel runways used together are joined with a dot: `26R.26L` (Leipzig/Halle) |
 | Traffic  | `HD1` or `4213` | **Letter form**: density (`L` light, `M` medium, `H` heavy), traffic mix (`B` balanced, `D` departure rush, `A` arrival rush), flags (`0` none, `1` heavies 35 %, `2` random special events "rare", `3` both). **Digit form** for the other slider steps: density 1-5, mix 1-5 (1 departure rush ... 3 balanced ... 5 arrival rush), heavies 0-4, random events 0-4 (see the tables below). The letter form is used whenever it fits, so older codes stay the same |
 | Events   | `M10R20W30` | Scheduled events: a letter and the minute after the start. `M` medical emergency (arrival), `D` medical emergency (departure), `R` rejected take-off, `W` wind shift, `S` thunderstorm. `X` = none |
-| Options  | `T2215.N.CE` | *Optional* (codes without options have five parts and are still valid). Tokens separated by `.`: `T2215` start at 22:15 local airport time, `N` night flying restrictions, `C` + taxiway (`CE`, `CL2`) taxiway closed - one token per closed taxiway, `I` de-icing (winter operations), `F` fog (low visibility procedures), `D` traffic by time of day, `V` [VFR flights](#vfr-flights) |
+| Options  | `T2215.N.CE` | *Optional* (codes without options have five parts and are still valid). Tokens separated by `.`: `T2215` start at 22:15 local airport time, `N` night flying restrictions, `C` + taxiway (`CE`, `CL2`) taxiway closed - one token per closed taxiway, `I` de-icing (winter operations), `F` fog (low visibility procedures), `D` traffic by time of day, `V` [VFR flights](#vfr-flights) (`V1` few, `V3` many) |
 | Seed     | `K7Q2M`     | The random seed, in base 36 (digits and letters)                                               |
 
 Codes are not case-sensitive. Type or paste one into the **Scenario** field of the Connect dialog; the dialog shows what it means (or why it is invalid). With a code, the density and special-events sliders of the dialog show the code's values and are locked.
@@ -68,7 +68,7 @@ The four traffic **sliders** have five steps each (digit in the code in brackets
 Click **Scenario builder...** next to the Scenario field in the Connect dialog:
 
 1. Pick a **preset**, or set the runway and the sliders for density, traffic mix, heavies and random events yourself.
-2. Under **Conditions**, set a **start time** (local airport time; empty = now), the **night flying restrictions**, **traffic by time of day** (where the airport has a daily profile), **VFR flights** (where the airport has VFR data), **de-icing**, **fog** and **closed taxiways**. A closure that would cut stands off from a runway is shown in red and cannot be used.
+2. Under **Conditions**, set a **start time** (local airport time; empty = now), the **night flying restrictions**, **traffic by time of day** (where the airport has a daily profile), **VFR flights** (*Off*, *Few*, *Normal*, *Many*; where the airport has VFR data), **de-icing**, **fog** and **closed taxiways**. A closure that would cut stands off from a runway is shown in red and cannot be used.
 3. Add **scheduled events** with the minute when they should happen.
 4. **New seed** keeps the scenario but gives different traffic.
 5. The **scenario code** updates as you go. **Copy code** / **Copy link** copy it, **Use this scenario** puts it into the Connect dialog.
@@ -89,6 +89,7 @@ Click **Scenario builder...** next to the Scenario field in the Connect dialog:
 | Winter morning  | medium, departure rush, start 06:30 local, de-icing         | Every departure via a de-icing pad: pad allocation, two taxi clearances per departure |
 | Fog             | medium, start 07:00 local, fog                              | Low visibility procedures: CAT II/III holding points, wider gaps, slow taxiing |
 | Thunderstorm    | medium, thunderstorm at 12 min                              | Gusts, a tailwind shift, windshear go-arounds, a departure stop |
+| Sunday at the airfield | light to medium, start 14:00 local, many VFR flights (`V3`) | Light aircraft between the airliners: circuits with touch-and-go, stop-and-go and low approaches, traffic information, wake turbulence cautions. Offered only where the airport has VFR data (Stuttgart, Jackson Hole) |
 | Full shift      | heavy, more heavies, random events; medical arrival at 12, wind shift at 35 | Everything at once                                   |
 
 Each preset gets a new random seed; press **New seed** for another variant.
@@ -133,7 +134,7 @@ With **traffic by time of day** (`D`) the departure and arrival rates follow the
 
 ## VFR flights
 
-With `V` light aircraft fly VFR - arrivals and departures via the reporting points, circuit training with touch-and-goes, local flights - between 07:00 and 20:00 local time, at the airports with VFR data (Stuttgart, Jackson Hole; elsewhere the token changes nothing). A code **without** `V` has no VFR flights, whatever the option in the Connect dialog says, so a code shared before VFR flights existed still gives the same traffic. The VFR flights have their own random numbers: the IFR traffic of a code is the same with and without `V`. See [VFR flights](simulation.md#vfr-flights).
+With `V` light aircraft fly VFR - arrivals and departures via the reporting points, circuit training with touch-and-goes (now and then a stop-and-go or a low approach), local flights - between 07:00 and 20:00 local time, at the airports with VFR data (Stuttgart, Jackson Hole; elsewhere the token changes nothing). `V1` gives half as many (*Few*), `V3` twice as many (*Many*). A code **without** `V` has no VFR flights, whatever the option in the Connect dialog says, so a code shared before VFR flights existed still gives the same traffic. The VFR flights have their own random numbers: the IFR traffic of a code is the same with and without `V`. See [VFR flights](simulation.md#vfr-flights).
 
 ## Closed taxiways
 

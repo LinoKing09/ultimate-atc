@@ -71,6 +71,7 @@ async function start(): Promise<void> {
   if (login.radioMishaps !== undefined) settings.radioMishaps = login.radioMishaps;
   if (login.dailyTraffic !== undefined && !login.scenario) settings.dailyTraffic = login.dailyTraffic;
   if (login.vfrTraffic !== undefined && !login.scenario) settings.vfrTraffic = login.vfrTraffic;
+  if (login.vfrAmount !== undefined && !login.scenario) settings.vfrAmount = login.vfrAmount;
   settings.start = login.start;
   saveSettings(settings);
 
@@ -95,6 +96,7 @@ async function start(): Promise<void> {
     dailyTraffic: login.scenario ? !!login.scenario.dailyTraffic : settings.dailyTraffic,
     // VFR flights: likewise.
     vfrTraffic: login.scenario ? !!login.scenario.vfrTraffic : settings.vfrTraffic,
+    vfrAmount: login.scenario ? login.scenario.vfrAmount : settings.vfrAmount,
     start: login.start,
     seed: login.seed,
     runway: login.scenario?.runway,

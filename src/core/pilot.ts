@@ -25,6 +25,8 @@ import { clearStopBarsFor } from './stopbars';
 import { askToRepeat } from './radioMishaps';
 import { execTowBack, onStartupDone, onTowedBack, planStartProblem, startProblemUnable } from './startProblems';
 import { toSpoken } from './phraseology/speech';
+import { execTrafficInfo, updateLookout } from './trafficInfo';
+import { execWakeCaution } from './wakeCaution';
 import { execVfr, isAreaName, resolveArea, standPhrase, vfrDepartureWords, vfrReminder, vfrTaxiCall, vfrTowerCall } from './vfr';
 
 /**
@@ -387,8 +389,14 @@ function execute(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
     case 'orbit':
     case 'touchAndGo':
     case 'circuit':
+    case 'moreCircuits':
+    case 'fullStop':
       // Not a VFR flight (VFR flights are handled above).
       return { unable: 'say again, we are IFR' };
+    case 'trafficInfo':
+      return execTrafficInfo(sim, ac, c);
+    case 'wakeCaution':
+      return execWakeCaution(sim, ac);
   }
 }
 
@@ -1875,6 +1883,7 @@ function runwayEndsText(sim: Simulation, runway: string): string {
 export function updatePilot(sim: Simulation, ac: Aircraft): void {
   const now = sim.time;
   if (ac.taxiReadbackError) checkTaxiReadback(sim, ac);
+  if (ac.lookout) updateLookout(sim, ac);
 
   if (ac.phase === 'arrived' && now >= ac.timerUntil) {
     // Turnaround over: the aircraft leaves the simulation - or is towed to a remote stand.

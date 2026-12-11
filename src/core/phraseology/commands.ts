@@ -118,10 +118,24 @@ export type Command =
   | { type: 'turnBase' }
   /** VFR: "make one orbit right" (FAA "make right three sixty"). */
   | { type: 'orbit'; side?: 'left' | 'right' }
-  /** VFR: "cleared touch and go runway 25"; FAA also "cleared for the option" (`option`). */
-  | { type: 'touchAndGo'; runway?: string; option?: boolean }
+  /**
+   * VFR: "cleared touch and go runway 25"; FAA also "cleared for the option" (`option`); "cleared stop and go",
+   * "cleared low approach" (`mode`).
+   */
+  | { type: 'touchAndGo'; runway?: string; option?: boolean; mode?: 'stopAndGo' | 'lowApproach' }
   /** VFR: "make right-hand circuits" / FAA "make right traffic", "make left closed traffic". */
-  | { type: 'circuit'; side?: 'left' | 'right'; runway?: string };
+  | { type: 'circuit'; side?: 'left' | 'right'; runway?: string }
+  /** VFR: "make two more circuits", "make another circuit" (`count` circuits after this one). */
+  | { type: 'moreCircuits'; count: number }
+  /** VFR: "make full stop", "this will be your last circuit" (`last`). */
+  | { type: 'fullStop'; last?: boolean }
+  /**
+   * Traffic information: "traffic 2 o'clock, 3 miles, opposite direction, A320 on final, 2000 feet" (any part may be
+   * missing); `traffic` is the first type word ("a320", "cessna"), `typeText` the type as said ("Airbus A320").
+   */
+  | { type: 'trafficInfo'; clock?: number; miles?: number; direction?: string; traffic?: string; typeText?: string; where?: string; altitudeFt?: number; reportInSight?: boolean }
+  /** "Caution wake turbulence[, departing A330]" (`what` the traffic as said). */
+  | { type: 'wakeCaution'; what?: string };
 
 /** Conditional clearance: "behind the A320 passing left to right, ...". */
 export interface Condition {

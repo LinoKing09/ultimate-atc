@@ -83,5 +83,5 @@ With the option *VFR flights* (see [simulation](../simulation.md#vfr-flights)) l
 ## Procedures
 
 - **Clearances** (Ground, FAA form - see [phraseology](../phraseology.md)): runway 19 **ALPIN5** (south to KICNE, then Big Piney or Idaho Falls), runway 1 **DIVYD2** (RNAV, north-east to DIVYD, then Boysen Reservoir, Dunoir, HUKET or JEDHY) for every destination.
-- **Runway 19**: departures from A4 (full length) or A3; arrivals vacate at A3, A2 or A1 (light aircraft for the FBO at A1, see the taxi flows above).
+- **Runway 19**: departures from A4 (full length) or A3; arrivals vacate at A3, A2 or A1 (light aircraft for the FBO at A1, see the taxi flows above; an airliner that cannot make A2 with its normal braking rolls on to A1 rather than brake hard for A2 and taxi back south against the departures).
 - **Runway 1**: departures from A1 (full length) or A2; arrivals vacate at A2, A3 or A4.

@@ -4,6 +4,7 @@ import { SCENARIO_PRESETS, formatScenarioCode, parseScenarioCode, presetsFor, ty
 import { Simulation } from '../src/core/simulation';
 import { EDDN } from '../src/data/airports/eddn';
 import { EDDS } from '../src/data/airports/edds';
+import { KJAC } from '../src/data/airports/kjac';
 import { KSAN } from '../src/data/airports/ksan';
 
 function simFor(code: string, generateTraffic = true): Simulation {
@@ -63,6 +64,26 @@ describe('scenario codes', () => {
       const code = formatScenarioCode({ ...p.scenario, airport: 'EDDS', seed: 42 });
       expect(parseScenarioCode(code)).not.toHaveProperty('error');
     }
+  });
+
+  it('stores the amount of VFR flights (V normal, V1 few, V3 many)', () => {
+    const base: Scenario = { airport: 'EDDS', runway: '25', density: 'light', mix: 'balanced', heavyLevel: 0, eventLevel: 0, events: [], seed: 42 };
+    for (const vfrAmount of ['few', 'normal', 'many'] as const) {
+      const code = formatScenarioCode({ ...base, vfrTraffic: true, vfrAmount });
+      expect(code).toContain(vfrAmount === 'few' ? 'V1' : vfrAmount === 'many' ? 'V3' : 'V');
+      const back = parseScenarioCode(code) as Scenario;
+      expect(back.vfrTraffic).toBe(true);
+      expect(back.vfrAmount ?? 'normal').toBe(vfrAmount);
+    }
+    expect(parseScenarioCode(formatScenarioCode(base))).not.toHaveProperty('vfrTraffic', true);
+  });
+
+  it('the Sunday preset brings many VFR flights, only where they fly', () => {
+    const sunday = (airport: typeof EDDS) => presetsFor(airport).find((p) => p.name === 'Sunday at the airfield');
+    expect(sunday(EDDS)?.scenario).toMatchObject({ density: 'light-medium', vfrTraffic: true, vfrAmount: 'many' });
+    expect(sunday(KJAC)).toBeDefined();
+    expect(sunday(KSAN)).toBeUndefined();
+    expect(sunday(EDDN)).toBeUndefined();
   });
 
   it('the night shift preset follows the airport curfew (start 45 minutes before it)', () => {

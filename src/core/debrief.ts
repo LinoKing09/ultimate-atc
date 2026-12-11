@@ -18,7 +18,9 @@ export const SCORE_TABLE: { key: keyof Stats; label: string; points: number }[] 
   { key: 'departuresToCenter', label: 'Departures handed to Center (Departure)', points: 10 },
   { key: 'readbackErrorsCaught', label: 'Wrong read-backs corrected', points: 5 },
   { key: 'vfrReleased', label: 'VFR flights released at the edge of the control zone', points: 5 },
-  { key: 'touchAndGos', label: 'Touch-and-goes in the circuit', points: 3 },
+  { key: 'touchAndGos', label: 'Touch-and-goes, stop-and-goes and low approaches in the circuit', points: 3 },
+  { key: 'trafficInfos', label: 'Traffic information about traffic close by', points: 2 },
+  { key: 'wakeCautions', label: 'Wake turbulence cautions to light aircraft behind heavier ones', points: 2 },
   { key: 'bonus', label: 'Bonus (emergencies handled quickly)', points: 1 },
   { key: 'handoffsMissed', label: 'Departures (IFR and VFR) that left without a frequency change', points: -5 },
   { key: 'separationLosses', label: 'Take-offs with too little spacing', points: -10 },
@@ -103,6 +105,7 @@ export function debrief(sim: Simulation): Debrief {
   }
   if (s.readbackErrorsMissed > 0) tips.push('Listen to every read-back - the squawk in a clearance, the holding point in a taxi clearance - and correct a wrong one ("negative, squawk 2312", "negative, taxi to holding point B").');
   if (s.blockedTransmissions >= 2 && s.blockedAnswered < s.blockedTransmissions / 2) tips.push('Two pilots blocked each other now and then and called again on their own: answer a blocked transmission (the squeal) at once with "blocked, say again" - the button in the message window - and they call one after the other.');
+  if (s.wakeCautionsMissed > 0) tips.push('A light aircraft landing or taking off less than 2 minutes behind a heavier one gets a wake turbulence caution with its clearance ("caution wake turbulence, departing A320, runway 25, cleared to land") - the menu offers it.');
   if (s.atisNotCorrected > 0) tips.push('When a crew reports an old ATIS letter, tell them the current one ("information K is current, QNH 1018"); after a new ATIS, "all stations, information K is now current" reaches everybody on your frequency.');
   if (!tips.length) tips.push(s.answeredRequests + s.departuresAirborne > 10 ? 'A clean session. Try heavier traffic, a scenario with special events or a combined position next.' : 'Work a longer session to get a meaningful debriefing.');
   const warnings = sim.messages

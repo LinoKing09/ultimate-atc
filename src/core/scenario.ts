@@ -1,4 +1,4 @@
-import { DENSITIES, MIXES, HEAVY_SHARES, EVENT_LEVELS, clampLevel, densityIndex, mixIndex, type Density, type TrafficMix } from './levels';
+import { DENSITIES, MIXES, HEAVY_SHARES, EVENT_LEVELS, clampLevel, densityIndex, mixIndex, vfrAmountOf, type Density, type TrafficMix, type VfrAmount } from './levels';
 import { hhmmToMinutes } from './time';
 import type { AirportData, DailyTraffic } from './airport/types';
 import { nightShiftDescription, nightShiftStart } from './curfewText';
@@ -70,8 +70,9 @@ export interface Scenario {
   lowVisibility?: boolean;
   /** Traffic by time of day: the rates follow the airport's daily profile (the start time matters). */
   dailyTraffic?: boolean;
-  /** VFR flights (at airports with VFR data). */
+  /** VFR flights (at airports with VFR data) and how many (default normal). */
   vfrTraffic?: boolean;
+  vfrAmount?: VfrAmount;
   seed: number;
 }
 
@@ -153,7 +154,8 @@ function formatOptions(s: Scenario): string {
   if (s.deicing) tokens.push('I');
   if (s.lowVisibility) tokens.push('F');
   if (s.dailyTraffic) tokens.push('D');
-  if (s.vfrTraffic) tokens.push('V');
+  // "V" normal, "V1" few, "V3" many.
+  if (s.vfrTraffic) tokens.push(`V${s.vfrAmount === 'few' ? '1' : s.vfrAmount === 'many' ? '3' : ''}`);
   return tokens.join('.');
 }
 
@@ -164,20 +166,23 @@ export function formatScenarioCode(s: Scenario): string {
 }
 
 /** Parses the options part ("T2215.N.CF.CE"). */
-function parseOptions(part: string): Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility' | 'dailyTraffic' | 'vfrTraffic'> | { error: string } {
-  const out: Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility' | 'dailyTraffic' | 'vfrTraffic'> = {};
+function parseOptions(part: string): Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility' | 'dailyTraffic' | 'vfrTraffic' | 'vfrAmount'> | { error: string } {
+  const out: Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility' | 'dailyTraffic' | 'vfrTraffic' | 'vfrAmount'> = {};
   for (const tok of part.split('.')) {
     if (/^T\d{4}$/.test(tok) && hhmmToMinutes(tok.slice(1)) !== undefined) out.startLocal = tok.slice(1);
     else if (tok === 'N') out.nightRules = true;
     else if (tok === 'I') out.deicing = true;
     else if (tok === 'F') out.lowVisibility = true;
     else if (tok === 'D') out.dailyTraffic = true;
-    else if (tok === 'V') out.vfrTraffic = true;
+    else if (/^V[123]?$/.test(tok)) {
+      out.vfrTraffic = true;
+      if (tok !== 'V' && tok !== 'V2') out.vfrAmount = tok === 'V1' ? 'few' : 'many';
+    }
     else if (/^C[A-Z][A-Z0-9]{0,3}$/.test(tok)) {
       const list = (out.closedTaxiways ??= []);
       if (!list.includes(tok.slice(1))) list.push(tok.slice(1));
     }
-    else return { error: `Invalid option "${tok}" (T2215 start time, N night rules, CF taxiway F closed, I de-icing, F fog / low visibility, D traffic by time of day, V VFR flights)` };
+    else return { error: `Invalid option "${tok}" (T2215 start time, N night rules, CF taxiway F closed, I de-icing, F fog / low visibility, D traffic by time of day, V VFR flights - V1 few, V3 many)` };
   }
   return out;
 }
@@ -229,7 +234,7 @@ export function describeScenario(s: Scenario): string {
   if (s.deicing) parts.push('de-icing');
   if (s.lowVisibility) parts.push('fog (low visibility procedures)');
   if (s.dailyTraffic) parts.push('traffic by time of day');
-  if (s.vfrTraffic) parts.push('VFR flights');
+  if (s.vfrTraffic) parts.push(s.vfrAmount && s.vfrAmount !== 'normal' ? `VFR flights (${vfrAmountOf(s.vfrAmount).label.toLowerCase()})` : 'VFR flights');
   const evs = [...s.events].sort((a, b) => a.atMin - b.atMin).map((e) => `${EVENT_LABEL[e.kind].toLowerCase()} at ${e.atMin} min`);
   return `${parts.join(', ')}${evs.length ? `; ${evs.join(', ')}` : ''}.`;
 }
@@ -308,6 +313,11 @@ export const SCENARIO_PRESETS: { name: string; description: string; scenario: Om
     scenario: { runway: undefined, density: 'medium', mix: 'balanced', heavyLevel: 0, eventLevel: 0, events: [{ kind: 'thunderstorm', atMin: 12 }] },
   },
   {
+    name: 'Sunday at the airfield',
+    description: 'A sunny Sunday afternoon: light airline traffic, but twice as many light aircraft as usual - circuits with touch-and-go, stop-and-go and low approaches, arrivals and departures via the reporting points, local flights. Give traffic information and wake turbulence cautions.',
+    scenario: { runway: undefined, density: 'light-medium', mix: 'balanced', heavyLevel: 0, eventLevel: 0, events: [], startLocal: '1400', vfrTraffic: true, vfrAmount: 'many' },
+  },
+  {
     name: 'Full shift',
     description: 'Heavy traffic, more heavies, random events and a wind shift - everything at once.',
     scenario: {
@@ -334,7 +344,7 @@ export function busiestHour(p: DailyTraffic): string {
 /**
  * The presets that make sense at an airport (the list above is written for Stuttgart): a fixed runway
  * becomes the airport's preferred runway, closures need taxiways that exist and can be closed, night
- * rules and de-icing need the airport's restrictions and pads.
+ * rules and de-icing need the airport's restrictions and pads, VFR flights the airport's VFR data.
  */
 export function presetsFor(airport: AirportData): typeof SCENARIO_PRESETS {
   const first = airport.runwayOps[0] ? defaultRunwayKey(airport, airport.runwayOps[0].runway) : undefined;
@@ -352,6 +362,8 @@ export function presetsFor(airport: AirportData): typeof SCENARIO_PRESETS {
       description = nightShiftDescription(airport.nightRestrictions);
     }
     if (sc.deicing && !airport.deicingPads?.length) continue;
+    // Sunday at the airfield: only where light aircraft fly VFR.
+    if (sc.vfrTraffic && !airport.vfr) continue;
     // Rush hour: from the airport's busiest hour of its daily profile on.
     if (sc.dailyTraffic) {
       if (!airport.traffic?.daily) continue;

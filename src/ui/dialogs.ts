@@ -9,7 +9,8 @@ import type { ParallelApproachMode } from '../core/airport/types';
 import { altimeterOf, formatMetar, qnhFromAltimeter } from '../core/met';
 import { describeScenario, parseScenarioCode, type Scenario } from '../core/scenario';
 import { closureProblems } from '../core/airport/validate';
-import { DENSITIES, EVENT_LEVELS, densityIndex } from '../core/levels';
+import { DENSITIES, EVENT_LEVELS, densityIndex, type VfrAmount } from '../core/levels';
+import { vfrPicker } from './vfrPicker';
 import { levelSlider } from './levelSlider';
 import { TUTORIAL_AIRPORT, TUTORIALS, type TutorialId } from '../core/tutorial';
 import { HANDOVER_S, type Density, type Simulation } from '../core/simulation';
@@ -46,8 +47,9 @@ export interface LoginResult {
   radioMishaps?: boolean;
   /** Traffic by time of day (the airport's daily profile; a scenario code brings its own, not in tutorials). */
   dailyTraffic?: boolean;
-  /** VFR flights (at airports with VFR data; a scenario code brings its own, not in tutorials). */
+  /** VFR flights (at airports with VFR data; a scenario code brings its own, not in tutorials) and how many. */
   vfrTraffic?: boolean;
+  vfrAmount?: VfrAmount;
   /** An empty airport, or taking over traffic in progress. */
   start: 'empty' | 'handover';
   seed?: number;
@@ -131,8 +133,9 @@ export function showLogin(airports: AirportData[], settings: Settings, initialSc
     mishapsBox.checked = settings.radioMishaps;
     const dailyBox = h('input', { type: 'checkbox' });
     dailyBox.checked = settings.dailyTraffic;
-    const vfrBox = h('input', { type: 'checkbox' });
-    vfrBox.checked = settings.vfrTraffic;
+    let vfrOn = settings.vfrTraffic;
+    let vfrAmount = settings.vfrAmount;
+    const vfrChoicePicker = vfrPicker(vfrOn, vfrAmount, (on, amount) => ((vfrOn = on), (vfrAmount = amount)));
     // Start: an empty airport, or traffic in progress taken over from the controller before you.
     let start = settings.start;
     const startButtons = (
@@ -298,8 +301,11 @@ export function showLogin(airports: AirportData[], settings: Settings, initialSc
           densitySlider.el,
           h('span'),
           h('label', { title: 'Off unless chosen: the density is that of the busy hours, and the traffic follows the clock at the airport (local time) - the morning wave of departures, the evening wave of arrivals, quiet hours, little or nothing at night (a cargo hub busy at night)' }, dailyBox, ' by time of day (waves, quiet hours, night)'),
-          h('span'),
-          h('label', { title: 'On unless switched off: light aircraft fly VFR between 07:00 and 20:00 local time at airports with VFR data (Stuttgart, Jackson Hole) - arrivals and departures via the reporting points, circuits with touch-and-go, local flights' }, vfrBox, ' VFR flights (Stuttgart, Jackson Hole)'),
+          h('label', {
+            text: 'VFR flights',
+            title: 'Normal unless chosen: light aircraft fly VFR between 07:00 and 20:00 local time at airports with VFR data (Stuttgart, Jackson Hole) - arrivals and departures via the reporting points, circuits with touch-and-go, stop-and-go and low approaches, local flights. Few: half as many, Many: twice as many',
+          }),
+          vfrChoicePicker.el,
           h('label', { text: 'Special events' }),
           eventsSlider.el,
           h('label', { text: 'Crew mistakes' }),
@@ -351,7 +357,8 @@ export function showLogin(airports: AirportData[], settings: Settings, initialSc
         crewMistakes: mistakesBox.checked,
         radioMishaps: mishapsBox.checked,
         dailyTraffic: dailyBox.checked,
-        vfrTraffic: vfrBox.checked,
+        vfrTraffic: vfrOn,
+        vfrAmount,
         start,
         seed: r.seed,
         scenario: r.scenario,
@@ -514,8 +521,12 @@ const RADAR_REFERENCE: [string, string][] = [
 const VFR_REFERENCE: [string, string][] = [
   ['enter control zone via sierra, not above 3000 feet, report sierra', 'Entry clearance for a VFR arrival that calls outside the zone ("... 3 minutes before SIERRA, 2500 feet, information Q, request to enter control zone for landing"). Without it the aircraft orbits before the point. Reporting points are the diamonds on the scope (zoom out).'],
   ['join left downwind runway 25 [, report downwind]', 'How to join the circuit: downwind, base ("join right base runway 25") or "make straight-in runway 25". Also the answer to its report at the point. Stuttgart: circuits south of the runway (dashed on the scope).'],
-  ['report downwind / report base / report final / report echo', 'A position report. On the downwind every flight reports by itself with its intention ("for full stop landing" / "for touch and go").'],
-  ['cleared touch and go runway 25 / cleared for the option', 'Circuit training: land and take off again without stopping (+3 points). "runway 25, cleared to land" makes it a full stop landing.'],
+  ['report downwind / report base / report final / report echo', 'A position report. On the downwind every flight reports by itself with its intention ("for full stop landing", "for touch and go", "for stop and go", "for low approach").'],
+  ['cleared touch and go runway 25 / cleared for the option', 'Circuit training: land and take off again without stopping (+3 points). "runway 25, cleared to land" makes it a full stop landing. The option leaves it to the crew.'],
+  ['cleared stop and go runway 25 / cleared low approach runway 25', 'Stop-and-go: land, stop on the runway, take off again. Low approach: down to about 50 ft over the threshold and climb away without touching down (+3 points each).'],
+  ['make two more circuits / this will be your last circuit / make full stop', 'The number of circuits from the one flown now; the last one ends with a full stop landing.'],
+  ["traffic 2 o'clock, 3 miles, Airbus A320 on final runway 25, 2000 feet", 'Traffic information (any of its parts; also opposite direction, Cessna on downwind, climbing): "traffic in sight" or "looking out" - later "traffic in sight" or "negative contact" if nothing fits. +2 once per pair within 5 NM and 1500 ft. The aircraft menu has it ready (Traffic information).'],
+  ['caution wake turbulence, departing A330', 'For a light aircraft that lands, flies a low approach or takes off less than 2 minutes behind a heavier one on the same runway (+2; without it a warning). Also in front of the clearance.'],
   ['extend downwind [, I will call your base] / turn base now', 'Sequencing in the circuit: far out on the extended downwind the crew asks "request base".'],
   ['number 2, follow the Cessna on downwind / number 2, follow DEXYZ', 'Follow the traffic ahead (by callsign or type: cessna, piper, diamond, cirrus, a320 ...): the crew extends the downwind until it is far enough ahead, then turns base.'],
   ['make one orbit right / make right-hand circuits', 'A 360-degree turn for spacing / the other circuit side.'],
@@ -529,7 +540,9 @@ const FAA_VFR_REFERENCE: [string, string][] = [
   ['enter left downwind runway 19', 'Class D: no entry clearance - the instruction how to enter is given ("make straight-in runway 19", "enter right base runway 19").'],
   ['report midfield left downwind / report two mile final', 'Position reports.'],
   ['make left closed traffic / make a right three sixty', 'Pattern work / a 360 for spacing.'],
-  ['runway 19, cleared for the option', "Touch-and-go, stop-and-go or full stop at the pilot's choice (here: touch-and-go)."],
+  ['runway 19, cleared for the option', "Touch-and-go, stop-and-go or low approach at the pilot's choice (what it asked for); also cleared stop and go, cleared low approach."],
+  ['make one more closed traffic / make this a full stop', 'The number of circuits / the last one with a full stop.'],
+  ["traffic 10 o'clock, 2 miles, southbound, Boeing 737, 8500 / caution wake turbulence", 'Traffic information ("looking" / "traffic in sight") and the wake turbulence caution behind a heavier aircraft (+2 each).'],
   ['left turn southbound approved / southbound departure approved', 'Departure direction (the reporting areas NORTH, SOUTH, WEST).'],
   ['frequency change approved', 'At the edge of the Class D: release the departure (VFR code 1200). Arrivals park at the FBO.'],
 ];
@@ -646,7 +659,7 @@ export function showHelp(sim: Simulation, tab: HelpTab = lastHelpTab): void {
             ? [
                 h('h2', { text: 'VFR flights (Tower)' }),
                 h('p', {
-                  text: 'Light aircraft flying by sight (option VFR flights in the Connect dialog or the settings; 07:00-20:00 local). Arrivals call before the control zone, circuit flights and departures call ready at the holding point; Ground taxies them to and from the GA apron. Their tags show VFR and, in the air, the reporting point or the leg of the circuit (DWN 25, BASE 25, T/G for a touch-and-go next), and the aircraft menu has their instructions. Tutorial: VFR.',
+                  text: 'Light aircraft flying by sight (option VFR flights in the Connect dialog or the settings: Off, Few, Normal, Many; 07:00-20:00 local). Arrivals call before the control zone, circuit flights and departures call ready at the holding point; Ground taxies them to and from the GA apron. Their tags show VFR and, in the air, the reporting point or the leg of the circuit (DWN 25, BASE 25, T/G for a touch-and-go next, S/G a stop-and-go, L/A a low approach), and the aircraft menu has their instructions. Tutorial: VFR.',
                 }),
                 h('table.ref', {}, ...(sim.faa ? FAA_VFR_REFERENCE : VFR_REFERENCE).map(([a, b]) => h('tr', {}, h('td', { text: a }), h('td', { text: b })))),
               ]

@@ -280,6 +280,12 @@ export interface Aircraft {
   landingCleared?: boolean;
   /** Simulation time of the last touchdown (a full stop or a touch-and-go). */
   touchdownAt?: number;
+  /** Simulation time of your last "caution wake turbulence" to this aircraft (for its next landing or take-off). */
+  wakeCautionAt?: number;
+  /** Traffic information received: the crew looks out for the traffic (`callsign`, if it knows which) since `since`. */
+  lookout?: { callsign?: string; since: number };
+  /** Traffic it got traffic information about (callsigns; counted once each). */
+  trafficInfoAbout?: string[];
   /** Tower (user): "cleared for immediate take-off" / "no delay": line up briskly and roll at once. */
   immediateTakeoff?: boolean;
   /** Speed control on final: fly `kt` until `untilNm` from the threshold, then slow to the approach speed. */

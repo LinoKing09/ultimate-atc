@@ -128,6 +128,13 @@ describe('VFR examples of the in-app help and the tutorial', () => {
     'leave control zone via lima',
     'squawk VFR, frequency change approved',
     'contact ground',
+    'cleared stop and go runway 25',
+    'cleared low approach runway 25',
+    'make two more circuits',
+    'this will be your last circuit',
+    'make full stop',
+    "traffic 2 o'clock, 3 miles, Airbus A320 on final runway 25, 2000 feet",
+    'caution wake turbulence, departing A330',
   ];
   const FAA_HELP = [
     'enter left downwind runway 19',
@@ -141,9 +148,73 @@ describe('VFR examples of the in-app help and the tutorial', () => {
     'left turn southbound approved',
     'southbound departure approved',
     'frequency change approved',
+    'cleared stop and go',
+    'cleared low approach',
+    'make one more closed traffic',
+    'make this a full stop',
+    "traffic 10 o'clock, 2 miles, southbound, Boeing 737, 8500",
+    'caution wake turbulence',
   ];
   it('are all understood', () => {
     for (const p of ICAO_HELP) expect(cmds(`DEABC ${p}`).length, p).toBeGreaterThan(0);
     for (const p of FAA_HELP) expect(cmds(`N353HH ${p}`, FAA).length, p).toBeGreaterThan(0);
+  });
+});
+
+describe('VFR additions: circuits, stop-and-go, low approach, traffic information, wake turbulence', () => {
+  it('reads the number of circuits and the full stop', () => {
+    expect(cmds('DEABC make two more circuits')).toEqual([{ type: 'moreCircuits', count: 2 }]);
+    expect(cmds('DEABC one more circuit')).toEqual([{ type: 'moreCircuits', count: 1 }]);
+    expect(cmds('DEABC make another circuit')).toEqual([{ type: 'moreCircuits', count: 1 }]);
+    expect(cmds('N353HH make one more closed traffic', FAA)).toEqual([{ type: 'moreCircuits', count: 1 }]);
+    expect(cmds('DEABC make full stop')).toEqual([{ type: 'fullStop' }]);
+    expect(cmds('DEABC this will be your last circuit')).toEqual([{ type: 'fullStop', last: true }]);
+    expect(cmds('DEABC last circuit, full stop')).toEqual([{ type: 'fullStop', last: true }]);
+    expect(cmds('N353HH make this a full stop', FAA)).toEqual([{ type: 'fullStop' }]);
+    // The circuit side is still the side.
+    expect(cmds('DEABC make right-hand circuits')).toEqual([{ type: 'circuit', side: 'right' }]);
+  });
+
+  it('reads stop-and-go and low approach clearances', () => {
+    expect(cmds('DEABC cleared stop and go runway 25')).toEqual([{ type: 'touchAndGo', runway: '25', mode: 'stopAndGo' }]);
+    expect(cmds('DEABC runway 25 cleared low approach')).toEqual([{ type: 'touchAndGo', runway: '25', mode: 'lowApproach' }]);
+    expect(cmds('N353HH runway 19, cleared stop-and-go', FAA)).toEqual([{ type: 'touchAndGo', runway: '19', mode: 'stopAndGo' }]);
+    expect(formatCommand({ type: 'touchAndGo', runway: '25', mode: 'lowApproach' })).toBe('cleared low approach runway 25');
+  });
+
+  it('reads traffic information in its parts', () => {
+    expect(cmds("DEABC traffic 2 o'clock, 3 miles, opposite direction, Airbus A320 on final runway 25, 2000 feet")).toEqual([
+      { type: 'trafficInfo', clock: 2, miles: 3, direction: 'opposite direction', traffic: 'airbus', typeText: 'Airbus A320', where: 'on final runway 25', altitudeFt: 2000 },
+    ]);
+    expect(cmds('DEABC traffic, two o clock, one mile, Cessna 172 on downwind, report traffic in sight')).toEqual([
+      { type: 'trafficInfo', clock: 2, miles: 1, traffic: 'cessna', typeText: 'Cessna 172', where: 'on downwind', reportInSight: true },
+    ]);
+    expect(cmds('DEABC traffic A320 departing runway 25')).toEqual([{ type: 'trafficInfo', traffic: 'a320', typeText: 'A320', where: 'departing runway 25' }]);
+    expect(cmds('N353HH traffic 10 oclock 2 miles southbound Boeing 737 two thousand five hundred', FAA)).toEqual([
+      { type: 'trafficInfo', clock: 10, miles: 2, direction: 'southbound', traffic: 'boeing', typeText: 'Boeing 737', altitudeFt: 2500 },
+    ]);
+    expect(cmds("N353HH traffic 10 o'clock, 2 miles, southbound, Boeing 737, 8500", FAA)).toEqual([
+      { type: 'trafficInfo', clock: 10, miles: 2, direction: 'southbound', traffic: 'boeing', typeText: 'Boeing 737', altitudeFt: 8500 },
+    ]);
+    expect(cmds('DEABC traffic Boeing 737 800 on final')).toEqual([{ type: 'trafficInfo', traffic: 'boeing', typeText: 'Boeing 737 800', where: 'on final' }]);
+    // ... followed by other instructions.
+    expect(cmds('DEABC traffic Cessna on base, number 2, follow the Cessna on base')).toEqual([
+      { type: 'trafficInfo', traffic: 'cessna', typeText: 'Cessna', where: 'on base' },
+      { type: 'sequence', number: 2 },
+      { type: 'follow', callsign: '', traffic: 'cessna', where: 'on base' },
+    ]);
+    expect(cmds('DEABC traffic Cessna at sierra 2500 feet, extend downwind')).toEqual([{ type: 'trafficInfo', traffic: 'cessna', typeText: 'Cessna', where: 'at S', altitudeFt: 2500 }, { type: 'extendDownwind' }]);
+    const info = { type: 'trafficInfo' as const, clock: 11, miles: 2, direction: 'crossing left to right', traffic: 'cessna', typeText: 'Cessna 172', where: 'climbing', altitudeFt: 2500 };
+    expect(cmds(`DEABC ${formatCommand(info)}`)).toEqual([info]);
+  });
+
+  it('reads the wake turbulence caution', () => {
+    expect(cmds('DEABC caution wake turbulence')).toEqual([{ type: 'wakeCaution' }]);
+    expect(cmds('DEABC caution wake turbulence, departing A330, runway 25 cleared to land')).toEqual([
+      { type: 'wakeCaution', what: 'departing A330' },
+      { type: 'land', runway: '25' },
+    ]);
+    expect(cmds('DEABC caution wake turbulence from the landing Boeing 737')).toEqual([{ type: 'wakeCaution', what: 'landing Boeing 737' }]);
+    expect(formatCommand({ type: 'wakeCaution', what: 'departing A330' })).toBe('caution wake turbulence, departing A330');
   });
 });

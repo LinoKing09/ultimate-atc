@@ -167,10 +167,41 @@ export function formatCommand(c: Command): string {
     case 'orbit':
       return `make one orbit ${c.side ?? 'right'}`;
     case 'touchAndGo':
-      return c.option ? `${c.runway ? `runway ${c.runway}, ` : ''}cleared for the option` : `cleared touch and go${c.runway ? ` runway ${c.runway}` : ''}`;
+      if (c.option) return `${c.runway ? `runway ${c.runway}, ` : ''}cleared for the option`;
+      return `cleared ${c.mode === 'stopAndGo' ? 'stop and go' : c.mode === 'lowApproach' ? 'low approach' : 'touch and go'}${c.runway ? ` runway ${c.runway}` : ''}`;
     case 'circuit':
       return `make ${c.side ? `${c.side}-hand ` : ''}circuits${c.runway ? ` runway ${c.runway}` : ''}`;
+    case 'moreCircuits':
+      return `make ${countWord(c.count)} more circuit${c.count === 1 ? '' : 's'}`;
+    case 'fullStop':
+      return c.last ? 'this will be your last circuit' : 'make full stop';
+    case 'trafficInfo':
+      return formatTrafficInfo(c);
+    case 'wakeCaution':
+      return `caution wake turbulence${c.what ? `, ${c.what}` : ''}`;
   }
+}
+
+/** "one", "two" ... for small counts ("make two more circuits"), digits beyond nine. */
+export function countWord(n: number): string {
+  return ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][n] ?? String(n);
+}
+
+/** "traffic 2 o'clock, 3 miles, opposite direction, Airbus A320 on final, 2000 feet". */
+export function formatTrafficInfo(c: Extract<Command, { type: 'trafficInfo' }>): string {
+  const parts = ['traffic'];
+  if (c.clock) parts.push(`${c.clock} o'clock`);
+  if (c.miles !== undefined) parts.push(`${c.miles} mile${c.miles === 1 ? '' : 's'}`);
+  if (c.direction) parts.push(c.direction);
+  // ICAO order: ... type, level, climbing / descending.
+  const vertical = c.where === 'climbing' || c.where === 'descending' ? c.where : undefined;
+  const what = [c.typeText ?? c.traffic, vertical ? undefined : c.where].filter(Boolean).join(' ');
+  if (what) parts.push(what);
+  if (c.altitudeFt !== undefined) parts.push(`${c.altitudeFt} feet`);
+  if (vertical) parts.push(vertical);
+  let s = parts.length > 1 ? `${parts[0]} ${parts.slice(1).join(', ')}` : 'traffic';
+  if (c.reportInSight) s += ', report traffic in sight';
+  return s;
 }
 
 export function capitalize(s: string): string {

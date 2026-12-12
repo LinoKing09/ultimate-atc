@@ -57,7 +57,8 @@ describe('taking over from another controller', () => {
   });
 
   it('takes over in pieces (loading screen) with exactly the same result', async () => {
-    const config = { airport: EDDS, position: 'GND' as const, runway: '25', density: 'medium' as const, seed: 5, start: 'handover' as const, events: false };
+    // (One start time for both: created a few seconds apart, the two could otherwise start on either side of a minute.)
+    const config = { airport: EDDS, position: 'GND' as const, runway: '25', density: 'medium' as const, seed: 5, start: 'handover' as const, events: false, startTime: new Date('2026-12-11T13:44:00Z') };
     const direct = new Simulation(config);
     const deferred = new Simulation({ ...config, deferTakeOver: true });
     expect(deferred.takeOverPending).toBe(true);

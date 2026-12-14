@@ -331,6 +331,9 @@ At airports with VFR data (Stuttgart, Sylt; Jackson Hole with the FAA forms belo
 | `caution wake turbulence [, departing A330]` | Wake turbulence caution to a light aircraft that lands, flies a low approach or takes off less than 2 minutes behind a heavier aircraft (medium or more) on the same runway: +2 points; without it the debriefing warns. Also in front of another instruction (`caution wake turbulence, departing A330, runway 25, cleared to land`). |
 | `leave control zone via whiskey` / `leave control zone via whiskey, hotel` | A departure or local flight: the exit point - on a two-point route the exit point last (a circuit flight: `negative, we stay in the circuit`). |
 | `squawk VFR, frequency change approved` (or `squawk 7000, ...`) | At the edge of the zone a departure asks `DEFGH, WHISKEY, leaving the control zone, request frequency change`: release it (+5 points). `squawk VFR` is 7000 (FAA: 1200). Without the release it leaves on your frequency (-5). |
+| `cleared to cross control zone from sierra to whiskey, overhead [, not above 2500 feet] [, report overhead]` / `cross control zone via sierra and whiskey` / `cleared to cross control zone via hotel whiskey and lima` | **Zone crossing** for a flight that asked `..., request to cross control zone from SIERRA to WHISKEY`: it flies from the first point overhead the aerodrome (above the circuit) to the last one and asks there for the frequency change. Another way in or out than it asked for is fine; not in and out at the same point, not via an inner point (`unable, WHISKEY is not at the edge of the control zone`). A crossing does not land: `join ...` gets `negative, we are crossing the control zone, not landing`. |
+| `report overhead` | The crossing reports `DEABC, overhead` over the aerodrome. |
+| `..., special VFR` / `special VFR approved` | **Special VFR** below the VFR minima (visibility below 5000 m or ceiling below 1500 ft, down to 1500 m and 600 ft): with the entry, crossing or exit (`enter control zone via sierra, special VFR`), or alone in front of the take-off clearance (`special VFR approved, runway 25 cleared for take-off`; said after it, it counts first too). Without it the crew says `unable, the weather is below VFR minima, request special VFR`. One special VFR flight in the zone at a time: clearing a second one costs 15 points. |
 | `contact ground` | After landing (`runway 25 vacated via E`): Ground taxies it to the general aviation apron. |
 
 **Ground:** light aircraft park on aprons without numbered positions - the controller names the area (`taxi to apron GA2 [via N]`, also `apron golf alpha 2`; Jackson Hole `taxi to the FBO`) and the simulator picks the position. VFR departures call for taxi with their plan: `Stuttgart Ground, DEFGH, Piper Archer, apron GA2, information Q, VFR to Lahr via WHISKEY, request taxi` (`request taxi for circuits`, `VFR local flight via ECHO, request taxi`). There is no clearance and no start-up approval.
@@ -347,6 +350,8 @@ At airports with VFR data (Stuttgart, Sylt; Jackson Hole with the FAA forms belo
 | Far out on the extended downwind | `DEABC, extended downwind runway 25, request base` |
 | Ready at the holding point | `Stuttgart Tower, DEXYZ, holding point A, ready for departure, for circuits` / `..., ready for departure, via WHISKEY` |
 | At the exit point | `DEFGH, WHISKEY, leaving the control zone, request frequency change` |
+| Zone crossing outside the zone | `Stuttgart Tower, DEABC, Cessna 172, VFR from Schwaebisch Hall to Lahr, 3 minutes before SIERRA, 2800 feet, information Q, request to cross control zone from SIERRA to WHISKEY`; overhead (when asked) `DEABC, overhead` |
+| Below the VFR minima | `..., request special VFR to enter control zone for landing`; on the ground `..., special VFR to Lahr via WHISKEY, request taxi`, `..., ready for departure, via WHISKEY, request special VFR` |
 | Vacated | `DEABC, runway 25 vacated via E`; reminder `..., runway vacated, request taxi to apron GA2` |
 
 ### Approach / Departure (radar)
@@ -611,6 +616,8 @@ At US airports (`phraseology: 'faa'` in the airport data, so far San Diego KSAN)
 | `make one more closed traffic` / `make this a full stop` | The number of circuits / the last one |
 | `left turn southbound approved` / `right turn to the west approved` / `southbound departure approved` | Departure direction |
 | `frequency change approved` / `squawk VFR` | Release at the edge of the Class D; the VFR code is 1200 |
+| `transition approved` / `class delta transition approved [, at or below 8500]` | The crew asked `..., request transition to the north`: it crosses the Class D overhead the airport (above the pattern) and leaves to the north |
+| `..., maintain special VFR conditions` / `special VFR approved` | Special VFR below 3 SM or 1000 ft (down to 1 SM and 600 ft): with the pattern entry, the transition or the take-off clearance - one at a time |
 
 The pilots: `Jackson Tower, N123AB, Cessna 172, 10 miles south, 8500 feet, with information K, landing`, `N123AB, midfield left downwind runway 19, full stop`, `N123AB, leaving the Class Delta to the south, request frequency change`; on the ground `Jackson Ground, N123AB, Cessna 172, at the FBO, with information K, VFR to Idaho Falls, departure to the west, request taxi`.
 
@@ -640,5 +647,5 @@ The pilots: `Jackson Tower, N123AB, Cessna 172, 10 miles south, 8500 feet, with 
 - Clearance amendments in parts (`climb amended ...`) - give the full clearance again.
 - Radar: turns by degrees (`turn left by 20 degrees`), `expedite descent`, `when ready descend`, `cleared via <STAR>`, `resume own navigation`, `descend via` constraints, `squawk ident`, the Director position.
 - Non-English phraseology (German "Rollkontrolle" phrases).
-- VFR: transit flights through the control zone, special VFR, traffic information from the crews (`traffic in sight` only answers yours).
+- VFR: traffic information from the crews (`traffic in sight` only answers yours), special VFR with a holding instruction (`hold at sierra, expect special VFR in 5 minutes`).
 - FAA: progressive taxi, `monitor` hand-offs without a call, and US runway designators in the flight strips and menus (they keep "09"; the toolbar, the ATIS and the pilots say "9").

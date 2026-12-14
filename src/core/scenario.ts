@@ -69,6 +69,8 @@ export interface Scenario {
   deicing?: boolean;
   /** Fog: low visibility procedures (LVP) in force. */
   lowVisibility?: boolean;
+  /** Low cloud and mist: below the VFR minima of the control zone, VFR flights only with special VFR. */
+  lowCloud?: boolean;
   /** Traffic by time of day: the rates follow the airport's daily profile (the start time matters). */
   dailyTraffic?: boolean;
   /** VFR flights (at airports with VFR data) and how many (default normal). */
@@ -87,11 +89,12 @@ export interface ScenarioSetup {
   closedTaxiways?: string[];
   deicing?: boolean;
   lowVisibility?: boolean;
+  lowCloud?: boolean;
 }
 
 /** The simulation setup of a scenario (the start time is passed separately as `startTime`). */
 export function scenarioSetup(s: Scenario): ScenarioSetup {
-  return { mix: s.mix, heavyLevel: s.heavyLevel, events: s.events, nightRules: s.nightRules, closedTaxiways: s.closedTaxiways, deicing: s.deicing, lowVisibility: s.lowVisibility };
+  return { mix: s.mix, heavyLevel: s.heavyLevel, events: s.events, nightRules: s.nightRules, closedTaxiways: s.closedTaxiways, deicing: s.deicing, lowVisibility: s.lowVisibility, lowCloud: s.lowCloud };
 }
 
 /** The letter form of the traffic part (codes before 0.9) covers only these steps. */
@@ -156,6 +159,7 @@ function formatOptions(s: Scenario): string {
   for (const t of [...new Set(s.closedTaxiways ?? [])].sort()) tokens.push(`C${t.toUpperCase()}`);
   if (s.deicing) tokens.push('I');
   if (s.lowVisibility) tokens.push('F');
+  if (s.lowCloud) tokens.push('L');
   if (s.dailyTraffic) tokens.push('D');
   // "V" normal, "V1" few, "V3" many.
   if (s.vfrTraffic) tokens.push(`V${s.vfrAmount === 'few' ? '1' : s.vfrAmount === 'many' ? '3' : ''}`);
@@ -169,13 +173,14 @@ export function formatScenarioCode(s: Scenario): string {
 }
 
 /** Parses the options part ("T2215.N.CF.CE"). */
-function parseOptions(part: string): Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility' | 'dailyTraffic' | 'vfrTraffic' | 'vfrAmount'> | { error: string } {
-  const out: Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility' | 'dailyTraffic' | 'vfrTraffic' | 'vfrAmount'> = {};
+function parseOptions(part: string): Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility' | 'lowCloud' | 'dailyTraffic' | 'vfrTraffic' | 'vfrAmount'> | { error: string } {
+  const out: Pick<Scenario, 'startLocal' | 'nightRules' | 'closedTaxiways' | 'deicing' | 'lowVisibility' | 'lowCloud' | 'dailyTraffic' | 'vfrTraffic' | 'vfrAmount'> = {};
   for (const tok of part.split('.')) {
     if (/^T\d{4}$/.test(tok) && hhmmToMinutes(tok.slice(1)) !== undefined) out.startLocal = tok.slice(1);
     else if (tok === 'N') out.nightRules = true;
     else if (tok === 'I') out.deicing = true;
     else if (tok === 'F') out.lowVisibility = true;
+    else if (tok === 'L') out.lowCloud = true;
     else if (tok === 'D') out.dailyTraffic = true;
     else if (/^V[123]?$/.test(tok)) {
       out.vfrTraffic = true;
@@ -185,7 +190,7 @@ function parseOptions(part: string): Pick<Scenario, 'startLocal' | 'nightRules' 
       const list = (out.closedTaxiways ??= []);
       if (!list.includes(tok.slice(1))) list.push(tok.slice(1));
     }
-    else return { error: `Invalid option "${tok}" (T2215 start time, N night rules, CF taxiway F closed, I de-icing, F fog / low visibility, D traffic by time of day, V VFR flights - V1 few, V3 many)` };
+    else return { error: `Invalid option "${tok}" (T2215 start time, N night rules, CF taxiway F closed, I de-icing, F fog / low visibility, L low cloud / special VFR, D traffic by time of day, V VFR flights - V1 few, V3 many)` };
   }
   return out;
 }
@@ -236,6 +241,7 @@ export function describeScenario(s: Scenario): string {
   if (s.closedTaxiways?.length) parts.push(`taxiway${s.closedTaxiways.length > 1 ? 's' : ''} ${s.closedTaxiways.join(', ')} closed`);
   if (s.deicing) parts.push('de-icing');
   if (s.lowVisibility) parts.push('fog (low visibility procedures)');
+  if (s.lowCloud) parts.push('low cloud and mist (special VFR)');
   if (s.dailyTraffic) parts.push('traffic by time of day');
   if (s.vfrTraffic) parts.push(s.vfrAmount && s.vfrAmount !== 'normal' ? `VFR flights (${vfrAmountOf(s.vfrAmount).label.toLowerCase()})` : 'VFR flights');
   const evs = [...s.events].sort((a, b) => a.atMin - b.atMin).map((e) => `${EVENT_LABEL[e.kind].toLowerCase()} at ${e.atMin} min`);

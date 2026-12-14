@@ -535,6 +535,8 @@ const VFR_REFERENCE: [string, string][] = [
   ['make one orbit right / make right-hand circuits', 'A 360-degree turn for spacing / the other circuit side.'],
   ['leave control zone via whiskey', 'Departures: the exit point (they call "ready for departure, via WHISKEY"; circuit flights: "for circuits").'],
   ['squawk VFR, frequency change approved', 'At the edge of the zone the departure asks for the frequency change: release it with the VFR code (7000; +5 points).'],
+  ['cleared to cross control zone from sierra to whiskey, overhead, not above 2500 feet, report overhead', 'Zone crossing ("request to cross control zone from SIERRA to WHISKEY", XING in the list): it flies overhead the aerodrome above the circuit and leaves at the last point (Sylt: "via hotel whiskey and lima"). "report overhead": "DEABC, overhead".'],
+  ['enter control zone via sierra, special VFR / special VFR approved, runway 25 cleared for take-off', 'Special VFR (SVFR after the ATIS letter): below 5000 m visibility or a 1500 ft ceiling (down to 1500 m and 600 ft) VFR flights need it with the entry or take-off clearance. One at a time in the zone (a second one: -15).'],
   ['contact ground', 'After landing ("runway vacated"): Ground taxies it to the general aviation apron (Stuttgart GA2; at Sylt you are Ground too: "taxi to apron 4").'],
 ];
 
@@ -548,6 +550,8 @@ const FAA_VFR_REFERENCE: [string, string][] = [
   ["traffic 10 o'clock, 2 miles, southbound, Boeing 737, 8500 / caution wake turbulence", 'Traffic information ("looking" / "traffic in sight") and the wake turbulence caution behind a heavier aircraft (+2 each).'],
   ['left turn southbound approved / southbound departure approved', 'Departure direction (the reporting areas NORTH, SOUTH, WEST).'],
   ['frequency change approved', 'At the edge of the Class D: release the departure (VFR code 1200). Arrivals park at the FBO.'],
+  ['transition approved [, at or below 8500]', 'A flight crossing the Class D ("request transition to the north", XING in the list): overhead the airport above the pattern, out to the north.'],
+  ['enter left downwind runway 19, maintain special VFR conditions / special VFR approved', 'Special VFR (SVFR after the ATIS letter): below 3 SM or a 1000 ft ceiling (down to 1 SM and 600 ft) with the pattern entry, transition or take-off clearance - one at a time.'],
 ];
 
 /** FAA forms (US airports, San Diego). */

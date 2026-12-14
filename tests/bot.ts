@@ -2,12 +2,12 @@ import { formatAltitude } from '../src/core/phraseology/format';
 import { allocateSquawk, initialClimb, sendDcl, suggestedSid } from '../src/core/delivery';
 import { routeHeadOn } from '../src/core/conflicts';
 import { conflictResolution, pushInWay, reachableFreeStand, routeAgainstTraffic } from '../src/core/groundAI';
-import { autoRoute, previewTaxi } from '../src/core/pilot';
+import { autoRoute, medicalWayBack, previewTaxi } from '../src/core/pilot';
 import { distance, dot, headingVector, projectOnSegment, sub } from '../src/core/geo';
 import type { Aircraft } from '../src/core/aircraft';
 import type { TaxiDestination } from '../src/core/phraseology/commands';
 import type { Simulation } from '../src/core/simulation';
-import { BASE_M, EXTENDED_MAX_M, circuitConflict, circuitPosition, pointWord, standPhrase } from '../src/core/vfr';
+import { BASE_M, EXTENDED_MAX_M, circuitConflict, circuitPosition, pointWord, standPhrase, svfrInZone, vfrWeather } from '../src/core/vfr';
 import { runwayInspectionBlocks, runwayUnderInspection } from '../src/core/birdStrike';
 
 /**
@@ -90,6 +90,17 @@ export function createBot(sim: Simulation): () => void {
       return;
     }
   };
+  /**
+   * Below the VFR minima: a VFR flight is cleared in or out only with special VFR, one at a time (none while another is
+   * in the zone; none at all below the special VFR minima). Undefined: wait. Otherwise the words to add ("" in VMC or
+   * when it has the special VFR clearance already).
+   */
+  const svfrWords = (ac: Aircraft, faaWords = false): string | undefined => {
+    const wx = vfrWeather(sim);
+    if (!ac.vfr || wx === 'vmc') return '';
+    if (wx === 'imc' || svfrInZone(sim, ac)) return undefined;
+    return ac.vfr.svfrCleared ? '' : faaWords ? ', maintain special VFR conditions' : ', special VFR';
+  };
   /** A VFR flight in the circuit: the touch-and-go (stop-and-go, low approach) it wants, or the landing. */
   const vfrLanding = (ac: Aircraft): string => {
     const v = ac.vfr;
@@ -137,8 +148,10 @@ export function createBot(sim: Simulation): () => void {
         const inspected = runwayUnderInspection(sim, rwy) || (runwayInspectionBlocks(sim, rwy) && ac.phase !== 'lineup');
         // An emergency on final (PAN PAN) lands first.
         const emergency = sim.aircraft.some((o) => o.phase === 'approach' && o.emergency && sim.airport.runwayNameFor(o.runway ?? '') === rwy && sim.distanceToThresholdNm(o) < 8);
-        if (!inspected && !emergency && !crossingWaits && !clearedNow.has(rwy) && t - (crossed.get(rwy) ?? -999) > 90 && free && sim.tower.spacingRemaining(ac) <= 0 && sim.tower.nextArrivalEta(sim.tower.departureEnd(ac), true) > (backtrack ? 180 : 90)) {
-          sim.transmit(`${cs} ${backtrack ? 'backtrack ' : ''}runway ${ac.runway}, cleared for take-off`);
+        // Special VFR: the clearance with the take-off clearance - not while another special VFR flight is in the zone.
+        const sv = svfrWords(ac);
+        if (sv !== undefined && !inspected && !emergency && !crossingWaits && !clearedNow.has(rwy) && t - (crossed.get(rwy) ?? -999) > 90 && free && sim.tower.spacingRemaining(ac) <= 0 && sim.tower.nextArrivalEta(sim.tower.departureEnd(ac), true) > (backtrack ? 180 : 90)) {
+          sim.transmit(`${cs} ${sv ? 'special VFR approved, ' : ''}${backtrack ? 'backtrack ' : ''}runway ${ac.runway}, cleared for take-off`);
           clearedNow.add(rwy);
           continue;
         }
@@ -262,6 +275,18 @@ export function createBot(sim: Simulation): () => void {
           say(`${cs} taxi to runway ${sim.departureRunwayOf(ac)}`);
           break;
         case 'taxiIn': {
+          // A medical emergency on its way out (PAN PAN): back to its stand at once (waiting, it would taxi on into the
+          // holding point, with the queue behind it), the way that keeps clear of the traffic - turned around on the
+          // spot when the way ahead meets the departure taxiing right behind it on a single taxiway; else forwards
+          // (Jackson Hole: round the loop of D while the one behind passes).
+          const home = ac.returnToStand && ac.emergency === 'medical' && ac.phase === 'taxi' ? ac.assignedStand : undefined;
+          if (home) {
+            const turn = !medicalWayBack(sim, ac, home, false) && medicalWayBack(sim, ac, home, true);
+            if (turn || canTaxiTo(ac, home)) {
+              say(`${cs} ${turn ? 'turn around, ' : ''}taxi to ${standPhrase(sim, home)}`);
+              break;
+            }
+          }
           const stand = standFor(ac);
           if (stand && canTaxiTo(ac, stand) && !headOn({ kind: 'stand', stand })) say(`${cs} taxi to ${standPhrase(sim, stand)}`);
           else if (stand && !canTaxiTo(ac, stand)) turnAroundToStand(ac);
@@ -306,13 +331,19 @@ export function createBot(sim: Simulation): () => void {
           say(ac.vfr ? vfrLanding(ac) : `${cs} runway ${ac.runway} cleared to land`);
           break;
         // VFR flights (Tower): in via the reporting point (FAA: straight into the pattern), then the circuit as the crew
-        // flies it, touch-and-go or landing on the downwind, the frequency change at the edge of the zone.
-        case 'vfrEntry':
-          if (ac.vfr) say(sim.faa ? `${cs} enter ${ac.vfr.side} downwind runway ${ac.vfr.runway}` : `${cs} enter control zone via ${pointWord(ac.vfr.point).toLowerCase()}`);
+        // flies it, touch-and-go or landing on the downwind, the frequency change at the edge of the zone. A zone
+        // crossing: from its entry point to its exit point, overhead the aerodrome (FAA: the Class D transition).
+        case 'vfrEntry': {
+          const v = ac.vfr;
+          const sv = svfrWords(ac, sim.faa);
+          if (!v || sv === undefined) break;
+          if (v.kind === 'transit') say(sim.faa ? `${cs} transition approved${sv}` : `${cs} cleared to cross control zone from ${pointWord(v.point).toLowerCase()} to ${pointWord(v.exit ?? v.point).toLowerCase()}, overhead${sv}`);
+          else say(sim.faa ? `${cs} enter ${v.side} downwind runway ${v.runway}${sv}` : `${cs} enter control zone via ${pointWord(v.point).toLowerCase()}${sv}`);
           break;
+        }
         case 'vfrReport':
           // (On the downwind with traffic to fit in: extended first - the landing clearance follows on base.)
-          if (ac.vfr) say(ac.vfr.stage !== 'circuit' ? `${cs} join ${ac.vfr.side} downwind runway ${ac.vfr.runway}` : circuitConflict(sim, ac) ? `${cs} extend downwind` : vfrLanding(ac));
+          if (ac.vfr && ac.vfr.kind !== 'transit') say(ac.vfr.stage !== 'circuit' ? `${cs} join ${ac.vfr.side} downwind runway ${ac.vfr.runway}` : circuitConflict(sim, ac) ? `${cs} extend downwind` : vfrLanding(ac));
           break;
         case 'vfrJoin':
           // "Extended downwind, request base" - once the gap is there.

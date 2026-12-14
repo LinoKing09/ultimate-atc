@@ -149,8 +149,11 @@ export interface VfrData {
   airfields: string[];
   /** VFR flights per hour at the density "medium" (scaled with the density like the IFR traffic). Default 4. */
   ratePerHour?: number;
-  /** Shares of the kinds of VFR flight. Default: 3 departures, 3 arrivals, 2 circuit training flights, 2 local flights. */
-  mix?: { departures: number; arrivals: number; circuits: number; local: number };
+  /**
+   * Shares of the kinds of VFR flight. Default: 3 departures, 3 arrivals, 2 circuit training flights, 2 local flights,
+   * 1 zone crossing (transit).
+   */
+  mix?: { departures: number; arrivals: number; circuits: number; local: number; transits?: number };
 }
 
 /** A VFR reporting point (or, at FAA airports, a direction). */

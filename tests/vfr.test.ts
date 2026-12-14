@@ -5,7 +5,8 @@ import { zonedTime } from '../src/core/time';
 import { EDDS } from '../src/data/airports/edds';
 import { KJAC } from '../src/data/airports/kjac';
 import { EDXW } from '../src/data/airports/edxw';
-import { pointPos, usablePoints, vfrPoint } from '../src/core/vfr';
+import { circuitAltitude, pointPos, svfrInZone, usablePoints, vfrPoint, vfrWeather } from '../src/core/vfr';
+import { ceilingOf } from '../src/core/met';
 
 const SUMMER_DAY = new Date('2026-07-01T12:00:00Z');
 
@@ -234,7 +235,9 @@ describe('VFR traffic and determinism', () => {
   });
 
   it('the simulator Tower works circuits, arrivals and departures without incidents', { timeout: 60_000 }, () => {
-    const sim = new Simulation({ airport: EDDS, position: 'DEL', runway: '25', density: 'medium', seed: 7, vfrTraffic: true, startTime: zonedTime('1000', EDDS.timeZone!, SUMMER_DAY) });
+    // (Seed 3: CAVOK - seed 7 has a low overcast, special VFR only.)
+    const sim = new Simulation({ airport: EDDS, position: 'DEL', runway: '25', density: 'medium', seed: 3, vfrTraffic: true, startTime: zonedTime('1000', EDDS.timeZone!, SUMMER_DAY) });
+    expect(vfrWeather(sim)).toBe('vmc');
     const seen = new Set<string>();
     // One hour (five steps a second).
     for (let t = 0; t < 3600; t++) {
@@ -244,5 +247,167 @@ describe('VFR traffic and determinism', () => {
     expect(seen.size).toBeGreaterThanOrEqual(3);
     expect(sim.stats.collisions).toBe(0);
     expect(sim.incidents.filter((i) => /VFR|DE[A-Z]{3}/.test(i.text))).toEqual([]);
+  });
+});
+
+describe('VFR zone crossings', () => {
+  const distNm = (ac: Aircraft) => Math.hypot(ac.pos.x, ac.pos.y) / 1852;
+
+  it('Stuttgart: crosses from SIERRA to WHISKEY overhead the aerodrome above the circuit, then leaves', () => {
+    const sim = edds();
+    const ac = sim.vfr!.spawnTransit({ at: sim.time, kind: 'transit', callsign: 'DEABC', type: 'C172', point: 'S', exit: 'W' }) as Aircraft;
+    expect(ac).toBeDefined();
+    expect(runUntil(sim, () => ac.request === 'vfrEntry', 60)).toBe(true);
+    expect(lastSaid(sim, 'DEABC')).toMatch(/^Stuttgart Tower, DEABC, Cessna 172, VFR from .+ to .+, \d+ minutes? before SIERRA, \d+ feet, information [A-Z], request to cross control zone from SIERRA to WHISKEY$/);
+    // A crossing does not join the circuit.
+    sim.transmit('DEABC join left downwind runway 25');
+    hears(sim, 'DEABC', /negative, we are crossing the control zone/i, 30);
+    sim.transmit('DEABC cleared to cross control zone from sierra to whiskey, overhead, report overhead');
+    hears(sim, 'DEABC', /cleared to cross control zone from SIERRA to WHISKEY, overhead, report overhead/i, 30);
+    let closest = 99;
+    let lowest = Infinity;
+    expect(runUntil(sim, () => {
+      if (distNm(ac) < 2) lowest = Math.min(lowest, ac.altitudeFt);
+      closest = Math.min(closest, distNm(ac));
+      return /, overhead$/.test(lastSaid(sim, 'DEABC'));
+    }, 1500)).toBe(true);
+    expect(closest).toBeLessThan(0.6);
+    // Above the circuit over the aerodrome.
+    expect(lowest).toBeGreaterThanOrEqual(circuitAltitude(sim) + 400);
+    expect(ac.vfr?.stage).toBe('outbound');
+    expect(runUntil(sim, () => ac.request === 'vfrLeave', 1500)).toBe(true);
+    expect(lastSaid(sim, 'DEABC')).toMatch(/WHISKEY, leaving the control zone, request frequency change$/);
+    sim.transmit('DEABC squawk VFR, frequency change approved');
+    expect(runUntil(sim, () => ac.phase === 'gone', 1200)).toBe(true);
+    expect(sim.stats.collisions).toBe(0);
+    expect(said(sim, 'DEABC').filter((t) => /say again|unable/.test(t))).toEqual([]);
+  });
+
+  it('Sylt: a list of points (HOTEL, WHISKEY, LIMA) is the way in and the way out', () => {
+    const sim = new Simulation({ airport: EDXW, position: 'TWR', runway: '14', density: 'medium', seed: 11, events: false, generateTraffic: false, vfrTraffic: true, startTime: zonedTime('1000', EDXW.timeZone!, SUMMER_DAY) });
+    const ac = sim.vfr!.spawnTransit({ at: sim.time, kind: 'transit', callsign: 'DEABC', type: 'C172', point: 'H', exit: 'L' }) as Aircraft;
+    expect(runUntil(sim, () => ac.request === 'vfrEntry', 60)).toBe(true);
+    sim.transmit('DEABC cleared to cross control zone via hotel whiskey and lima, not above 2000 feet');
+    hears(sim, 'DEABC', /cleared to cross control zone from HOTEL to LIMA, overhead, not above 2000 feet/i, 30);
+    expect(runUntil(sim, () => ac.request === 'vfrLeave', 2400)).toBe(true);
+    expect(lastSaid(sim, 'DEABC')).toMatch(/LIMA, leaving the control zone/);
+    expect(ac.altitudeFt).toBeLessThanOrEqual(2050);
+  });
+
+  it('Jackson Hole (FAA): asks for the Class D transition and flies it', () => {
+    const sim = new Simulation({ airport: KJAC, position: 'TWR', runway: '19', density: 'medium', seed: 4, events: false, generateTraffic: false, vfrTraffic: true, startTime: zonedTime('1000', KJAC.timeZone!, SUMMER_DAY) });
+    const ac = sim.vfr!.spawnTransit({ at: sim.time, kind: 'transit', callsign: 'N123AB', type: 'C172', point: 'SOUTH', exit: 'NORTH' }) as Aircraft;
+    expect(runUntil(sim, () => ac.request === 'vfrEntry', 60)).toBe(true);
+    expect(lastSaid(sim, 'N123AB')).toMatch(/^Jackson Tower, N123AB, Cessna 172, \d+ miles south, \d+ feet, with information [A-Z], request transition to the north$/);
+    sim.transmit('N123AB transition approved');
+    hears(sim, 'N123AB', /transition approved/i, 30);
+    expect(runUntil(sim, () => ac.request === 'vfrLeave', 2400)).toBe(true);
+    sim.transmit('N123AB frequency change approved');
+    expect(runUntil(sim, () => ac.phase === 'gone', 1200)).toBe(true);
+  });
+
+  it('the simulator Tower clears crossings; they spawn only with two points far enough apart', { timeout: 60_000 }, () => {
+    const sim = new Simulation({ airport: EDDS, position: 'DEL', runway: '25', density: 'medium', seed: 5, vfrTraffic: true, vfrAmount: 'many', startTime: zonedTime('1000', EDDS.timeZone!, SUMMER_DAY) });
+    expect(vfrWeather(sim)).toBe('vmc');
+    const transits = new Map<string, Aircraft>();
+    for (let t = 0; t < 2 * 3600; t++) {
+      sim.runSteps(5);
+      for (const a of sim.aircraft) {
+        if (a.vfr?.kind !== 'transit' || transits.has(a.callsign)) continue;
+        transits.set(a.callsign, a);
+        // In via one point, out via another at least 90 degrees round the zone.
+        const p = pointPos(sim, vfrPoint(sim, a.vfr.point)!);
+        const q = pointPos(sim, vfrPoint(sim, a.vfr.exit)!);
+        const turn = Math.abs(((Math.atan2(p.x, p.y) - Math.atan2(q.x, q.y)) * 180) / Math.PI);
+        expect(Math.min(turn, 360 - turn)).toBeGreaterThanOrEqual(90);
+      }
+    }
+    expect(transits.size).toBeGreaterThanOrEqual(1);
+    expect([...transits.values()].some((a) => a.vfr!.overhead)).toBe(true);
+    expect(sim.stats.collisions).toBe(0);
+  });
+});
+
+describe('Special VFR', () => {
+  const lowCloud = (position: 'TWR' | 'DEL' = 'TWR', seed = 11) =>
+    new Simulation({ airport: EDDS, position, runway: '25', density: 'medium', seed, events: false, generateTraffic: false, vfrTraffic: true, scenario: { lowCloud: true }, startTime: zonedTime('1000', EDDS.timeZone!, SUMMER_DAY) });
+
+  it('the low cloud scenario brings mist and a low ceiling: below the VFR minima, above the special VFR minima', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const sim = lowCloud('TWR', seed);
+      for (let n = 0; n < 6; n++) {
+        const m = sim.met.metar;
+        expect(m.weather).toContain('BR');
+        expect(m.visibilityM).toBeGreaterThanOrEqual(2000);
+        expect(m.visibilityM).toBeLessThan(5000);
+        expect(ceilingOf(m)).toBeGreaterThanOrEqual(700);
+        expect(ceilingOf(m)).toBeLessThanOrEqual(1300);
+        expect(vfrWeather(sim)).toBe('svfr');
+        sim.runSteps(30 * 60 * 5);
+      }
+    }
+    // Fog: below the special VFR minima too.
+    const fog = new Simulation({ airport: EDDS, position: 'TWR', runway: '25', density: 'medium', seed: 1, events: false, generateTraffic: false, scenario: { lowVisibility: true } });
+    expect(vfrWeather(fog)).toBe('imc');
+    expect(vfrWeather(edds())).toBe('vmc');
+  });
+
+  it('an arrival asks for special VFR, needs it to enter, flies below the clouds; a second one cleared meanwhile costs points', () => {
+    const sim = lowCloud();
+    const ac = sim.vfr!.spawnArrival({ at: sim.time, kind: 'arrival', callsign: 'DEABC', type: 'C172', point: 'S' }) as Aircraft;
+    expect(ac.altitudeFt).toBeLessThanOrEqual(EDDS.elevationFt + ceilingOf(sim.met.metar)! - 200 + 1);
+    expect(runUntil(sim, () => ac.request === 'vfrEntry', 60)).toBe(true);
+    expect(lastSaid(sim, 'DEABC')).toMatch(/request special VFR to enter control zone for landing$/);
+    sim.transmit('DEABC enter control zone via sierra');
+    hears(sim, 'DEABC', /unable, the weather is below VFR minima, request special VFR/i, 30);
+    expect(ac.vfr?.entryCleared).toBeFalsy();
+    sim.transmit('DEABC enter control zone via sierra, special VFR');
+    hears(sim, 'DEABC', /enter control zone via SIERRA, special VFR/i, 30);
+    expect(ac.vfr?.svfrCleared).toBe(true);
+    expect(svfrInZone(sim)).toBe(ac);
+    expect(sim.stats.svfrConflicts).toBe(0);
+    // The circuit below the clouds.
+    expect(circuitAltitude(sim)).toBeLessThanOrEqual(EDDS.elevationFt + ceilingOf(sim.met.metar)! - 200);
+
+    const second = sim.vfr!.spawnArrival({ at: sim.time, kind: 'arrival', callsign: 'DEXYZ', type: 'C172', point: 'E' }) as Aircraft;
+    expect(runUntil(sim, () => second.request === 'vfrEntry', 60)).toBe(true);
+    sim.transmit('DEXYZ enter control zone via echo, special VFR');
+    hears(sim, 'DEXYZ', /enter control zone via ECHO, special VFR/i, 30);
+    expect(sim.stats.svfrConflicts).toBe(1);
+    expect(sim.messages.some((m) => /^Special VFR: DEXYZ cleared while DEABC is in the control zone/.test(m.text))).toBe(true);
+  });
+
+  it('a departure takes off only with the special VFR clearance', () => {
+    const sim = lowCloud();
+    const ac = sim.vfr!.spawnDeparture({ at: sim.time, kind: 'departure', callsign: 'DEFGH', type: 'P28A' }) as Aircraft;
+    expect(runUntil(sim, () => ac.request === 'departure', 1800)).toBe(true);
+    expect(said(sim, 'DEFGH').some((t) => /special VFR/.test(t))).toBe(true);
+    sim.transmit('DEFGH runway 25 cleared for take-off');
+    hears(sim, 'DEFGH', /unable, the weather is below VFR minima, request special VFR/i, 30);
+    expect(ac.takeoffCleared).toBeFalsy();
+    sim.transmit('DEFGH special VFR approved, runway 25 cleared for take-off');
+    hears(sim, 'DEFGH', /special VFR approved, cleared for take-off runway 25/i, 30);
+    expect(runUntil(sim, () => !ac.onGround, 300)).toBe(true);
+    expect(svfrInZone(sim)).toBe(ac);
+    expect(sim.stats.svfrConflicts).toBe(0);
+  });
+
+  it('the simulator Tower lets one special VFR flight at a time into the zone; no crossings, circuits or local flights', { timeout: 60_000 }, () => {
+    const sim = new Simulation({ airport: EDDS, position: 'DEL', runway: '25', density: 'medium', seed: 7, vfrTraffic: true, vfrAmount: 'many', scenario: { lowCloud: true }, startTime: zonedTime('1000', EDDS.timeZone!, SUMMER_DAY) });
+    const kinds = new Set<string>();
+    let cleared = 0;
+    for (let t = 0; t < 2 * 3600; t++) {
+      sim.runSteps(5);
+      for (const a of sim.aircraft) if (a.vfr) kinds.add(a.vfr.kind);
+      // Never two at once.
+      const first = svfrInZone(sim);
+      if (first) cleared++;
+      expect(first && svfrInZone(sim, first)?.callsign).toBeFalsy();
+    }
+    expect(cleared).toBeGreaterThan(0);
+    expect(kinds.size).toBeGreaterThanOrEqual(1);
+    expect([...kinds].every((k) => k === 'arrival' || k === 'departure')).toBe(true);
+    expect(sim.stats.svfrConflicts).toBe(0);
+    expect(sim.stats.collisions).toBe(0);
   });
 });

@@ -27,7 +27,7 @@ import { execTowBack, onStartupDone, onTowedBack, planStartProblem, startProblem
 import { toSpoken } from './phraseology/speech';
 import { execTrafficInfo, updateLookout } from './trafficInfo';
 import { execWakeCaution } from './wakeCaution';
-import { execVfr, isAreaName, resolveArea, standPhrase, vfrDepartureWords, vfrReminder, vfrTaxiCall, vfrTowerCall } from './vfr';
+import { execVfr, isAreaName, resolveArea, standPhrase, vfrDepartureWords, vfrReminder, vfrTakeoffCleared, vfrTakeoffUnable, vfrTaxiCall, vfrTowerCall } from './vfr';
 import { blockText, onBlockedStop } from './taxiwayBlock';
 import { runwayInspectionBlocks, runwayUnderInspection } from './birdStrike';
 
@@ -128,16 +128,25 @@ export function inform(sim: Simulation, ac: Aircraft, text: string): void {
  * or another free one that fits nearby, whose way does not run head-on into traffic taxiing the other way - on a
  * single taxiway full of departures there would be no way out for anybody. Undefined if there is none now.
  */
-function medicalReturnStand(sim: Simulation, ac: Aircraft): string | undefined {
+function medicalReturnStand(sim: Simulation, ac: Aircraft): { stand: string; turnAround: boolean } | undefined {
   const allocated = sim.traffic.allocateStand(ac)?.id;
   const candidates = [...new Set([allocated, ...sim.freeStands(ac.type.wingspanM, undefined, ac).sort((a, b) => distance(a.pos, ac.pos) - distance(b.pos, ac.pos)).slice(0, MEDICAL_STAND_TRIES).map((s) => s.id)])].filter((s): s is string => !!s);
   for (const stand of candidates) {
     for (const turnAround of [false, true]) {
-      const r = previewTaxi(sim, ac, { type: 'taxi', destination: { kind: 'stand', stand }, via: [], holdShort: [], cross: [], turnAround });
-      if (!('error' in r) && !routeAgainstTraffic(sim, ac, r.route)) return stand;
+      if (medicalWayBack(sim, ac, stand, turnAround)) return { stand, turnAround };
     }
   }
   return undefined;
+}
+
+/**
+ * The way back of a medical emergency to `stand` - forwards, or turned around on the spot - that does not run head-on
+ * into traffic (the departure taxiing right behind it on a single taxiway, say). The AI Ground and the soak test's
+ * controller take the one that does not.
+ */
+export function medicalWayBack(sim: Simulation, ac: Aircraft, stand: string, turnAround: boolean): boolean {
+  const r = previewTaxi(sim, ac, { type: 'taxi', destination: { kind: 'stand', stand }, via: [], holdShort: [], cross: [], turnAround });
+  return !('error' in r) && !routeAgainstTraffic(sim, ac, r.route);
 }
 /** Free stands tried for the way back of a medical emergency (nearest first). */
 const MEDICAL_STAND_TRIES = 8;
@@ -383,6 +392,8 @@ function execute(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
     case 'transition':
       return execRadar(sim, ac, c);
     case 'vfrEnter':
+    case 'vfrCross':
+    case 'specialVfr':
     case 'vfrJoin':
     case 'vfrLeave':
     case 'vfrReport':
@@ -726,6 +737,11 @@ function execTower(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
         ac.standbyUntil = Math.max(ac.standbyUntil, sim.storm?.until ?? sim.time);
         return { unable: 'unable, thunderstorm overhead with windshear, we will wait until it has passed' };
       }
+      // Below the VFR minima a VFR departure takes off only with a special VFR clearance.
+      if (c.type === 'takeoff') {
+        const svfr = vfrTakeoffUnable(sim, ac);
+        if (svfr) return { unable: svfr };
+      }
       // An entry used with a backtrack (no taxiway to the runway end): the crew asks for it if the runway ahead is too short.
       const hpName = ac.stoppedAt?.holdingPoint ?? (ac.routeDestination?.kind === 'holdingPoint' ? ac.routeDestination.name : undefined);
       if (c.backtrack) {
@@ -744,6 +760,7 @@ function execTower(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
       if (c.type === 'lineUp') return rb(c.backtrack ? `backtrack runway ${rwy}, line up and wait` : `line up and wait runway ${rwy}`);
       ac.takeoffCleared = true;
       ac.immediateTakeoff = !!c.immediate;
+      if (ac.vfr) vfrTakeoffCleared(sim, ac);
       if (sim.systemOn('rmca') && sim.tower.runwayBusyForDeparture(ac)) {
         sim.system(`RMCA: take-off clearance for ${ac.callsign} while runway ${rwy} is occupied!`, 'warning', ac.callsign);
       }
@@ -1981,17 +1998,18 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
   // 5 s); at the holding point without one it does not happen at all.
   if (ac.plannedMedical && !sim.isOnMyFrequency(ac) && ac.phase === 'holding' && ac.category === 'departure') ac.plannedMedical = false;
   if (ac.plannedMedical && !sim.isOnMyFrequency(ac) && ac.phase === 'taxi' && ac.category === 'departure' && ac.taxiStartedAt !== undefined && now - ac.taxiStartedAt > 40 && Math.floor(now) % 5 === 0) {
-    const stand = medicalReturnStand(sim, ac);
-    if (!stand) return;
+    const back = medicalReturnStand(sim, ac);
+    if (!back) return;
     ac.plannedMedical = false;
     ac.emergency = 'medical';
     ac.emergencySince = now;
     ac.returnToStand = true;
-    ac.assignedStand = stand;
+    ac.assignedStand = back.stand;
     ac.request = null;
     sim.system(`${sim.stationName(ac.frequency)}: ${ac.callsign} has declared a medical emergency while taxiing and returns to its stand.`, 'warning', ac.callsign);
-    if (ac.assignedStand && !aiInstruct(sim, ac, { type: 'taxi', destination: { kind: 'stand', stand: ac.assignedStand }, via: [], holdShort: [], cross: [] })) {
-      aiInstruct(sim, ac, { type: 'taxi', destination: { kind: 'stand', stand: ac.assignedStand }, via: [], holdShort: [], cross: [], turnAround: true });
+    // The way back that keeps clear of the traffic (turned around on the spot if the way ahead meets it), else the other.
+    if (!aiInstruct(sim, ac, { type: 'taxi', destination: { kind: 'stand', stand: back.stand }, via: [], holdShort: [], cross: [], turnAround: back.turnAround })) {
+      aiInstruct(sim, ac, { type: 'taxi', destination: { kind: 'stand', stand: back.stand }, via: [], holdShort: [], cross: [], turnAround: !back.turnAround });
     }
     return;
   }
@@ -2000,7 +2018,7 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
   // Special event: medical emergency while taxiing out - as above, once there is a way back to a stand without
   // traffic coming the other way, and not at all at the holding point.
   if (ac.plannedMedical && ac.phase === 'holding' && ac.category === 'departure') ac.plannedMedical = false;
-  const medicalStand = ac.plannedMedical && ac.phase === 'taxi' && ac.category === 'departure' && ac.taxiStartedAt !== undefined && now - ac.taxiStartedAt > 40 && Math.floor(now) % 5 === 0 ? medicalReturnStand(sim, ac) : undefined;
+  const medicalStand = ac.plannedMedical && ac.phase === 'taxi' && ac.category === 'departure' && ac.taxiStartedAt !== undefined && now - ac.taxiStartedAt > 40 && Math.floor(now) % 5 === 0 ? medicalReturnStand(sim, ac)?.stand : undefined;
   if (medicalStand) {
     ac.plannedMedical = false;
     ac.emergency = 'medical';

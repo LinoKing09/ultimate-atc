@@ -31,6 +31,8 @@ const AI_GROUND = !!env.SOAK_AI_GROUND;
 const VFR_AMOUNT = (env.SOAK_VFR ?? 'normal') as VfrAmount;
 /** Session length (s), default one hour. */
 const LENGTH_S = Number(env.SOAK_HOURS ?? 1) * 3600;
+/** Low cloud and mist for every session (scenario option "L": VFR flights only with special VFR): `SOAK_LOW_CLOUD=1`. */
+const LOW_CLOUD = !!env.SOAK_LOW_CLOUD;
 /** Special events, step 0-4 of EVENT_LEVELS (default: rare); `SOAK_EVENT_LEVEL=4` for many of them. */
 const EVENT_LEVEL = env.SOAK_EVENT_LEVEL !== undefined ? Number(env.SOAK_EVENT_LEVEL) : undefined;
 
@@ -86,7 +88,7 @@ describe.skipIf(!RUN)('soak', () => {
       for (const runway of runways) {
         for (const positions of setups) {
           for (let seed = 1; seed <= SEEDS; seed++) {
-            const sim = new Simulation({ airport, position: positions[0], positions, runway, density: DENSITY, seed, events: true, eventLevel: EVENT_LEVEL, scenario: { heavyLevel: seed % 3 === 0 ? 3 : 0 }, crewMistakes: true, radioMishaps: true, vfrTraffic: true, vfrAmount: VFR_AMOUNT, startTime: startTime(airport.timeZone, seed) });
+            const sim = new Simulation({ airport, position: positions[0], positions, runway, density: DENSITY, seed, events: true, eventLevel: EVENT_LEVEL, scenario: { heavyLevel: seed % 3 === 0 ? 3 : 0, ...(LOW_CLOUD ? { lowCloud: true } : {}) }, crewMistakes: true, radioMishaps: true, vfrTraffic: true, vfrAmount: VFR_AMOUNT, startTime: startTime(airport.timeZone, seed) });
             const groundBot = createBot(sim);
             const radarBot = positions.includes('APP') ? createRadarBot(sim) : undefined;
             const bot = () => {
@@ -101,6 +103,9 @@ describe.skipIf(!RUN)('soak', () => {
               if (/^Airport operations: taxiway \S+ closed/.test(m.text)) blocks++;
               if (/^Airport operations: bird strike reported/.test(m.text)) birdStrikes++;
             });
+            // Zone crossings seen, and those that made it overhead (on their way out).
+            const transits = new Set<string>();
+            const transitsOverhead = new Set<string>();
             const intoBlock = new Set<string>();
             const moved = new Map<string, { x: number; y: number; t: number }>();
             const stuck = new Map<string, string>();
@@ -109,6 +114,10 @@ describe.skipIf(!RUN)('soak', () => {
               sim.tick(1);
               bot();
               for (const ac of sim.aircraft) {
+                if (ac.vfr?.kind === 'transit') {
+                  transits.add(ac.callsign);
+                  if (ac.vfr.overhead) transitsOverhead.add(ac.callsign);
+                }
                 // In the air under the radar: an arrival still without an approach clearance after 45 minutes is stuck too
                 // (in a hold for good). One cleared for the approach is on its way (also after a go-around and a transition).
                 if (!ac.onGround && ac.radar && !ac.radar.approach && !ac.radar.missedApproach && ac.phase === 'inbound' && ac.category === 'arrival' && sim.time - ac.spawnedAt > AIRBORNE_STUCK_S && !stuck.has(ac.callsign)) {
@@ -133,9 +142,11 @@ describe.skipIf(!RUN)('soak', () => {
             const ms = performance.now() - t0;
             const s = sim.stats;
             const label = `${airport.icao} ${runway.padEnd(7)} ${positions.join('+').padEnd(11)} seed ${seed}`;
-            rows.push(`${label}: airborne ${String(s.departuresAirborne).padStart(2)}, parked ${String(s.arrivalsParked).padStart(2)}, collisions ${s.collisions}, incursions ${s.incursions}, go-arounds ${s.goArounds}, deadlock calls ${deadlockCalls}${blocks || birdStrikes ? `, taxiway blocks ${blocks}, bird strikes ${birdStrikes}` : ''}${positions.includes('APP') ? `, to Tower ${s.arrivalsToTower}, to Center ${s.departuresToCenter}, separation losses ${s.radarSeparationLosses}` : ''}, stuck ${stuck.size}, ${(ms / 1000).toFixed(1)} s`);
+            rows.push(`${label}: airborne ${String(s.departuresAirborne).padStart(2)}, parked ${String(s.arrivalsParked).padStart(2)}, collisions ${s.collisions}, incursions ${s.incursions}, go-arounds ${s.goArounds}, deadlock calls ${deadlockCalls}${transits.size ? `, zone crossings ${transitsOverhead.size}/${transits.size}` : ''}${s.svfrConflicts ? `, special VFR conflicts ${s.svfrConflicts}` : ''}${blocks || birdStrikes ? `, taxiway blocks ${blocks}, bird strikes ${birdStrikes}` : ''}${positions.includes('APP') ? `, to Tower ${s.arrivalsToTower}, to Center ${s.departuresToCenter}, separation losses ${s.radarSeparationLosses}` : ''}, stuck ${stuck.size}, ${(ms / 1000).toFixed(1)} s`);
             Object.assign(sum, { dep: sum.dep + s.departuresAirborne, arr: sum.arr + s.arrivalsParked, coll: sum.coll + s.collisions, inc: sum.inc + s.incursions, ga: sum.ga + s.goArounds, deadlock: sum.deadlock + deadlockCalls, ms: sum.ms + ms, n: sum.n + 1 });
             if (s.collisions) fails.push(`${label}: ${s.collisions} collision(s)`);
+            // The bot clears one special VFR flight at a time (the AI Tower too).
+            if (s.svfrConflicts) fails.push(`${label}: ${s.svfrConflicts} special VFR clearance(s) while another special VFR flight was in the zone`);
             for (const st of stuck.values()) fails.push(`${label}: stuck ${st}`);
           }
         }

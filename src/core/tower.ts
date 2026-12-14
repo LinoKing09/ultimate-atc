@@ -15,7 +15,7 @@ import { WEATHER_DECISION_NM, takeoffsSuspended, weatherGoAround } from './weath
 import { birdStrikeLanded, onLiftoff, onTouchdown, runwayInspectionBlocks, runwayUnderInspection } from './birdStrike';
 import { radarActive } from './radar';
 import { clearStopBarsFor, litStopBarAhead } from './stopbars';
-import { standPhrase, updateVfrFlight, vfrAirborne, vfrGoAround, vfrLandingEta, vfrLowApproach, vfrStopAndGo, vfrTouchdown } from './vfr';
+import { aiVfrMayDepart, standPhrase, updateVfrFlight, vfrAirborne, vfrGoAround, vfrLandingEta, vfrLowApproach, vfrStopAndGo, vfrTouchdown, vfrWeather } from './vfr';
 import { checkWakeCaution } from './wakeCaution';
 
 /**
@@ -1207,6 +1207,8 @@ export class TowerAI {
         .filter((a) => a.ctot === undefined || sim.time + 35 + this.rollTime(a) >= a.ctot - CTOT_EARLY_S)
         // Night curfew: no departure subject to it that would be airborne after it starts.
         .filter((a) => departureAllowed(sim, a, sim.time + 35 + this.rollTime(a)))
+        // Below the VFR minima: a VFR departure only with special VFR, one at a time in the zone.
+        .filter((a) => aiVfrMayDepart(sim, a))
         .sort((a, b) => (a.holdingSince ?? 0) - (b.holdingSince ?? 0));
       const next = queue[0];
       // An aircraft that has waited long to cross this runway goes first (the next gap is kept for it).
@@ -1223,6 +1225,7 @@ export class TowerAI {
       if (next && !crossingWaits && this.canLineUp(next)) {
         clearStopBarsFor(sim, next, false);
         this.lineUp(next);
+        if (next.vfr && vfrWeather(sim) !== 'vmc') next.vfr.svfrCleared = true;
       }
     }
   }

@@ -152,12 +152,17 @@ export function formatCommand(c: Command): string {
     case 'transition':
       return `via ${c.name} transition`;
     case 'vfrEnter':
-      return `enter control zone${c.point ? ` via ${pointWord(c.point)}${c.via ? `, ${pointWord(c.via)}` : ''}` : ''}${c.notAboveFt ? `, not above ${c.notAboveFt} feet` : ''}`;
+      return `enter control zone${c.point ? ` via ${pointWord(c.point)}${c.via ? `, ${pointWord(c.via)}` : ''}` : ''}${c.svfr ? ', special VFR' : ''}${c.notAboveFt ? `, not above ${c.notAboveFt} feet` : ''}`;
+    case 'vfrCross':
+      if (c.transition) return `transition approved${c.notAboveFt ? `, at or below ${c.notAboveFt} feet` : ''}${c.svfr ? ', maintain special VFR conditions' : ''}`;
+      return `cleared to cross control zone${c.from ? ` from ${pointWord(c.from)}` : ''}${c.to ? ` to ${pointWord(c.to)}` : ''}, overhead${c.svfr ? ', special VFR' : ''}${c.notAboveFt ? `, not above ${c.notAboveFt} feet` : ''}`;
+    case 'specialVfr':
+      return 'special VFR approved';
     case 'vfrJoin':
       if (c.leg === 'final') return `make straight-in${c.runway ? ` runway ${c.runway}` : ''}`;
       return `join ${c.side ? `${c.side} ` : ''}${c.leg}${c.runway ? ` runway ${c.runway}` : ''}`;
     case 'vfrLeave':
-      return `leave control zone via ${c.via ? `${pointWord(c.via)}, ` : ''}${pointWord(c.point)}`;
+      return `leave control zone via ${c.via ? `${pointWord(c.via)}, ` : ''}${pointWord(c.point)}${c.svfr ? ', special VFR' : ''}`;
     case 'vfrReport':
       return `report ${c.what === 'point' ? pointWord(c.point ?? '') : c.what}`;
     case 'extendDownwind':

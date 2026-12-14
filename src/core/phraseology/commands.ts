@@ -103,7 +103,14 @@ export type Command =
   | { type: 'transition'; name: string }
   /** VFR (Tower): "enter control zone via ECHO[, not above 3000 feet]" (the reporting point, said with the spelling alphabet). */
   /** `via`: the inner point of the route when the controller names it too ("via HOTEL, WHISKEY"). */
-  | { type: 'vfrEnter'; point?: string; via?: string; notAboveFt?: number }
+  | { type: 'vfrEnter'; point?: string; via?: string; notAboveFt?: number; svfr?: boolean }
+  /**
+   * VFR zone crossing: "cleared to cross control zone from SIERRA to ECHO, overhead[, not above 3000 feet]"; FAA
+   * "transition approved" (`transition`). `svfr`: "special VFR" in the same transmission.
+   */
+  | { type: 'vfrCross'; from?: string; to?: string; notAboveFt?: number; transition?: boolean; svfr?: boolean }
+  /** Special VFR: "special VFR approved", "cleared special VFR", FAA "maintain special VFR conditions". */
+  | { type: 'specialVfr' }
   /**
    * VFR: "join left downwind runway 25", "join right base", "make straight-in runway 25" (`final`); FAA "enter left
    * downwind runway 19".
@@ -111,9 +118,9 @@ export type Command =
   | { type: 'vfrJoin'; leg: 'downwind' | 'base' | 'final'; side?: 'left' | 'right'; runway?: string }
   /** VFR: "leave control zone via WHISKEY" (FAA: "right turn/departure to the south approved"). */
   /** `via`: the inner point of the route when the controller names it too ("via WHISKEY, HOTEL"). */
-  | { type: 'vfrLeave'; point: string; via?: string }
-  /** VFR: "report downwind", "report final", "report ECHO" (`point`), FAA "report midfield left downwind". */
-  | { type: 'vfrReport'; what: 'downwind' | 'base' | 'final' | 'point'; point?: string }
+  | { type: 'vfrLeave'; point: string; via?: string; svfr?: boolean }
+  /** VFR: "report downwind", "report final", "report ECHO" (`point`), "report overhead", FAA "report midfield left downwind". */
+  | { type: 'vfrReport'; what: 'downwind' | 'base' | 'final' | 'point' | 'overhead'; point?: string }
   /** VFR: "extend downwind". */
   | { type: 'extendDownwind' }
   /** VFR: "turn base now". */

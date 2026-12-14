@@ -8,6 +8,7 @@ import { DEICING_MAX_S, DEICING_MIN_S, deicingActive } from '../core/deicing';
 import { LVP_ARRIVAL_SPACING_NM, LVP_DEPARTURE_GAP_NM, LVP_TAXI_SPEED_KT, lvpInForce } from '../core/met';
 import { minutesToHhmm } from '../core/time';
 import { formatWind } from '../core/weather';
+import { vfrEnabled, vfrWeather } from '../core/vfr';
 
 /** Renders text with `instructions` in backticks as code. */
 export function rich(text: string): (Node | string)[] {
@@ -99,6 +100,15 @@ export function renderBriefing(sim: Simulation): HTMLElement {
         `Approach spaces the arrivals at least ${LVP_ARRIVAL_SPACING_NM} NM (${LVP_DEPARTURE_GAP_NM} NM with departures waiting); a departure must be airborne well before the next arrival; everybody taxis at ${LVP_TAXI_SPEED_KT} kt at most.`,
     ]);
   }
+  // VFR flights below the VFR minima of the zone.
+  const vfrWx = vfrEnabled(sim) ? vfrWeather(sim) : 'vmc';
+  if (vfrWx === 'svfr') {
+    now.push([
+      'Special VFR',
+      `Below the VFR minima (${sim.faa ? '3 SM, ceiling 1000 ft' : '5000 m, ceiling 1500 ft'}): VFR flights only with special VFR - give it with the entry or take-off clearance ("enter control zone via ..., special VFR", "special VFR approved, runway ... cleared for take-off"${sim.faa ? ', "... maintain special VFR conditions"' : ''}). ` +
+        'One special VFR flight in the control zone at a time; fewer VFR flights, departures and arrivals only, flying 200 ft below the clouds.',
+    ]);
+  } else if (vfrWx === 'imc') now.push(['Special VFR', 'Below the special VFR minima: no VFR flights.']);
   if (sim.storm) now.push(['Weather', sim.storm.phase === 'overhead' ? 'Thunderstorm overhead: no pushbacks, no take-offs, windshear on final.' : 'Thunderstorm approaching.']);
   for (const runway of sim.runways) {
     const ops = sim.airport.runwayOps(runway);

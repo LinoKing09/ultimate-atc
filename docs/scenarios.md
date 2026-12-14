@@ -46,7 +46,7 @@ EDDS-25-MB0-S20-T2215.N.CE.CS-K7Q2M      (with the optional options part)
 | Runway   | `25`        | Runway in use at the start. `AUTO` = from the random wind. Parallel runways used together are joined with a dot: `26R.26L` (Leipzig/Halle) |
 | Traffic  | `HD1` or `4213` | **Letter form**: density (`L` light, `M` medium, `H` heavy), traffic mix (`B` balanced, `D` departure rush, `A` arrival rush), flags (`0` none, `1` heavies 35 %, `2` random special events "rare", `3` both). **Digit form** for the other slider steps: density 1-5, mix 1-5 (1 departure rush ... 3 balanced ... 5 arrival rush), heavies 0-4, random events 0-4 (see the tables below). The letter form is used whenever it fits, so older codes stay the same |
 | Events   | `M10R20W30` | Scheduled events: a letter and the minute after the start. `M` medical emergency (arrival), `D` medical emergency (departure), `R` rejected take-off, `W` wind shift, `S` thunderstorm, `T` taxiway blocked, `B` bird strike. `X` = none |
-| Options  | `T2215.N.CE` | *Optional* (codes without options have five parts and are still valid). Tokens separated by `.`: `T2215` start at 22:15 local airport time, `N` night flying restrictions, `C` + taxiway (`CE`, `CL2`) taxiway closed - one token per closed taxiway, `I` de-icing (winter operations), `F` fog (low visibility procedures), `D` traffic by time of day, `V` [VFR flights](#vfr-flights) (`V1` few, `V3` many) |
+| Options  | `T2215.N.CE` | *Optional* (codes without options have five parts and are still valid). Tokens separated by `.`: `T2215` start at 22:15 local airport time, `N` night flying restrictions, `C` + taxiway (`CE`, `CL2`) taxiway closed - one token per closed taxiway, `I` de-icing (winter operations), `F` fog (low visibility procedures), `L` [low cloud](#low-cloud-special-vfr) (special VFR), `D` traffic by time of day, `V` [VFR flights](#vfr-flights) (`V1` few, `V3` many) |
 | Seed     | `K7Q2M`     | The random seed, in base 36 (digits and letters)                                               |
 
 Codes are not case-sensitive. Type or paste one into the **Scenario** field of the Connect dialog; the dialog shows what it means (or why it is invalid). With a code, the density and special-events sliders of the dialog show the code's values and are locked.
@@ -68,7 +68,7 @@ The four traffic **sliders** have five steps each (digit in the code in brackets
 Click **Scenario builder...** next to the Scenario field in the Connect dialog:
 
 1. Pick a **preset**, or set the runway and the sliders for density, traffic mix, heavies and random events yourself.
-2. Under **Conditions**, set a **start time** (local airport time; empty = now), the **night flying restrictions**, **traffic by time of day** (where the airport has a daily profile), **VFR flights** (*Off*, *Few*, *Normal*, *Many*; where the airport has VFR data), **de-icing**, **fog** and **closed taxiways**. A closure that would cut stands off from a runway is shown in red and cannot be used.
+2. Under **Conditions**, set a **start time** (local airport time; empty = now), the **night flying restrictions**, **traffic by time of day** (where the airport has a daily profile), **VFR flights** (*Off*, *Few*, *Normal*, *Many*; where the airport has VFR data), **de-icing**, **fog**, **low cloud** (where the airport has VFR data) and **closed taxiways**. A closure that would cut stands off from a runway is shown in red and cannot be used.
 3. Add **scheduled events** with the minute when they should happen.
 4. **New seed** keeps the scenario but gives different traffic.
 5. The **scenario code** updates as you go. **Copy code** / **Copy link** copy it, **Use this scenario** puts it into the Connect dialog.
@@ -136,7 +136,7 @@ With **traffic by time of day** (`D`) the departure and arrival rates follow the
 
 ## VFR flights
 
-With `V` light aircraft fly VFR - arrivals and departures via the reporting points, circuit training with touch-and-goes (now and then a stop-and-go or a low approach), local flights - between 07:00 and 20:00 local time, at the airports with VFR data (Stuttgart, Sylt, Jackson Hole; elsewhere the token changes nothing). `V1` gives half as many (*Few*), `V3` twice as many (*Many*). A code **without** `V` has no VFR flights, whatever the option in the Connect dialog says, so a code shared before VFR flights existed still gives the same traffic. The VFR flights have their own random numbers: the IFR traffic of a code is the same with and without `V`. See [VFR flights](simulation.md#vfr-flights).
+With `V` light aircraft fly VFR - arrivals and departures via the reporting points, zone crossings, circuit training with touch-and-goes (now and then a stop-and-go or a low approach), local flights - between 07:00 and 20:00 local time, at the airports with VFR data (Stuttgart, Sylt, Jackson Hole; elsewhere the token changes nothing). `V1` gives half as many (*Few*), `V3` twice as many (*Many*). A code **without** `V` has no VFR flights, whatever the option in the Connect dialog says, so a code shared before VFR flights existed still gives the same traffic. The VFR flights have their own random numbers: the IFR traffic of a code is the same with and without `V`. See [VFR flights](simulation.md#vfr-flights).
 
 ## Closed taxiways
 
@@ -182,6 +182,17 @@ Fog for the whole session (option `F`): visibility 150-500 m, a runway visual ra
 - **Taxiing**: everybody taxis at **10 kt** at most.
 - **Stop bars**: at the airports with CAT II/III holding positions (Stuttgart, Cologne/Bonn, Leipzig/Halle, München, Nuremberg, Bremen, London Gatwick) every runway holding point of the runways in use has a **stop bar** - a row of red lights across the taxiway at its CAT II/III holding position (at the holding point itself where there is none). The ground scope draws it **red** while lit and as a **green dashed** line (lead-on lights) while switched off. Crews **never pass a lit stop bar**, even when cleared: they stop and say `holding at A3, stop bar still lit` (after 5 s). Tower switches the bar off for one aircraft: the AI Tower and AI Ground with every line-up and crossing clearance, you with your line-up, take-off and crossing clearances (setting *Stop bars: switched by your clearances*, the default) or **by hand**: click on the bar on the ground scope (setting *Switched by hand*: only then - like the stop bar panel of a real tower or a EuroScope stop bar plugin). A bar lights again once its aircraft has entered the runway, or after **90 s**.
 - Not modelled: follow-me guidance, approach minima and diversions, the CAT II/III readiness of the crews, low visibility take-off minima.
+
+## Low cloud (special VFR)
+
+Low cloud and mist for the whole session (option `L`, at the airports with VFR flights): visibility 2000-4500 m in mist, overcast at 700-1300 ft (`METAR EDDS ... 3500 BR OVC009 ...`) - below the VFR minima of the control zone (5000 m and 1500 ft; FAA 3 SM and 1000 ft), above those of **special VFR** (1500 m and 600 ft; FAA 1 SM). The IFR traffic flies as usual. VFR flights:
+
+- fewer of them (30 %), departures and arrivals only - no zone crossings, circuits or local flights;
+- they ask for special VFR and need it with the entry or take-off clearance: `DEABC enter control zone via sierra, special VFR`, `DEFGH special VFR approved, runway 25 cleared for take-off` (FAA `enter left downwind runway 19, maintain special VFR conditions`); without it: `unable, the weather is below VFR minima, request special VFR`;
+- **one at a time**: clear the next special VFR flight in or out only once the last one has landed or left the zone - otherwise a warning and 15 points off;
+- they fly 200 ft below the cloud base: a lower circuit.
+
+Fog (`F`) wins over it: below the special VFR minima no VFR flight comes at all. Details: [Simulation model - VFR flights](simulation.md#vfr-flights).
 
 ## Sharing a scenario
 

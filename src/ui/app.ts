@@ -35,7 +35,7 @@ import { offered } from '../core/radar';
 import { shownRequest, styledStatus } from './labels';
 import { vehicleTel, type Vehicle } from '../core/vehicles';
 import { PopupMenu, type MenuItem } from './menu';
-import { circuitSides, intentionWords, pointWord, routeWords, usablePoints, vfrDataOf, viaPoint, type VfrIntention } from '../core/vfr';
+import { circuitSides, intentionWords, pointWord, routeWords, svfrInZone, usablePoints, vfrDataOf, vfrEnabled, vfrWeather, viaPoint, type VfrIntention } from '../core/vfr';
 import { nearbyTraffic, trafficInfoAbout } from '../core/trafficInfo';
 import { wakeLead, wakeLeadWords } from '../core/wakeCaution';
 import { Scope, type TagItem } from './scope';
@@ -727,7 +727,9 @@ export class App {
     // A newer METAR the ATIS does not match yet: the letter in red, the differences in the tooltip.
     const diff = sim.atisDifferences;
     // Low visibility procedures in force: "LVP" after the information letter.
-    this.fields.atis.innerHTML = `ATIS <b${diff.length ? ' class="bad"' : ''}>${sim.atisLetter}</b>${lvpInForce(sim) ? ' <b class="warn" title="Low visibility procedures in force">LVP</b>' : ''}`;
+    // Below the VFR minima with VFR flights on: "SVFR" (special VFR only).
+    const svfrTag = vfrEnabled(sim) && vfrWeather(sim) === 'svfr' ? ' <b class="warn" title="Below the VFR minima: VFR flights only with special VFR, one at a time">SVFR</b>' : '';
+    this.fields.atis.innerHTML = `ATIS <b${diff.length ? ' class="bad"' : ''}>${sim.atisLetter}</b>${lvpInForce(sim) ? ' <b class="warn" title="Low visibility procedures in force">LVP</b>' : ''}${svfrTag}`;
     this.fields.atis.title = diff.length ? `New METAR (${diff.join(', ')}) - click to broadcast a new ATIS` : 'Current ATIS (click to edit)';
     const wind = sim.observedWind;
     const tail = sim.runways.some((r) => sim.windComponents(r, wind).headwind < -5);
@@ -2351,6 +2353,11 @@ export class App {
         items.push({ label: 'Taxi to', submenu: () => this.taxiDestinations(ac) });
         items.push(this.ableItem(ac));
       }
+      // Below the VFR minima: a VFR departure needs special VFR (one at a time in the zone).
+      if (ac.vfr && vfrWeather(sim) === 'svfr') {
+        const other = svfrInZone(sim, ac);
+        items.push({ label: 'Special VFR approved', disabled: !!ac.vfr.svfrCleared, hint: ac.vfr.svfrCleared ? 'approved' : other ? `${other.callsign} special VFR in the zone!` : 'requested', action: () => this.say(ac, 'special VFR approved') });
+      }
       items.push({ label: `Line up and wait runway ${rwy}`, disabled: ac.phase === 'lineup' || !!ac.lineUpCleared, hint: busy ? 'runway occupied' : undefined, action: () => this.say(ac, `line up and wait runway ${rwy}`) });
       // Backtrack: along the runway to its end, turn around there, full-length departure.
       const hpName = ac.stoppedAt?.holdingPoint ?? (ac.routeDestination?.kind === 'holdingPoint' ? ac.routeDestination.name : undefined);
@@ -2499,12 +2506,58 @@ export class App {
     const items: MenuItem[] = [];
     const sides = circuitSides(sim, rwy);
     const word = (name: string) => (sim.faa ? name.toLowerCase() : pointWord(name));
+    // Below the VFR minima the clearances in are special VFR (one flight at a time in the zone).
+    const svfrWeather = vfrWeather(sim) === 'svfr';
+    const svfr = svfrWeather && !v.svfrCleared ? ', special VFR' : '';
+    const svfrHint = svfrWeather ? (svfrInZone(sim, ac) ? `${svfrInZone(sim, ac)!.callsign} special VFR in the zone!` : 'special VFR') : undefined;
+    if (v.kind === 'transit') {
+      if (v.stage === 'inbound') {
+        if (sim.faa) items.push({ label: 'Transition approved', hint: v.entryCleared ? 'approved' : ac.request === 'vfrEntry' ? `requested to the ${word(v.exit ?? v.point)}` : svfrHint, disabled: !!v.entryCleared, action: () => this.say(ac, `transition approved${svfr ? ', maintain special VFR conditions' : ''}`) });
+        else {
+          const exits = usablePoints(sim, 'exit')
+            .filter((p) => p.name !== v.point)
+            .sort((a, b) => (a.name === v.exit ? -1 : b.name === v.exit ? 1 : 0));
+          const max = data.maxAltitudeFt;
+          items.push({
+            label: 'Cross control zone',
+            hint: v.entryCleared ? 'cleared' : ac.request === 'vfrEntry' ? `requested ${pointWord(v.point)} - ${pointWord(v.exit ?? v.point)}` : svfrHint,
+            submenu: () =>
+              exits.flatMap((p) => {
+                const route = `from ${pointWord(v.point)} to ${pointWord(p.name)}, overhead${svfr}, not above ${max} feet`;
+                return [
+                  { label: route, hint: p.name === v.exit ? 'requested' : undefined, action: () => this.say(ac, `cleared to cross control zone ${route}`) },
+                  { label: `${route}, report overhead`, action: () => this.say(ac, `cleared to cross control zone ${route}, report overhead`) },
+                ];
+              }),
+          });
+        }
+      }
+      if (!v.overhead) {
+        items.push({
+          label: 'Report',
+          submenu: () => [
+            { label: 'Overhead', action: () => this.say(ac, 'report overhead') },
+            ...(v.stage === 'inbound' && !sim.faa ? [v.point, viaPoint(sim, v.point)?.name ?? ''].filter((n) => n).map((n) => ({ label: word(n), action: () => this.say(ac, `report ${word(n)}`) })) : []),
+          ],
+        });
+      }
+      const exits = usablePoints(sim, 'exit').filter((p) => p.name !== (v.stage === 'outbound' ? '' : v.point));
+      const exitNow = v.stage === 'outbound' ? v.point : (v.exit ?? v.point);
+      if (!sim.faa && exits.length) items.push({ label: 'Leave control zone via', submenu: () => exits.map((p) => ({ label: routeWords(sim, p.name, true), hint: p.name === exitNow ? 'requested' : undefined, action: () => this.say(ac, `leave control zone via ${routeWords(sim, p.name, true)}`) })) });
+      if (v.stage === 'outbound') items.push({ label: 'Frequency change approved', hint: ac.request === 'vfrLeave' ? 'requested' : undefined, action: () => this.say(ac, 'squawk VFR, frequency change approved') });
+      items.push({
+        label: sim.faa ? 'Three sixty' : 'Orbit',
+        submenu: () => (['right', 'left'] as const).map((side) => ({ label: sim.faa ? `Make ${side} three sixty` : `Make one orbit ${side}`, action: () => this.say(ac, sim.faa ? `make ${side} three sixty` : `make one orbit ${side}`) })),
+      });
+      if (ac.request) items.push({ label: 'Roger', action: () => this.say(ac, 'roger') });
+      return items;
+    }
     if (v.stage === 'inbound' || v.stage === 'joining') {
       if (!sim.faa) {
         const points = usablePoints(sim, 'entry').sort((a, b) => (a.name === v.point ? -1 : b.name === v.point ? 1 : 0));
         items.push({
           label: 'Enter control zone via',
-          hint: v.entryCleared ? 'cleared' : ac.request === 'vfrEntry' ? `requested ${pointWord(v.point)}` : undefined,
+          hint: v.entryCleared ? 'cleared' : ac.request === 'vfrEntry' ? `requested ${pointWord(v.point)}${svfr ? ', special VFR' : ''}` : svfrHint,
           disabled: v.stage !== 'inbound',
           // A route with an inner point is named whole ("via HOTEL, WHISKEY"), the report is at its inner point.
           submenu: () =>
@@ -2512,19 +2565,21 @@ export class App {
               const route = routeWords(sim, p.name, false);
               const last = pointWord(viaPoint(sim, p.name)?.name ?? p.name);
               return [
-                { label: `${route}, not above ${data.maxAltitudeFt} feet`, action: () => this.say(ac, `enter control zone via ${route}, not above ${data.maxAltitudeFt} feet`) },
-                { label: `${route}, ..., report ${last}`, action: () => this.say(ac, `enter control zone via ${route}, not above ${data.maxAltitudeFt} feet, report ${last}`) },
+                { label: `${route}${svfr}, not above ${data.maxAltitudeFt} feet`, action: () => this.say(ac, `enter control zone via ${route}${svfr}, not above ${data.maxAltitudeFt} feet`) },
+                { label: `${route}${svfr}, ..., report ${last}`, action: () => this.say(ac, `enter control zone via ${route}${svfr}, not above ${data.maxAltitudeFt} feet, report ${last}`) },
               ];
             }),
         });
       }
+      // As the first clearance in (FAA: the pattern entry) below the VFR minima: with special VFR.
+      const sv = svfr && v.stage === 'inbound' && !v.entryCleared ? (sim.faa ? ', maintain special VFR conditions' : ', special VFR') : '';
       items.push({
         label: sim.faa ? 'Enter' : 'Join',
         hint: ac.request === 'vfrEntry' || ac.request === 'vfrReport' ? 'requested' : undefined,
         submenu: () => [
-          ...sides.map((side) => ({ label: `${side} downwind runway ${rwy}`, hint: side === sides[0] ? 'standard' : undefined, action: () => this.say(ac, `${sim.faa ? 'enter' : 'join'} ${side} downwind runway ${rwy}`) })),
-          ...sides.map((side) => ({ label: `${side} base runway ${rwy}`, action: () => this.say(ac, `${sim.faa ? 'enter' : 'join'} ${side} base runway ${rwy}`) })),
-          { label: `Straight-in runway ${rwy}`, action: () => this.say(ac, `make straight-in runway ${rwy}`) },
+          ...sides.map((side) => ({ label: `${side} downwind runway ${rwy}${sv}`, hint: side === sides[0] ? 'standard' : undefined, action: () => this.say(ac, `${sim.faa ? 'enter' : 'join'} ${side} downwind runway ${rwy}${sv}`) })),
+          ...sides.map((side) => ({ label: `${side} base runway ${rwy}${sv}`, action: () => this.say(ac, `${sim.faa ? 'enter' : 'join'} ${side} base runway ${rwy}${sv}`) })),
+          { label: `Straight-in runway ${rwy}${sv}`, action: () => this.say(ac, `make straight-in runway ${rwy}${sv}`) },
         ],
       });
     }

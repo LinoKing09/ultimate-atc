@@ -121,7 +121,7 @@ export function requestLabel(ac: Aircraft): string {
     case 'lower':
       return 'DES';
     case 'vfrEntry':
-      return 'ENTR';
+      return ac.vfr?.kind === 'transit' ? 'XING' : 'ENTR';
     case 'vfrJoin':
       return 'BASE';
     case 'vfrReport':

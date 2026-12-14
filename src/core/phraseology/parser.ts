@@ -997,6 +997,61 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
         return true;
       }
     }
+    // Zone crossing: "cleared to cross (the) control zone from SIERRA to ECHO, overhead", "cross control zone via
+    // SIERRA, ECHO" (not "cross runway 25": the zone words must follow).
+    if (w === 'cross' || (w === 'cleared' && c.peek(1) === 'to' && c.peek(2) === 'cross')) {
+      c.i += w === 'cross' ? 1 : 3;
+      let zone = false;
+      while (ZONE_WORDS.includes(c.peek() ?? '')) if (c.next() !== 'the') zone = true;
+      if (!zone) {
+        c.i = save;
+        return false;
+      }
+      // "(via) overhead (the aerodrome)" anywhere in the route.
+      const overhead = () => {
+        const k = c.i;
+        c.accept('via');
+        if (c.accept('overhead')) {
+          c.accept('the');
+          c.accept('aerodrome', 'airport', 'airfield', 'field');
+        } else c.i = k;
+      };
+      c.accept('from', 'via');
+      // The points in order: the first is the entry, the last the exit ("from HOTEL via WHISKEY, overhead, to LIMA" -
+      // the inner points of the routes may be named in between).
+      const points: string[] = [];
+      for (;;) {
+        const k = c.i;
+        if (points.length) c.accept('to', 'and', 'then', 'via');
+        const point = readPoint();
+        if (!point) {
+          c.i = k;
+          break;
+        }
+        points.push(point);
+        overhead();
+      }
+      const from = points[0];
+      const to = points.length > 1 ? points[points.length - 1] : undefined;
+      result.commands.push({ type: 'vfrCross', ...(from ? { from } : {}), ...(to ? { to } : {}) });
+      return true;
+    }
+    // FAA: "transition approved", "class delta transition approved".
+    if ((w === 'transition' && c.peek(1) === 'approved') || (w === 'class' && (c.peek(1) === 'delta' || c.peek(1) === 'd') && c.peek(2) === 'transition' && c.peek(3) === 'approved')) {
+      c.i += w === 'class' ? 4 : 2;
+      result.commands.push({ type: 'vfrCross', transition: true });
+      return true;
+    }
+    // Special VFR: "special VFR (clearance) approved", "cleared special VFR", FAA "maintain special VFR conditions";
+    // with an entry, crossing or exit in the same transmission it is part of that clearance (see the end of the parse).
+    if ((w === 'special' || ((w === 'cleared' || w === 'maintain') && c.peek(1) === 'special')) && c.peek(w === 'special' ? 1 : 2) === 'vfr') {
+      c.i += w === 'special' ? 2 : 3;
+      c.accept('conditions');
+      c.accept('clearance');
+      c.accept('approved', 'granted');
+      result.commands.push({ type: 'specialVfr' });
+      return true;
+    }
     // "enter control zone via ECHO", "cleared to enter the control zone via ECHO"; FAA "enter left downwind runway 19".
     if (w === 'enter' || (w === 'cleared' && c.peek(1) === 'to' && c.peek(2) === 'enter')) {
       c.i += w === 'enter' ? 1 : 3;
@@ -1024,13 +1079,19 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       c.i = save;
       return false;
     }
-    // "not above 3000 feet" (after the entry clearance), "not above altitude 2500 feet".
-    if (w === 'not' && c.peek(1) === 'above') {
-      c.i += 2;
+    // "not above 3000 feet" (after the entry clearance), "not above altitude 2500 feet"; FAA (after a transition)
+    // "at or below 8500".
+    const atOrBelow = w === 'at' && c.peek(1) === 'or' && c.peek(2) === 'below';
+    if ((w === 'not' && c.peek(1) === 'above') || atOrBelow) {
+      const save = c.i;
+      c.i += atOrBelow ? 3 : 2;
       const alt = readAltitude(c);
-      const enter = [...result.commands].reverse().find((x) => x.type === 'vfrEnter');
-      if (alt && 'feet' in alt && enter?.type === 'vfrEnter') enter.notAboveFt = alt.feet;
-      else result.unparsed.push('not above');
+      const enter = [...result.commands].reverse().find((x) => x.type === 'vfrEnter' || x.type === 'vfrCross');
+      if (alt && 'feet' in alt && (enter?.type === 'vfrEnter' || enter?.type === 'vfrCross')) enter.notAboveFt = alt.feet;
+      else if (atOrBelow) {
+        c.i = save;
+        return false;
+      } else result.unparsed.push('not above');
       return true;
     }
     // "join left downwind runway 25", "join the circuit", "join right base".
@@ -1128,10 +1189,18 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
         result.commands.push({ type: 'vfrReport', what: leg });
         return true;
       }
+      const over = c.peek() === 'overhead';
       c.accept('overhead', 'over', 'at', 'passing', 'reaching');
       const point = readPoint();
       if (point) {
         result.commands.push({ type: 'vfrReport', what: 'point', point });
+        return true;
+      }
+      // "report overhead (the aerodrome)" (a zone crossing).
+      if (over) {
+        c.accept('the');
+        c.accept('aerodrome', 'airport', 'airfield', 'field');
+        result.commands.push({ type: 'vfrReport', what: 'overhead' });
         return true;
       }
       c.i = save;
@@ -2082,6 +2151,15 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
   if (!result.commands.length && !result.unparsed.length && tokens.includes('roger')) result.commands.push({ type: 'roger' });
   for (const t of pendingHoldShort) result.commands.push({ type: 'holdShort', target: t });
   for (const r of pendingCross) result.commands.push({ type: 'cross', runway: r });
+  // "special VFR" with an entry, a crossing or an exit: part of that clearance.
+  const svfrClearance = result.commands.find((x) => x.type === 'vfrEnter' || x.type === 'vfrCross' || x.type === 'vfrLeave');
+  if (svfrClearance && result.commands.some((x) => x.type === 'specialVfr') && (svfrClearance.type === 'vfrEnter' || svfrClearance.type === 'vfrCross' || svfrClearance.type === 'vfrLeave')) {
+    svfrClearance.svfr = true;
+    result.commands = result.commands.filter((x) => x.type !== 'specialVfr');
+  } else if (result.commands.some((x) => x.type === 'specialVfr')) {
+    // On its own ("special VFR approved, runway 25 cleared for take-off"): first, so the take-off has it.
+    result.commands = [...result.commands.filter((x) => x.type === 'specialVfr'), ...result.commands.filter((x) => x.type !== 'specialVfr')];
+  }
   if (backtrack) {
     const targets = result.commands.filter((x) => x.type === 'lineUp' || x.type === 'takeoff' || x.type === 'vacate');
     // "backtrack runway 24" on its own: line up after the backtrack (and wait).

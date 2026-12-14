@@ -147,6 +147,9 @@ describe('VFR examples of the in-app help and the tutorial', () => {
     'make full stop',
     "traffic 2 o'clock, 3 miles, Airbus A320 on final runway 25, 2000 feet",
     'caution wake turbulence, departing A330',
+    'cleared to cross control zone from sierra to whiskey, overhead, not above 2500 feet, report overhead',
+    'enter control zone via sierra, special VFR',
+    'special VFR approved, runway 25 cleared for take-off',
   ];
   const FAA_HELP = [
     'enter left downwind runway 19',
@@ -166,6 +169,9 @@ describe('VFR examples of the in-app help and the tutorial', () => {
     'make this a full stop',
     "traffic 10 o'clock, 2 miles, southbound, Boeing 737, 8500",
     'caution wake turbulence',
+    'transition approved, at or below 8500',
+    'enter left downwind runway 19, maintain special VFR conditions',
+    'special VFR approved',
   ];
   it('are all understood', () => {
     for (const p of ICAO_HELP) expect(cmds(`DEABC ${p}`).length, p).toBeGreaterThan(0);
@@ -228,5 +234,47 @@ describe('VFR additions: circuits, stop-and-go, low approach, traffic informatio
     ]);
     expect(cmds('DEABC caution wake turbulence from the landing Boeing 737')).toEqual([{ type: 'wakeCaution', what: 'landing Boeing 737' }]);
     expect(formatCommand({ type: 'wakeCaution', what: 'departing A330' })).toBe('caution wake turbulence, departing A330');
+  });
+});
+
+describe('VFR zone crossings and special VFR', () => {
+  it('reads the crossing clearance: from - to, a list of points, overhead, the altitude limit', () => {
+    expect(cmds('DEABC cleared to cross control zone from sierra to whiskey, overhead, not above 2000 feet')).toEqual([{ type: 'vfrCross', from: 'S', to: 'W', notAboveFt: 2000 }]);
+    expect(cmds('DEABC cross control zone via echo and whiskey')).toEqual([{ type: 'vfrCross', from: 'E', to: 'W' }]);
+    // Sylt: HOTEL - WHISKEY (the inner point) - LIMA: the first point and the last.
+    expect(cmds('DEABC cleared to cross control zone via echo whiskey and lima')).toEqual([{ type: 'vfrCross', from: 'E', to: 'L' }]);
+    expect(cmds('DEABC cleared to cross the control zone from sierra via overhead the aerodrome to whiskey, report overhead')).toEqual([
+      { type: 'vfrCross', from: 'S', to: 'W' },
+      { type: 'vfrReport', what: 'overhead' },
+    ]);
+    expect(cmds('N353HH transition approved', FAA)).toEqual([{ type: 'vfrCross', transition: true }]);
+    expect(cmds('N353HH class delta transition approved', FAA)).toEqual([{ type: 'vfrCross', transition: true }]);
+    expect(cmds('N353HH transition approved, at or below 8500', FAA)).toEqual([{ type: 'vfrCross', transition: true, notAboveFt: 8500 }]);
+  });
+
+  it('keeps "cross runway" for taxiing aircraft', () => {
+    expect(cmds('DEXYZ cross runway 25')).toEqual([{ type: 'cross', runway: '25' }]);
+  });
+
+  it('reads special VFR: alone, with an entry, crossing, exit or pattern entry, before a take-off clearance', () => {
+    expect(cmds('DEABC special VFR approved')).toEqual([{ type: 'specialVfr' }]);
+    expect(cmds('DEABC cleared special VFR')).toEqual([{ type: 'specialVfr' }]);
+    expect(cmds('DEABC enter control zone via sierra, special VFR')).toEqual([{ type: 'vfrEnter', point: 'S', svfr: true }]);
+    expect(cmds('DEABC cleared to cross control zone from sierra to whiskey, overhead, special VFR')).toEqual([{ type: 'vfrCross', from: 'S', to: 'W', svfr: true }]);
+    expect(cmds('DEABC leave control zone via whiskey, special VFR')).toEqual([{ type: 'vfrLeave', point: 'W', svfr: true }]);
+    expect(cmds('N353HH class delta transition approved, maintain special VFR conditions', FAA)).toEqual([{ type: 'vfrCross', transition: true, svfr: true }]);
+    // The special VFR clearance first: the take-off clearance needs it.
+    expect(cmds('DEABC runway 25 cleared for take-off, special VFR')).toEqual([{ type: 'specialVfr' }, { type: 'takeoff', runway: '25' }]);
+    expect(cmds('DEABC special VFR approved, runway 25 cleared for take-off')).toEqual([{ type: 'specialVfr' }, { type: 'takeoff', runway: '25' }]);
+    expect(cmds('N353HH enter left downwind runway 19, maintain special VFR conditions', FAA)).toEqual([{ type: 'specialVfr' }, { type: 'vfrJoin', leg: 'downwind', side: 'left', runway: '19' }]);
+  });
+
+  it('formats the crossing and special VFR as they are said', () => {
+    const say = (text: string, ctx = ICAO) => cmds(text, ctx).map(formatCommand).join(', ');
+    expect(say('DEABC cleared to cross control zone from sierra to whiskey, overhead, not above 2000 feet')).toBe('cleared to cross control zone from SIERRA to WHISKEY, overhead, not above 2000 feet');
+    expect(say('DEABC report overhead')).toBe('report overhead');
+    expect(say('DEABC enter control zone via sierra, special VFR')).toBe('enter control zone via SIERRA, special VFR');
+    expect(say('DEABC runway 25 cleared for take-off, special VFR')).toBe('special VFR approved, runway 25, cleared for take-off');
+    expect(say('N353HH transition approved, maintain special VFR conditions', FAA)).toBe('transition approved, maintain special VFR conditions');
   });
 });

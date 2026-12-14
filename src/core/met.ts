@@ -102,6 +102,11 @@ export function fogActive(sim: Simulation): boolean {
   return !!sim.config.scenario?.lowVisibility;
 }
 
+/** Low cloud and mist for the whole session (scenario option "L"): below the VFR minima, special VFR only. Fog wins. */
+export function lowCloudActive(sim: Simulation): boolean {
+  return !!sim.config.scenario?.lowCloud && !fogActive(sim);
+}
+
 /**
  * Low visibility procedures (LVP) are in force: a runway visual range below 550 m or a ceiling below 200 ft (ICAO
  * EUR guidance; the DFS criteria of AIP AD 1.1 are close to it).
@@ -110,7 +115,7 @@ export const LVP_RVR_M = 550;
 export const LVP_CEILING_FT = 200;
 export function lvpConditions(m: Metar): boolean {
   const rvr = Math.min(...(m.rvr ?? []).map((r) => r.m));
-  return rvr < LVP_RVR_M || (ceiling(m) ?? Infinity) < LVP_CEILING_FT;
+  return rvr < LVP_RVR_M || (ceilingOf(m) ?? Infinity) < LVP_CEILING_FT;
 }
 
 /** LVP: Approach spaces the arrivals at least this far (the one ahead must have left the ILS sensitive area). */
@@ -129,13 +134,19 @@ export function lvpInForce(sim: Simulation): boolean {
 
 /** The weather category of the session: 30 % CAVOK, 30 % few / scattered, 25 % broken, 15 % overcast. */
 function category(sim: Simulation): Category {
-  if (deicingActive(sim) || fogActive(sim)) return 'ovc';
+  if (deicingActive(sim) || fogActive(sim) || lowCloudActive(sim)) return 'ovc';
   const v = sim.variation('met:cat');
   return v < 0.3 ? 'cavok' : v < 0.6 ? 'few' : v < 0.85 ? 'bkn' : 'ovc';
 }
 
 /** Lowest and highest base of the main cloud layer of a category (ft). */
 const BASE_BAND: Record<Category, [number, number]> = { cavok: [5000, 9000], few: [2500, 5500], bkn: [1500, 4500], ovc: [600, 1600] };
+/** The cloud base band of the low cloud scenario (ft): below the 1500 ft of VFR, above the 600 ft of special VFR (with the mist below the VFR visibility everywhere). */
+export const LOW_CLOUD_BASE_FT: [number, number] = [700, 1300];
+
+function baseBand(sim: Simulation): [number, number] {
+  return lowCloudActive(sim) ? LOW_CLOUD_BASE_FT : BASE_BAND[category(sim)];
+}
 
 function temperature(sim: Simulation, t: number, cat: Category): { tempC: number; dewC: number } {
   const month = new Date(sim.utc().getTime() + (t - sim.time) * 1000).getUTCMonth();
@@ -210,6 +221,12 @@ function observe(sim: Simulation, t: number, qnh: number, baseFt: number, speci:
     tempC -= 3;
     dewC = Math.min(dewC, tempC - 1);
   }
+  // Low cloud: mist, visibility 2000-4500 m (below the 5000 m of VFR, above the 1500 m of special VFR).
+  if (lowCloudActive(sim) && !storm) {
+    visibilityM = 2000 + 500 * Math.floor(6 * v('mist'));
+    weather.length = 0;
+    weather.push(t < rainUntil ? precipitation(true) : 'BR');
+  }
   // Fog: visibility 150-500 m, the runway visual range a little more (below the LVP limit, so the fog of the scenario
   // always brings low visibility procedures), a sky obscured at 100 or 200 ft.
   let rvr: Metar['rvr'];
@@ -229,8 +246,7 @@ function observe(sim: Simulation, t: number, qnh: number, baseFt: number, speci:
 
 /** The weather at the session start: the last routine observation before it (minute 20 or 50 UTC). */
 export function initialMet(sim: Simulation, qnh: number): MetState {
-  const cat = category(sim);
-  const [lo, hi] = BASE_BAND[cat];
+  const [lo, hi] = baseBand(sim);
   const baseFt = Math.round((lo + (hi - lo) * sim.variation('met:base')) / 100) * 100;
   const minute = sim.utc().getUTCMinutes() + sim.utc().getUTCSeconds() / 60;
   const since = ((minute - 20 + 60) % 30) * 60;
@@ -301,7 +317,7 @@ export function updateMet(sim: Simulation): void {
   const m = sim.met;
   if (sim.time < m.nextAt) return;
   const n = m.next;
-  const [lo, hi] = BASE_BAND[category(sim)];
+  const [lo, hi] = baseBand(sim);
   // The QNH drifts the way the pressure of the session goes (rising or falling): one hectopascal in about one
   // observation of four, now and then one back.
   const trend = sim.variation('met:qnhTrend') < 0.5 ? -1 : 1;
@@ -342,8 +358,8 @@ function runwayHint(sim: Simulation): string {
 
 // ------------------------------------------------------------------ comparison with the ATIS
 
-/** The ceiling (lowest broken or overcast layer, ft) or undefined. */
-function ceiling(m: Metar): number | undefined {
+/** The ceiling (lowest broken or overcast layer, ft above the aerodrome) or undefined. */
+export function ceilingOf(m: Metar): number | undefined {
   return m.clouds.find((c) => c.cover === 'BKN' || c.cover === 'OVC')?.baseFt;
 }
 
@@ -367,8 +383,8 @@ export function atisDifferences(sim: Simulation): string[] {
   const old = a.metar;
   if ((m.visibilityM < 5000) !== (old.visibilityM < 5000) || Math.abs(m.visibilityM - old.visibilityM) >= 3000) out.push(`visibility ${faa ? visibilitySm(m.visibilityM) : visibilityText(m.visibilityM)}`);
   if (m.weather.join(' ') !== old.weather.join(' ')) out.push(m.weather.length ? m.weather.join(' ') : 'no weather');
-  const c = ceiling(m);
-  const co = ceiling(old);
+  const c = ceilingOf(m);
+  const co = ceilingOf(old);
   if ((c === undefined) !== (co === undefined) || (c !== undefined && co !== undefined && Math.abs(c - co) >= 500)) out.push(c === undefined ? 'no ceiling' : `ceiling ${c} ft`);
   return out;
 }

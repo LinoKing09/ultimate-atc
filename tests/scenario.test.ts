@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Aircraft } from '../src/core/aircraft';
-import { SCENARIO_PRESETS, formatScenarioCode, parseScenarioCode, presetsFor, type Scenario } from '../src/core/scenario';
+import { SCENARIO_PRESETS, describeScenario, formatScenarioCode, parseScenarioCode, presetsFor, type Scenario } from '../src/core/scenario';
 import { Simulation } from '../src/core/simulation';
 import { EDDN } from '../src/data/airports/eddn';
 import { EDDS } from '../src/data/airports/edds';
@@ -76,6 +76,14 @@ describe('scenario codes', () => {
       expect(back.vfrAmount ?? 'normal').toBe(vfrAmount);
     }
     expect(parseScenarioCode(formatScenarioCode(base))).not.toHaveProperty('vfrTraffic', true);
+  });
+
+  it('stores low cloud (L, special VFR)', () => {
+    const base: Scenario = { airport: 'EDDS', runway: '25', density: 'light', mix: 'balanced', heavyLevel: 0, eventLevel: 0, events: [], seed: 42, vfrTraffic: true, lowCloud: true };
+    const code = formatScenarioCode(base);
+    expect(code).toBe('EDDS-25-LB0-X-L.V-16');
+    expect(parseScenarioCode(code)).toEqual(base);
+    expect(describeScenario(base)).toContain('low cloud and mist (special VFR)');
   });
 
   it('the Sunday preset brings many VFR flights, only where they fly', () => {

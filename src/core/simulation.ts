@@ -201,6 +201,8 @@ export interface Stats {
   /** Tower: VFR flights released from the control zone ("frequency change approved") and touch-and-goes on your frequency. */
   vfrReleased: number;
   touchAndGos: number;
+  /** Special VFR clearances given while another special VFR flight was in the control zone. */
+  svfrConflicts: number;
   /** Traffic information about traffic close by (once per pair of aircraft). */
   trafficInfos: number;
   /** Light aircraft that landed or took off less than 2 minutes behind a heavier one: with / without a wake turbulence caution. */
@@ -384,6 +386,7 @@ export class Simulation {
     weatherGoArounds: 0,
     atisNotCorrected: 0,
     vfrReleased: 0,
+    svfrConflicts: 0,
     touchAndGos: 0,
     trafficInfos: 0,
     wakeCautions: 0,

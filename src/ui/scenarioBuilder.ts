@@ -63,6 +63,7 @@ export function showScenarioBuilder(airport: AirportData, initial?: string): Pro
     const night = airport.nightRestrictions;
     const deiceBox = h('input', { type: 'checkbox' });
     const fogBox = h('input', { type: 'checkbox' });
+    const cloudBox = h('input', { type: 'checkbox' });
     const dailyBox = h('input', { type: 'checkbox' });
     const daily = airport.traffic?.daily;
     const vfrChoicePicker = vfrPicker(false, undefined, (on, amount) => {
@@ -94,6 +95,7 @@ export function showScenarioBuilder(airport: AirportData, initial?: string): Pro
       nightBox.checked = !!s.nightRules;
       deiceBox.checked = !!s.deicing;
       fogBox.checked = !!s.lowVisibility;
+      cloudBox.checked = !!s.lowCloud;
       dailyBox.checked = !!s.dailyTraffic;
       vfrChoicePicker.set(vfrChoice(s.vfrTraffic, s.vfrAmount));
       for (const [t, box] of closedBoxes) box.checked = !!s.closedTaxiways?.includes(t);
@@ -150,6 +152,7 @@ export function showScenarioBuilder(airport: AirportData, initial?: string): Pro
     nightBox.addEventListener('change', () => ((s.nightRules = nightBox.checked || undefined), output()));
     deiceBox.addEventListener('change', () => ((s.deicing = deiceBox.checked || undefined), output()));
     fogBox.addEventListener('change', () => ((s.lowVisibility = fogBox.checked || undefined), output()));
+    cloudBox.addEventListener('change', () => ((s.lowCloud = cloudBox.checked || undefined), output()));
     dailyBox.addEventListener('change', () => ((s.dailyTraffic = dailyBox.checked || undefined), output()));
     for (const [t, box] of closedBoxes) {
       box.addEventListener('change', () => {
@@ -181,7 +184,7 @@ export function showScenarioBuilder(airport: AirportData, initial?: string): Pro
       const b = h('button', { type: 'button', text: p.name, title: p.description });
       b.addEventListener('click', () => {
         // Options a preset does not set are cleared.
-        Object.assign(s, { startLocal: undefined, nightRules: undefined, closedTaxiways: undefined, deicing: undefined, lowVisibility: undefined, dailyTraffic: undefined, vfrTraffic: undefined, vfrAmount: undefined }, structuredClone(p.scenario), { seed: randomSeed() });
+        Object.assign(s, { startLocal: undefined, nightRules: undefined, closedTaxiways: undefined, deicing: undefined, lowVisibility: undefined, lowCloud: undefined, dailyTraffic: undefined, vfrTraffic: undefined, vfrAmount: undefined }, structuredClone(p.scenario), { seed: randomSeed() });
         render();
         descOut.textContent = `${p.description} ${describeScenario(s)}`;
       });
@@ -253,6 +256,12 @@ export function showScenarioBuilder(airport: AirportData, initial?: string): Pro
             : []),
           h('label', { text: 'Fog' }),
           h('label', {}, fogBox, ' low visibility procedures: RVR a few hundred metres, CAT II/III holding points, larger spacing'),
+          ...(airport.vfr
+            ? [
+                h('label', { text: 'Low cloud' }),
+                h('label', {}, cloudBox, ` mist and a cloud base of 700-1300 ft: below the VFR minima, VFR flights only with special VFR, one at a time (no effect with fog)`),
+              ]
+            : []),
           ...(daily
             ? [
                 h('label', { text: 'Time of day' }),

@@ -29,6 +29,7 @@ export const SCORE_TABLE: { key: keyof Stats; label: string; points: number }[] 
   { key: 'uncoordinatedTransfers', label: 'Crews sent on without a hand-over of the track', points: -2 },
   { key: 'mvaViolations', label: 'Aircraft vectored below the minimum vectoring altitude (MSAW)', points: -15 },
   { key: 'goAroundsInstructed', label: 'Go-arounds you instructed', points: -5 },
+  { key: 'svfrConflicts', label: 'Special VFR clearances while another special VFR flight was in the zone', points: -15 },
   { key: 'readbackErrorsMissed', label: 'Wrong read-backs not corrected', points: -10 },
   { key: 'slotsMissed', label: 'Slots (CTOT, EDCT) missed or violated', points: -10 },
   { key: 'curfewMissed', label: 'Departures that missed the night curfew', points: -10 },

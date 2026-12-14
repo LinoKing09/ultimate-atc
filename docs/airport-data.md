@@ -268,7 +268,7 @@ vfr: {
   zoneRadiusNm: 8,           // VFR flights leave the scope beyond it
   airfields: ['EDMA', 'EDTY', 'EDTL'],  // from / to (positions in data/destinations.ts)
   ratePerHour: 4,            // at the density "medium"; default 4
-  mix: { departures: 3, arrivals: 3, circuits: 2, local: 2 },  // optional, this is the default
+  mix: { departures: 3, arrivals: 3, circuits: 2, local: 2, transits: 1 },  // optional, this is the default
 }
 ```
 
@@ -283,6 +283,7 @@ vfr: {
 - `circuits`: per runway end the standard side of the traffic circuit first, then the side the controller may give.
 - `climbOutNm` (optional): departures from these runway ends keep the runway heading until this far from the reference point before they turn towards their route (Sylt `{ '32': 2 }`: until the west coast is crossed); default they turn at 500 ft above the field.
 - Only the runway ends with runway operations (`runwayOps`) need a way in, a way out and a circuit (Sylt: 06/24 is not used).
+- **Zone crossings** (`mix.transits`, default 1; 0 for none) need two points usable with the runway in use - one a way in, the other a way out - at least 90 degrees apart round the zone; `maxAltitudeFt` should leave room above the circuit (they cross overhead at 500 ft below it, at least 500 ft above the circuit).
 - The airport needs general aviation positions (`use: 'ga'`, see [areas without numbered positions](#stands)) for the departures and arrivals, and the `airfields` in `data/destinations.ts`.
 - Mark the sources and estimates in `source`, the `dataNotice` and `docs/airports/<ICAO>.md`.
 

@@ -779,6 +779,14 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
     }
     return undefined;
   };
+  /** The second point of a route ("via HOTEL and WHISKEY"), if one follows. */
+  const readSecondPoint = (): string | undefined => {
+    const save = c.i;
+    c.accept('and', 'then');
+    const point = readPoint();
+    if (!point) c.i = save;
+    return point;
+  };
   /** "left", "right", "left hand" (from "left-hand"). */
   const readSide = (): 'left' | 'right' | undefined => {
     const side = c.accept('left') ? 'left' : c.accept('right') ? 'right' : undefined;
@@ -1005,8 +1013,10 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
           while (ZONE_WORDS.includes(c.peek() ?? '')) zone = c.next() !== undefined;
           c.accept('via', 'at', 'over');
           const point = readPoint();
+          // A route with an inner point: "via HOTEL, WHISKEY" (core/vfr.ts sorts out which one is which).
+          const via = point ? readSecondPoint() : undefined;
           if (zone || point) {
-            result.commands.push({ type: 'vfrEnter', ...(point ? { point } : {}) });
+            result.commands.push({ type: 'vfrEnter', ...(point ? { point } : {}), ...(via ? { via } : {}) });
             return true;
           }
         }
@@ -1070,14 +1080,17 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       c.i = save;
       return false;
     }
-    // "leave control zone via WHISKEY", "leave the control zone via WHISKEY", "leave via WHISKEY".
+    // "leave control zone via WHISKEY", "leave the control zone via WHISKEY", "leave via WHISKEY", a route with an inner
+    // point "leave control zone via WHISKEY, HOTEL" (the exit point last).
     if (w === 'leave') {
       c.next();
       while (ZONE_WORDS.includes(c.peek() ?? '')) c.next();
       c.accept('via', 'at', 'over');
-      const point = readPoint();
+      const first = readPoint();
+      const second = first ? readSecondPoint() : undefined;
+      const point = second ?? first;
       if (point) {
-        result.commands.push({ type: 'vfrLeave', point });
+        result.commands.push({ type: 'vfrLeave', point, ...(second ? { via: first } : {}) });
         c.accept('approved');
         return true;
       }

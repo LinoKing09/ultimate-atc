@@ -15,6 +15,7 @@ import type {
   StationData,
   StationType,
   TaxiEdgeKind,
+  VfrPointData,
 } from './types';
 
 export interface TaxiNode {
@@ -428,4 +429,14 @@ export function isClosedEdge(airport: Airport, e: TaxiEdge): boolean {
   if (e.closed) return true;
   if (airport.blockedEdges.size > 0 && airport.blockedEdges.has(e)) return true;
   return e.kind !== 'stand' && airport.closedTaxiways.size > 0 && airport.closedTaxiways.has(e.name.toUpperCase());
+}
+
+/**
+ * What a VFR reporting point is with a runway end in use: a way in (`entry`), a way out (`exit`), both, or nothing (an
+ * inner point of a route, or a point of another runway). Used by core/vfr.ts and the data validation.
+ */
+export function pointRole(p: VfrPointData, runway: string): 'entry' | 'exit' | 'both' | undefined {
+  if (p.useByRunway) return p.useByRunway[runway];
+  if (p.use === 'via' || (p.runways && !p.runways.includes(runway))) return undefined;
+  return p.use ?? 'both';
 }

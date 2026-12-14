@@ -140,6 +140,11 @@ export interface VfrData {
   maxAltitudeFt: number;
   /** Radius of the control zone around the aerodrome reference point (NM): VFR flights leave the scope beyond it. */
   zoneRadiusNm: number;
+  /**
+   * Departures from these runway ends keep the runway heading until this far from the aerodrome reference point (NM)
+   * before they turn towards their route (Sylt 32: until the west coast is crossed). Default: they turn at 500 ft.
+   */
+  climbOutNm?: Record<string, number>;
   /** Airfields the VFR flights come from and go to (ICAO codes with a position in data/destinations.ts). */
   airfields: string[];
   /** VFR flights per hour at the density "medium" (scaled with the density like the IFR traffic). Default 4. */
@@ -155,10 +160,24 @@ export interface VfrPointData {
   pos: LatLon;
   /** What is there (landmark), for the airport documentation. */
   landmark?: string;
-  /** VFR flights enter the control zone here, leave it here, or both (default). */
-  use?: 'entry' | 'exit' | 'both';
+  /**
+   * VFR flights enter the control zone here, leave it here, or both (default). `via`: an inner point of a route that
+   * starts at another point (see `via` below) - never an entry or exit point of its own.
+   */
+  use?: 'entry' | 'exit' | 'both' | 'via';
   /** Used only while one of these runway ends is in use (Stuttgart: LIMA with runway 25); default always. */
   runways?: string[];
+  /**
+   * The use per runway end in use, where it changes with the runway (Sylt: NOVEMBER is the way in with runway 14 and
+   * the way out with runway 32). A runway end not listed: the point is not used. Replaces `use` and `runways`.
+   */
+  useByRunway?: Record<string, 'entry' | 'exit' | 'both'>;
+  /**
+   * The route goes on through this inner point (`use: 'via'`) between this point and the circuit (Sylt: HOTEL -
+   * WHISKEY): arrivals fly from this point to the inner one before they join, departures fly over the inner one to
+   * this point.
+   */
+  via?: string;
   /** The position is approximate (no exact published coordinates). */
   approximate?: boolean;
 }

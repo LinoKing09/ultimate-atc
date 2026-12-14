@@ -127,6 +127,8 @@ const CROSSING_PASSED_M = 100;
  * 1 NM final (VATSIM Germany Köln/Bonn SOP) - its arrival time counts this much earlier (s).
  */
 const CROSSING_FINAL_S = 25;
+/** A runway in use may be crossed while the next arrival is further away than this (s). */
+const CROSSING_GAP_S = 90;
 /** Crossing runways: the arrival to the other runway goes around if the intersection is not clear at this distance (NM). */
 const CROSSING_GO_AROUND_NM = 1;
 /** Without a landing clearance (you staff Tower) the crew goes around only just before the threshold (NM, about 280 m). */
@@ -277,11 +279,15 @@ export class TowerAI {
     return this.sim.airport.runwayCoordinates(own, a.pos).along < x + CROSSING_PASSED_M;
   }
 
-  /** Distance (NM) of the closest arrival still on final (to one runway, or any), Infinity if none. */
-  nearestArrivalNm(end?: RunwayEnd): number {
+  /**
+   * Distance (NM) of the closest arrival still on final (to one runway, or any), Infinity if none. With `withinS` only
+   * arrivals that reach the threshold within that many seconds (a light aircraft on a slow final counts later).
+   */
+  nearestArrivalNm(end?: RunwayEnd, withinS = Infinity): number {
     let best = Infinity;
     for (const a of this.sim.aircraft) {
       if (a.phase !== 'approach' || !this.sameRunway(a, end)) continue;
+      if (withinS < Infinity && this.timeToThreshold(a) >= withinS) continue;
       best = Math.min(best, distance(a.pos, this.endFor(a.runway).threshold) / M_PER_NM);
     }
     return best;
@@ -398,7 +404,7 @@ export class TowerAI {
     this.detectIncursions();
   }
 
-  /** A runway (physical name) may be crossed now: not in use, or nobody on it and no arrival within 90 s. */
+  /** A runway (physical name) may be crossed now: not in use, or nobody on it and no arrival within CROSSING_GAP_S. */
   crossingFree(runway: string): boolean {
     const active = this.sim.activeEndOn(runway);
     if (!active) return true;
@@ -406,7 +412,7 @@ export class TowerAI {
     // Nor while a departure on it is cleared for take-off or line-up and not yet airborne.
     // (Also one the AI Tower is lining up: phase 'lineup' without the clearance flag.)
     const cleared = this.sim.aircraft.some((a) => a.onGround && (a.takeoffCleared || a.lineUpCleared || a.phase === 'lineup') && this.sim.airport.runwayNameFor(a.runway ?? '') === runway);
-    return !cleared && !this.runwayBusy(undefined, end) && this.nextArrivalEta(end) > 90;
+    return !cleared && !this.runwayBusy(undefined, end) && this.nextArrivalEta(end) > CROSSING_GAP_S;
   }
 
   /**
@@ -1571,7 +1577,9 @@ export class TowerAI {
       if (this.inRunwayArea.has(ac.callsign)) continue;
       // Newly entered the runway area. Only taxiing traffic can cause an incursion.
       if (ac.phase !== 'taxi') continue;
-      const arrival = this.nearestArrivalNm(end);
+      // An arrival within 2.5 NM - unless it is still further away in time than a crossing may be cleared
+      // (a light aircraft on a slow final: 2 NM at 65 kt is almost two minutes).
+      const arrival = this.nearestArrivalNm(end, CROSSING_GAP_S);
       // An aircraft lined up and waiting (no take-off clearance) does not make a crossing an incursion.
       const rolling = sim.aircraft.find((a) => a !== ac && (a.phase === 'takeoff' || a.phase === 'landing' || (a.phase === 'lineup' && !this.waitingLinedUp(a))) && this.sameRunway(a, end));
       if (arrival < 2.5 || rolling) {

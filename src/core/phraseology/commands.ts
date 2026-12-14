@@ -102,14 +102,16 @@ export type Command =
   /** Radar: "cleared LBU 25 transition" / "via transition LBU 25" (RNAV transition to final). */
   | { type: 'transition'; name: string }
   /** VFR (Tower): "enter control zone via ECHO[, not above 3000 feet]" (the reporting point, said with the spelling alphabet). */
-  | { type: 'vfrEnter'; point?: string; notAboveFt?: number }
+  /** `via`: the inner point of the route when the controller names it too ("via HOTEL, WHISKEY"). */
+  | { type: 'vfrEnter'; point?: string; via?: string; notAboveFt?: number }
   /**
    * VFR: "join left downwind runway 25", "join right base", "make straight-in runway 25" (`final`); FAA "enter left
    * downwind runway 19".
    */
   | { type: 'vfrJoin'; leg: 'downwind' | 'base' | 'final'; side?: 'left' | 'right'; runway?: string }
   /** VFR: "leave control zone via WHISKEY" (FAA: "right turn/departure to the south approved"). */
-  | { type: 'vfrLeave'; point: string }
+  /** `via`: the inner point of the route when the controller names it too ("via WHISKEY, HOTEL"). */
+  | { type: 'vfrLeave'; point: string; via?: string }
   /** VFR: "report downwind", "report final", "report ECHO" (`point`), FAA "report midfield left downwind". */
   | { type: 'vfrReport'; what: 'downwind' | 'base' | 'final' | 'point'; point?: string }
   /** VFR: "extend downwind". */

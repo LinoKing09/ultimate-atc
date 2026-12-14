@@ -19,7 +19,12 @@ import { ISLAND_DAY } from '../trafficProfiles';
  *
  * Simplifications: business jets below 19 m wingspan reach Apron 2 via the grass taxiway I (AIP: 2 t;
  * per the VATSIM SOP real jets taxi on runway 06/24 to M / P, which is not modelled); the larger ones park
- * on Apron 3 as the AIP requires. Light aircraft (B, Apron 4, glider site) are not simulated.
+ * on Apron 3 as the AIP requires. The light aircraft of the VFR traffic (option) park on Apron 4 (simulator
+ * positions A4/1-4, "apron 4"); B, I and the glider site are not used.
+ *
+ * VFR: the reporting points and routes of the control zone after the airport's pilot information (Sylt Airport,
+ * "An- und Abflug"); their positions are estimated (the VFR chart was not digitised), the traffic circuits too
+ * (the airport publishes none: "no fixed circuits at aerodromes with a control zone"). See docs/airports/EDXW.md.
  */
 
 const built = buildLayout(EDXW_LAYOUT, {
@@ -56,9 +61,10 @@ const built = buildLayout(EDXW_LAYOUT, {
     'M/P>?/M.2', '?/M.2>RWY.A/M', 'RWY.A/M>?/A', '?/A>?.1', '?.1>RWY.?', 'RWY.?>?/D',
     '?.10>?/E/F',
   ],
-  // Dead ends to keep: the track to the glider site east of the 32 end, L1 to Apron 3, L3 and the lane on Apron 4.
+  // Dead ends to keep: the track to the glider site east of the 32 end, L1 to Apron 3, L3 and the lane on Apron 4
+  // (light aircraft of the VFR traffic).
   keepNodes: ['?.14', 'HP.1084436097', '?.5', '?.30'],
-  // Weight limits (AIP / chart): B and Apron 4 5.7 t, I 2 t - light aircraft, which the simulator does not have.
+  // Weight limits (AIP / chart): B and Apron 4 5.7 t, I 2 t - light aircraft only (the VFR traffic parks on Apron 4).
   // Business jets below 19 m still use I and P to reach Apron 2 (VATSIM SOP: real jets taxi on runway 06/24 to
   // M / P, not modelled); the larger ones park on Apron 3. Unnamed lanes (Apron 2 west side, Apron 4, glider
   // site) are for light aircraft.
@@ -80,6 +86,15 @@ const built = buildLayout(EDXW_LAYOUT, {
     { id: 'N1', apron: 'Apron 3', maxWingspanM: 32, pushback: false, lanes: ['HP.1084436097', '?.5'], pos: { lat: 54.92055, lon: 8.33795 }, heading: 100, use: 'ga' },
     { id: 'N2', apron: 'Apron 3', maxWingspanM: 32, pushback: false, lanes: ['HP.1084436097', '?.5'], pos: { lat: 54.92048, lon: 8.33875 }, heading: 100, use: 'ga' },
     { id: 'N3', apron: 'Apron 3', maxWingspanM: 32, pushback: false, lanes: ['HP.1084436097', '?.5'], pos: { lat: 54.92041, lon: 8.33955 }, heading: 100, use: 'ga' },
+    // Apron 4 (north-east, hangar 28; 5.7 t): the light aircraft of the VFR traffic, reached from L via L3 and the
+    // apron lane. No published positions: "taxi to apron 4", the simulator picks one of four (internal ids A4/1-4,
+    // 25 m apart, estimated north of the lane, nose towards it).
+    ...[
+      { lat: 54.9201316, lon: 8.3429909 },
+      { lat: 54.9201872, lon: 8.3433696 },
+      { lat: 54.9202427, lon: 8.3437482 },
+      { lat: 54.9202982, lon: 8.3441268 },
+    ].map((pos, k) => ({ id: `A4/${k + 1}`, apron: 'Apron 4', maxWingspanM: 12, pushback: false, snap: [''], pos, use: 'ga' as const, area: 'A4', phrase: 'apron 4' })),
   ],
 });
 
@@ -144,7 +159,7 @@ export const EDXW: AirportData = {
   // Initial climb 4000 ft on the SIDs (SOP).
   initialClimbFt: 4000,
   dataNotice:
-    'Layout from OpenStreetMap (© OpenStreetMap contributors, ODbL); runway data, declared distances, approaches and taxiway limits from the DFS AIP (facts only), closed taxiways digitised by hand from the aerodrome chart (approximate). Runway 06/24 not used. Procedures after the VATSIM Germany SOP. Not for real-world navigation.',
+    'Layout from OpenStreetMap (© OpenStreetMap contributors, ODbL); runway data, declared distances, approaches and taxiway limits from the DFS AIP (facts only), closed taxiways digitised by hand from the aerodrome chart (approximate). Runway 06/24 not used. Procedures after the VATSIM Germany SOP; VFR reporting points and routes after the pilot information of Sylt Airport, positions and circuits estimated. Not for real-world navigation.',
   runways: [
     {
       name: '14/32',
@@ -223,6 +238,33 @@ export const EDXW: AirportData = {
       { airline: 'DCX', weight: 25, destinations: ['EDDB', 'EDDF', 'EDDM', 'EDDL', 'LSZH', 'EDDS', 'EDDH'] },
     ],
   },
+  // VFR (option): the control zone (Class D) has five routes in and out at not above 2000 ft, which ones depend on the
+  // runway in use (Sylt Airport pilot information, "An- und Abflug"): with 14 in from the north via NOVEMBER, from the
+  // south via HOTEL - WHISKEY, out to the north via LIMA, to the south via SIERRA 2 - SIERRA 1; with 32 in via LIMA,
+  // SIERRA 1 - SIERRA 2 or ECHO (from the mainland), out via NOVEMBER or WHISKEY - HOTEL. The real routes keep 1 NM
+  // off the coasts (bathing beaches) and away from the villages; the positions here are estimated from that.
+  vfr: {
+    source:
+      'Reporting points, routes and their use per runway: Sylt Airport pilot information ("An- und Abflug", flughafen-sylt.de, 2026); positions estimated (the VFR chart was not digitised); circuits estimated on the north-east side, away from Westerland (the airport publishes none)',
+    points: [
+      { name: 'N', pos: { lat: 54.99, lon: 8.32 }, landmark: 'North Sea off Kampen (west coast, north)', useByRunway: { '14': 'entry', '32': 'exit' }, approximate: true },
+      { name: 'H', pos: { lat: 54.835, lon: 8.255 }, landmark: 'North Sea off Rantum (west coast, south)', useByRunway: { '14': 'entry', '32': 'exit' }, via: 'W', approximate: true },
+      { name: 'W', pos: { lat: 54.915, lon: 8.26 }, landmark: 'North Sea off Westerland (inner point of the HOTEL route)', use: 'via', approximate: true },
+      { name: 'L', pos: { lat: 54.985, lon: 8.44 }, landmark: 'Wadden Sea north-east of the island (towards List)', useByRunway: { '14': 'exit', '32': 'entry' }, approximate: true },
+      { name: 'S1', pos: { lat: 54.84, lon: 8.4 }, landmark: 'Wadden Sea south of Morsum', useByRunway: { '14': 'exit', '32': 'entry' }, via: 'S2', approximate: true },
+      { name: 'S2', pos: { lat: 54.868, lon: 8.375 }, landmark: 'Wadden Sea south of Keitum (inner point of the SIERRA route)', use: 'via', approximate: true },
+      { name: 'E', pos: { lat: 54.888, lon: 8.48 }, landmark: 'Hindenburgdamm (the causeway to the mainland)', useByRunway: { '32': 'entry' }, approximate: true },
+    ],
+    // On the north-east side (left-hand 14, right-hand 32), away from Westerland and the Nordseeklinik.
+    circuits: { '14': ['left', 'right'], '32': ['right', 'left'] },
+    circuitAltitudeFt: 1000,
+    maxAltitudeFt: 2000,
+    zoneRadiusNm: 5,
+    // "Departures 32 keep the runway heading until the west coast is crossed" (pilot information): about 2 NM.
+    climbOutNm: { '32': 2 },
+    airfields: ['EDXY', 'EDXH', 'EDXB', 'EDXO', 'EDXJ', 'EDXF', 'EKSB', 'EKEB', 'EDHK', 'EDHE'],
+    ratePerHour: 4,
+  },
   briefing: [
     {
       title: 'Sylt in short',
@@ -233,7 +275,8 @@ export const EDXW: AirportData = {
         'Runway 14 departures line up at D or L (full length) or C (TORA 1748 m). Landing 32, aircraft vacate at the end via C or D (west) or L (north, Apron 3); landing 14, they **vacate to the right** at the end via A and taxi back via A, across 06/24, and D.',
         'One SID per runway (OLDIP1A / OLDIP1B), initial climb 4000 ft: space departures at least 5 NM (2 minutes).',
         'Apron 1 (terminal) has three airliner stands on D, taxi in and out. Business jets below 19 m park on Apron 2 in the west (via I and P), larger ones on Apron 3 in the north (via L and L1). Hot spot at the 06 end: the holding points M and P of Apron 2 are right at runway 06/24.',
-        'Light aircraft only (not simulated): B (5.7 t, intersection 32 with 1826 m), I (2 t, grass), Apron 4 (5.7 t). G is closed except its southern stub to the glider site.',
+        'Light aircraft only: B (5.7 t, intersection 32 with 1826 m), I (2 t, grass), Apron 4 (5.7 t; the VFR traffic parks there: `taxi to apron 4`, via L and L3). G is closed except its southern stub to the glider site.',
+        'VFR (option): five routes through the control zone, not above 2000 ft, depending on the runway. **Runway 14**: in via NOVEMBER (north) or HOTEL, WHISKEY (south, along the west coast), out via LIMA (north) or SIERRA 2, SIERRA 1 (south). **Runway 32**: in via LIMA, SIERRA 1, SIERRA 2 or ECHO (Hindenburgdamm), out via NOVEMBER or WHISKEY, HOTEL. Name both points of a two-point route (`enter control zone via HOTEL, WHISKEY`, `report WHISKEY`). Circuits on the north-east side (left-hand 14, right-hand 32) at 1000 ft; from WHISKEY and NOVEMBER a straight-in 14 over the sea spares the town (`make straight-in runway 14`).',
       ],
     },
   ],

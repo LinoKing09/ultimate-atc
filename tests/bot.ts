@@ -96,12 +96,22 @@ export function createBot(sim: Simulation): () => void {
     const what = v?.intention === 'touchAndGo' ? 'touch and go' : v?.intention === 'stopAndGo' ? 'stop and go' : v?.intention === 'lowApproach' ? 'low approach' : undefined;
     return what ? `${ac.callsign} cleared ${what} runway ${v!.runway}` : `${ac.callsign} runway ${v?.runway ?? ac.runway} cleared to land`;
   };
-  /** Its way across the runway and on (CROSSING_LOOK_M) meets traffic coming the other way: it waits (at most HEAD_ON_WAIT_S). */
+  /**
+   * Its way across the runway and on (CROSSING_LOOK_M) meets traffic coming the other way - or, further on, traffic
+   * that is on its way towards it (two crossings towards each other on a single taxiway, Sylt D between runway 14 at L
+   * and runway 24 at A2, meet nose to nose; of two waiting to cross, the one that asked first goes first): it waits (at
+   * most HEAD_ON_WAIT_S).
+   */
   const crossingIntoTraffic = (ac: Aircraft): boolean => {
     if (!ac.path) return false;
     const pts = [];
     for (let s = ac.s; s <= Math.min(ac.path.length, ac.s + CROSSING_LOOK_M); s += 10) pts.push(ac.path.pointAt(s));
-    if (!headOnTraffic(sim, ac, pts)) return false;
+    const all = [];
+    for (let s = ac.s; s <= ac.path.length; s += 10) all.push(ac.path.pointAt(s));
+    const behindUs = (o: Aircraft) => o.blockedBy === ac.callsign && dot(sub(o.pos, ac.pos), headingVector(ac.heading)) < 0;
+    const waitsAfterUs = (o: Aircraft) => o.request === 'crossing' && o.requestSince > ac.requestSince;
+    const ignore = (o: Aircraft) => behindUs(o) || waitsAfterUs(o);
+    if (!routeHeadOn(sim, ac, pts, ignore) && !routeHeadOn(sim, ac, all, ignore)) return false;
     const key = `${ac.callsign}:cross:${ac.requestSince}`;
     held.set(key, held.get(key) ?? sim.time);
     return sim.time - held.get(key)! < HEAD_ON_WAIT_S;

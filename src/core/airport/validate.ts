@@ -2,7 +2,7 @@ import { AIRCRAFT_TYPES } from '../../data/aircraftTypes';
 import { AIRLINES } from '../../data/airlines';
 import { DESTINATION_POSITIONS } from '../../data/destinations';
 import { sidsForDestination } from '../delivery';
-import { Airport } from './airport';
+import { Airport, pointRole } from './airport';
 import { findRoute, isRouteError } from './routing';
 import type { AirportData } from './types';
 
@@ -204,16 +204,28 @@ export function validateAirport(data: AirportData): string[] {
       if (names.has(p.name)) add(`vfr: duplicate reporting point ${p.name}`);
       names.add(p.name);
       if (!/^[A-Z][A-Z0-9]*$/.test(p.name)) add(`vfr: invalid reporting point name "${p.name}"`);
-      for (const r of p.runways ?? []) if (!ends.has(r)) add(`vfr: reporting point ${p.name} names unknown runway ${r}`);
+      for (const r of [...(p.runways ?? []), ...Object.keys(p.useByRunway ?? {})]) if (!ends.has(r)) add(`vfr: reporting point ${p.name} names unknown runway ${r}`);
     }
+    for (const p of vfr.points) {
+      if (!p.via) continue;
+      const inner = vfr.points.find((q) => q.name === p.via);
+      if (!inner) add(`vfr: reporting point ${p.name} goes via unknown point ${p.via}`);
+      else if (inner.use !== 'via') add(`vfr: reporting point ${p.via} (inner point of ${p.name}) must have use 'via'`);
+    }
+    for (const p of vfr.points) if (p.use === 'via' && !vfr.points.some((q) => q.via === p.name)) add(`vfr: inner point ${p.name} is on no route`);
     // Every runway end in use needs a way in and a way out.
     for (const end of ends) {
-      const usable = vfr.points.filter((p) => !p.runways || p.runways.includes(end));
-      if (!usable.some((p) => p.use !== 'exit')) add(`vfr: no entry point for runway ${end}`);
-      if (!usable.some((p) => p.use !== 'entry')) add(`vfr: no exit point for runway ${end}`);
+      if (!data.runwayOps.some((o) => o.runway === end)) continue;
+      const roles = vfr.points.map((p) => pointRole(p, end));
+      if (!roles.some((r) => r === 'entry' || r === 'both')) add(`vfr: no entry point for runway ${end}`);
+      if (!roles.some((r) => r === 'exit' || r === 'both')) add(`vfr: no exit point for runway ${end}`);
       if (!vfr.circuits[end]?.length) add(`vfr: no traffic circuit for runway ${end}`);
     }
     for (const end of Object.keys(vfr.circuits)) if (!ends.has(end)) add(`vfr: circuit for unknown runway ${end}`);
+    for (const [end, nm] of Object.entries(vfr.climbOutNm ?? {})) {
+      if (!ends.has(end)) add(`vfr: climb-out for unknown runway ${end}`);
+      if (!(nm > 0 && nm < vfr.zoneRadiusNm)) add(`vfr: climb-out of runway ${end} must lie inside the control zone`);
+    }
     if (vfr.circuitAltitudeFt <= data.elevationFt + 400 || vfr.circuitAltitudeFt > vfr.maxAltitudeFt) add('vfr: circuit altitude must be above the field and not above the maximum altitude');
     if (!(vfr.zoneRadiusNm > 2)) add('vfr: control zone radius too small');
     if (!vfr.airfields.length) add('vfr: no airfields for the VFR flights');

@@ -359,7 +359,7 @@ export function showSettings(
         [
           'VFR flights',
           vfrTrafficBox(),
-          'Normal (default): at airports with VFR data (Stuttgart, Jackson Hole) light aircraft fly VFR between 07:00 and 20:00 local time - departures and arrivals via the reporting points of the control zone, circuits with touch-and-go (now and then a stop-and-go or a low approach) and local flights that come back later. They call Tower outside the zone and Ground on the GA apron. Few: half as many, Many: twice as many. Changes this session from now on and is kept for new sessions (a scenario code brings its own: V, V1 few, V3 many)',
+          'Normal (default): at airports with VFR data (Stuttgart, Sylt, Jackson Hole) light aircraft fly VFR between 07:00 and 20:00 local time - departures and arrivals via the reporting points of the control zone, circuits with touch-and-go (now and then a stop-and-go or a low approach) and local flights that come back later. They call Tower outside the zone and Ground on the GA apron. Few: half as many, Many: twice as many. Changes this session from now on and is kept for new sessions (a scenario code brings its own: V, V1 few, V3 many)',
         ],
         ...(opts.session
           ? ([

@@ -1,6 +1,6 @@
 import type { Aircraft } from './aircraft';
 import { createAircraft, moveFree, type FlightPlan } from './aircraft';
-import type { RunwayEnd, Stand } from './airport/airport';
+import { pointRole, type RunwayEnd, type Stand } from './airport/airport';
 import type { VfrData, VfrPointData } from './airport/types';
 import { aircraftType, type AircraftType } from '../data/aircraftTypes';
 import { DESTINATION_POSITIONS, destinationName } from '../data/destinations';
@@ -60,6 +60,15 @@ export interface VfrState {
   join?: VfrJoin;
   /** Tower asked for a report ("report downwind", "report final", "report ECHO"). */
   report?: 'downwind' | 'base' | 'final' | 'point';
+  /** The point of "report WHISKEY": the entry point or the inner point of its route (default the entry point). */
+  reportPoint?: string;
+  /**
+   * A route with an inner point (Sylt HOTEL - WHISKEY, see VfrPointData.via): an arrival has passed its entry point and
+   * flies on to the inner one ...
+   */
+  toVia?: boolean;
+  /** ... a departure has passed the inner point and flies on to its exit point. */
+  viaPassed?: boolean;
   /** Reports made in this circuit. */
   reportedDownwind?: boolean;
   reportedFinal?: boolean;
@@ -198,7 +207,22 @@ export function pointPos(sim: Simulation, p: VfrPointData): Vec2 {
 
 /** Points usable with the runway in use for entering (`entry`) or leaving the zone. */
 export function usablePoints(sim: Simulation, use: 'entry' | 'exit', runway = sim.runway): VfrPointData[] {
-  return (vfrDataOf(sim)?.points ?? []).filter((p) => (p.use ?? 'both') !== (use === 'entry' ? 'exit' : 'entry') && (!p.runways || p.runways.includes(runway)));
+  return (vfrDataOf(sim)?.points ?? []).filter((p) => {
+    const role = pointRole(p, runway);
+    return role === 'both' || role === use;
+  });
+}
+
+/** The inner point of the route that starts at `name` (Sylt: WHISKEY for HOTEL), if it has one. */
+export function viaPoint(sim: Simulation, name: string | undefined): VfrPointData | undefined {
+  return vfrPoint(sim, vfrPoint(sim, name)?.via);
+}
+
+/** "HOTEL" or, for a route with an inner point, "HOTEL, WHISKEY" (inbound) / "WHISKEY, HOTEL" (outbound). */
+export function routeWords(sim: Simulation, name: string, outbound: boolean): string {
+  const via = viaPoint(sim, name);
+  if (!via) return pointWord(name);
+  return outbound ? `${pointWord(via.name)}, ${pointWord(name)}` : `${pointWord(name)}, ${pointWord(via.name)}`;
 }
 
 export { pointWord };
@@ -432,7 +456,10 @@ function flyOrbit(ac: Aircraft, v: VfrState, dt: number): void {
   }
 }
 
-/** To the exit point, then out of the zone; the crew asks for the frequency change at the point. */
+/**
+ * To the exit point (over the inner point of its route first, if it has one), then out of the zone; the crew asks for
+ * the frequency change at the point.
+ */
 function flyOutbound(sim: Simulation, ac: Aircraft, v: VfrState, dt: number): void {
   const d = vfrDataOf(sim)!;
   const point = vfrPoint(sim, v.point);
@@ -441,16 +468,28 @@ function flyOutbound(sim: Simulation, ac: Aircraft, v: VfrState, dt: number): vo
   const toPoint = distance(ac.pos, p);
   const fromArp = length(ac.pos);
   const pointNm = length(p) / M_PER_NM;
-  // Climb straight ahead to 500 ft, then direct to the point (beyond it: on the course from the airport).
-  if (agl > CROSSWIND_AGL_FT) {
-    const target = fromArp < length(p) ? headingOf(sub(p, ac.pos)) : headingOf(p);
-    turnTowards(ac, target, ROUTE_TURN_RATE, dt);
+  const via = v.viaPassed ? undefined : viaPoint(sim, v.point);
+  // Climb straight ahead to 500 ft (and as far as the airport asks: climbOutNm), then direct to the inner point and the
+  // exit point (beyond it: on the course from the airport).
+  const climbOutNm = d.climbOutNm?.[v.runway] ?? 0;
+  if (agl > CROSSWIND_AGL_FT && fromArp > climbOutNm * M_PER_NM) {
+    if (via) {
+      const q = pointPos(sim, via);
+      steerTo(ac, v, q, ROUTE_TURN_RATE, dt);
+      if (passed(ac, q)) {
+        v.viaPassed = true;
+        v.straight = false;
+      }
+    } else {
+      const target = fromArp < length(p) ? headingOf(sub(p, ac.pos)) : headingOf(p);
+      turnTowards(ac, target, ROUTE_TURN_RATE, dt);
+    }
   }
   setSpeed(ac, Math.min(ac.type.cruiseKt ?? 110, ac.type.approachSpeedKt + 50), dt);
   setAltitude(ac, cruiseAltitude(sim, v), dt);
   const leaveNm = Math.min(pointNm, d.zoneRadiusNm);
   const user = sim.userTower && ac.frequency === sim.stationFor('tower');
-  if (!v.leaveAsked && (toPoint < LEAVE_CALL_NM * M_PER_NM || fromArp > leaveNm * M_PER_NM)) {
+  if (!v.leaveAsked && !via && (toPoint < LEAVE_CALL_NM * M_PER_NM || fromArp > leaveNm * M_PER_NM)) {
     v.leaveAsked = true;
     if (user) {
       const where = sim.faa ? `leaving the Class Delta to the ${faaDirection(v.point)}` : `${pointWord(v.point)}, leaving the control zone`;
@@ -472,11 +511,27 @@ function leaveZone(sim: Simulation, ac: Aircraft, v: VfrState): void {
   ac.phase = 'gone';
 }
 
-/** To the entry point; without an entry clearance the arrival orbits outside the zone. */
+/**
+ * To the entry point (and on to the inner point of its route, if it has one); without an entry clearance the arrival
+ * orbits outside the zone.
+ */
 function flyInbound(sim: Simulation, ac: Aircraft, v: VfrState, dt: number): void {
   const point = vfrPoint(sim, v.point);
   if (!point) {
     v.stage = 'joining';
+    return;
+  }
+  const via = viaPoint(sim, v.point);
+  if (v.toVia && via) {
+    const q = pointPos(sim, via);
+    setSpeed(ac, Math.min(ac.type.cruiseKt ?? 110, ac.type.approachSpeedKt + 45), dt);
+    setAltitude(ac, cruiseAltitude(sim, v), dt);
+    steerTo(ac, v, q, ROUTE_TURN_RATE, dt);
+    if (passed(ac, q)) {
+      v.stage = 'joining';
+      v.straight = false;
+      reportAt(sim, ac, v, via.name);
+    }
     return;
   }
   const p = pointPos(sim, point);
@@ -492,12 +547,29 @@ function flyInbound(sim: Simulation, ac: Aircraft, v: VfrState, dt: number): voi
   }
   steerTo(ac, v, p, ROUTE_TURN_RATE, dt);
   if (toPoint < 400) {
-    v.stage = 'joining';
-    if (v.report === 'point' && sim.userTower && ac.frequency === sim.stationFor('tower')) {
-      v.report = undefined;
-      call(sim, ac, 'vfrReport', `${sim.tel(ac)}, ${pointWord(v.point)}`);
-    }
+    if (via) {
+      v.toVia = true;
+      v.straight = false;
+    } else v.stage = 'joining';
+    reportAt(sim, ac, v, point.name);
   }
+}
+
+/** A reporting point counts as passed within 400 m, or once it lies behind the aircraft within a mile (missed a little to the side). */
+function passed(ac: Aircraft, q: Vec2): boolean {
+  const d = distance(ac.pos, q);
+  return d < 400 || (d < M_PER_NM && dot(sub(q, ac.pos), headingVector(ac.heading)) < 0);
+}
+
+/** At a reporting point: the report Tower asked for ("report WHISKEY"; the entry point unless another was named). */
+function reportAt(sim: Simulation, ac: Aircraft, v: VfrState, name: string): void {
+  if (v.report !== 'point' || !(sim.userTower && ac.frequency === sim.stationFor('tower'))) return;
+  const want = v.reportPoint ?? v.point;
+  // At the entry point a report of the inner point waits; at the inner point any open report is made.
+  if (want !== name && name === v.point && viaPoint(sim, v.point)?.name === want) return;
+  v.report = undefined;
+  v.reportPoint = undefined;
+  call(sim, ac, 'vfrReport', `${sim.tel(ac)}, ${pointWord(name)}`);
 }
 
 /** The point the arrival flies to before it turns onto its joining leg. */
@@ -961,8 +1033,8 @@ export function vfrTaxiCall(sim: Simulation, ac: Aircraft, stationName: string, 
   const info = sim.faa ? `with information ${sim.atisLetterOf(ac)}` : `information ${sim.atisLetterOf(ac)}`;
   let what: string;
   if (v.kind === 'circuits') what = sim.faa ? 'request taxi for closed traffic' : 'request taxi for circuits';
-  else if (v.kind === 'local') what = sim.faa ? `local flight, departure to the ${faaDirection(v.point)}, request taxi` : `VFR local flight via ${pointWord(v.point)}, request taxi`;
-  else what = sim.faa ? `VFR to ${destinationName(v.airfield ?? '')}, departure to the ${faaDirection(v.point)}, request taxi` : `VFR to ${destinationName(v.airfield ?? '')} via ${pointWord(v.point)}, request taxi`;
+  else if (v.kind === 'local') what = sim.faa ? `local flight, departure to the ${faaDirection(v.point)}, request taxi` : `VFR local flight via ${routeWords(sim, v.point, true)}, request taxi`;
+  else what = sim.faa ? `VFR to ${destinationName(v.airfield ?? '')}, departure to the ${faaDirection(v.point)}, request taxi` : `VFR to ${destinationName(v.airfield ?? '')} via ${routeWords(sim, v.point, true)}, request taxi`;
   call(sim, ac, 'taxi', `${stationName}, ${tel}, ${typeWords(ac)}, ${at}, ${info}, ${what}`);
 }
 
@@ -971,7 +1043,23 @@ export function vfrDepartureWords(sim: Simulation, ac: Aircraft): string {
   const v = ac.vfr;
   if (!v) return '';
   if (v.kind === 'circuits') return sim.faa ? ', closed traffic' : ', for circuits';
-  return sim.faa ? `, departure to the ${faaDirection(v.point)}` : `, via ${pointWord(v.point)}`;
+  return sim.faa ? `, departure to the ${faaDirection(v.point)}` : `, via ${routeWords(sim, v.point, true)}`;
+}
+
+/**
+ * The outer point of a route the controller named: one point, or a point and the inner point of its route in either
+ * order ("via HOTEL, WHISKEY"). A string: why the crew cannot take it. Undefined: no point named.
+ */
+function routeOf(sim: Simulation, a: string | undefined, b: string | undefined): VfrPointData | string | undefined {
+  if (!a) return undefined;
+  const p = vfrPoint(sim, a);
+  if (!p) return `unable, we don't know reporting point ${a}`;
+  if (!b) return p;
+  const q = vfrPoint(sim, b);
+  if (!q) return `unable, we don't know reporting point ${b}`;
+  if (p.via === q.name) return p;
+  if (q.via === p.name) return q;
+  return `unable, ${pointWord(p.name)} and ${pointWord(q.name)} are not one route`;
 }
 
 /** Reminders of the VFR requests (pilot.ts). */
@@ -1010,12 +1098,16 @@ export function execVfr(sim: Simulation, ac: Aircraft, c: Command): VfrExec | un
   switch (c.type) {
     case 'vfrEnter': {
       if (!v || ac.phase !== 'vfr' || v.stage !== 'inbound') return { unable: 'say again' };
-      const point = c.point ? vfrPoint(sim, c.point) : vfrPoint(sim, v.point);
-      if (c.point && !point) return { unable: `unable, we don't know reporting point ${c.point}` };
-      if (point) v.point = point.name;
+      const route = routeOf(sim, c.point, c.via);
+      if (typeof route === 'string') return { unable: route };
+      const point = route ?? vfrPoint(sim, v.point);
+      if (point && point.name !== v.point) {
+        v.point = point.name;
+        v.toVia = false;
+      }
       v.entryCleared = true;
       if (c.notAboveFt) v.notAboveFt = c.notAboveFt;
-      const word = pointWord(v.point);
+      const word = c.via ? routeWords(sim, v.point, false) : pointWord(v.point);
       return { readback: sim.faa ? 'entering' : `enter control zone via ${word}${c.notAboveFt ? `, not above ${altitudeWords(c.notAboveFt)}` : ''}`, answers: ac.request === 'vfrEntry' };
     }
     case 'vfrJoin': {
@@ -1048,18 +1140,24 @@ export function execVfr(sim: Simulation, ac: Aircraft, c: Command): VfrExec | un
     }
     case 'vfrLeave': {
       if (!v) return { unable: 'say again' };
-      const point = vfrPoint(sim, c.point);
+      const point = routeOf(sim, c.point, c.via);
+      if (typeof point === 'string') return { unable: point };
       if (!point) return { unable: `unable, we don't know reporting point ${c.point}` };
       if (v.kind === 'circuits') return { unable: 'negative, we stay in the circuit' };
-      v.point = point.name;
-      return { readback: sim.faa ? `departure to the ${faaDirection(point.name)}` : `leave control zone via ${pointWord(point.name)}` };
+      if (point.name !== v.point) {
+        v.point = point.name;
+        v.viaPassed = false;
+      }
+      return { readback: sim.faa ? `departure to the ${faaDirection(point.name)}` : `leave control zone via ${c.via ? routeWords(sim, point.name, true) : pointWord(point.name)}` };
     }
     case 'vfrReport': {
       if (!v) return { unable: 'say again' };
       v.report = c.what;
+      v.reportPoint = undefined;
       if (c.what === 'point' && c.point) {
         const point = vfrPoint(sim, c.point);
         if (!point) return { unable: `unable, we don't know reporting point ${c.point}` };
+        v.reportPoint = point.name;
       }
       const what = c.what === 'point' ? pointWord(c.point ?? v.point) : sim.faa && c.what === 'downwind' ? `midfield ${v.side} downwind` : c.what;
       return { readback: `report ${what}`, answers: ac.request === 'vfrEntry' };

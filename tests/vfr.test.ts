@@ -4,6 +4,8 @@ import { Simulation } from '../src/core/simulation';
 import { zonedTime } from '../src/core/time';
 import { EDDS } from '../src/data/airports/edds';
 import { KJAC } from '../src/data/airports/kjac';
+import { EDXW } from '../src/data/airports/edxw';
+import { pointPos, usablePoints, vfrPoint } from '../src/core/vfr';
 
 const SUMMER_DAY = new Date('2026-07-01T12:00:00Z');
 
@@ -123,6 +125,83 @@ describe('VFR departure leaving the zone (user Tower)', () => {
     expect(sim.stats.vfrReleased).toBe(1);
     expect(runUntil(sim, () => ac.phase === 'gone', 1200)).toBe(true);
     expect(sim.stats.handoffsMissed).toBe(0);
+  });
+});
+
+describe('VFR at Sylt: routes with an inner point and points that change with the runway', () => {
+  const sylt = (runway: string) => new Simulation({ airport: EDXW, position: 'TWR', runway, density: 'medium', seed: 11, events: false, generateTraffic: false, vfrTraffic: true, startTime: zonedTime('1000', EDXW.timeZone!, SUMMER_DAY) });
+  /** Answers the taxi, crossing and vacated calls (Sylt Tower works the ground too). */
+  const ground = (sim: Simulation, ac: Aircraft) => {
+    if (!ac.request || sim.time - ac.lastCallAt < 3 || Math.round(sim.time) % 5 !== 0) return;
+    if (ac.request === 'vacated' || ac.request === 'taxiIn') sim.transmit(`${ac.callsign} taxi to apron 4`);
+    if (ac.request === 'crossing' && ac.stoppedAt?.kind === 'runway') sim.transmit(`${ac.callsign} cross runway ${sim.activeEndOn(ac.stoppedAt.target) ?? ac.stoppedAt.target.split('/')[1]}`);
+  };
+  const nmTo = (sim: Simulation, ac: Aircraft, point: string) => Math.hypot(ac.pos.x - pointPos(sim, vfrPoint(sim, point)!).x, ac.pos.y - pointPos(sim, vfrPoint(sim, point)!).y) / 1852;
+
+  it('uses the ways in and out of the runway in use', () => {
+    const names = (sim: Simulation, use: 'entry' | 'exit') => usablePoints(sim, use).map((p) => p.name).sort();
+    expect(names(sylt('14'), 'entry')).toEqual(['H', 'N']);
+    expect(names(sylt('14'), 'exit')).toEqual(['L', 'S1']);
+    expect(names(sylt('32'), 'entry')).toEqual(['E', 'L', 'S1']);
+    expect(names(sylt('32'), 'exit')).toEqual(['H', 'N']);
+  });
+
+  it('an arrival (runway 14) enters via HOTEL, WHISKEY, reports WHISKEY, flies straight in and parks on apron 4', () => {
+    const sim = sylt('14');
+    const ac = sim.vfr!.spawnArrival({ at: sim.time, kind: 'arrival', callsign: 'DEABC', type: 'C172', point: 'H' }) as Aircraft;
+    expect(runUntil(sim, () => ac.request === 'vfrEntry', 60)).toBe(true);
+    expect(lastSaid(sim, 'DEABC')).toMatch(/before HOTEL, 1500 feet, information [A-Z], request to enter control zone for landing$/);
+    sim.transmit('DEABC enter control zone via hotel, whiskey, not above 2000 feet, report whiskey');
+    hears(sim, 'DEABC', /enter control zone via HOTEL, WHISKEY, not above 2000 feet, report WHISKEY/i, 30);
+    let nearHotel = 99;
+    expect(runUntil(sim, () => {
+      nearHotel = Math.min(nearHotel, nmTo(sim, ac, 'H'));
+      return /, WHISKEY$/.test(lastSaid(sim, 'DEABC'));
+    }, 900)).toBe(true);
+    // Over HOTEL first (no report there), then the report at WHISKEY.
+    expect(nearHotel).toBeLessThan(0.5);
+    expect(said(sim, 'DEABC').some((t) => /, HOTEL$/.test(t))).toBe(false);
+    expect(nmTo(sim, ac, 'W')).toBeLessThan(1);
+    sim.transmit('DEABC make straight-in runway 14');
+    hears(sim, 'DEABC', /make straight-in runway 14/i, 30);
+    expect(runUntil(sim, () => ac.request === 'landing' || ac.phase === 'approach', 900)).toBe(true);
+    sim.transmit('DEABC runway 14 cleared to land');
+    expect(runUntil(sim, () => ac.onGround, 600)).toBe(true);
+    expect(runUntil(sim, () => {
+      ground(sim, ac);
+      return ac.phase === 'arrived';
+    }, 2400)).toBe(true);
+    expect(ac.stand?.startsWith('A4/')).toBe(true);
+    expect(sim.stats.collisions).toBe(0);
+    expect(sim.stats.incursions).toBe(0);
+    expect(said(sim, 'DEABC').some((t) => /say again|unable/.test(t))).toBe(false);
+  });
+
+  it('a departure (runway 32) keeps the runway heading to the coast, then leaves via WHISKEY, HOTEL', () => {
+    const sim = sylt('32');
+    const ac = sim.vfr!.spawnDeparture({ at: sim.time, kind: 'departure', callsign: 'DEFGH', type: 'P28A', point: 'H' }) as Aircraft;
+    expect(runUntil(sim, () => ac.request === 'taxi', 300)).toBe(true);
+    expect(lastSaid(sim, 'DEFGH')).toMatch(/^Sylt Tower, DEFGH, Piper Archer, apron 4, information [A-Z], VFR to .+ via WHISKEY, HOTEL, request taxi$/);
+    sim.transmit('DEFGH taxi to holding point A');
+    expect(runUntil(sim, () => {
+      ground(sim, ac);
+      return ac.request === 'departure';
+    }, 1800)).toBe(true);
+    expect(lastSaid(sim, 'DEFGH')).toMatch(/ready for departure, via WHISKEY, HOTEL$/);
+    sim.transmit('DEFGH runway 32 cleared for take-off');
+    let headingAtOneHalf: number | undefined;
+    let nearWhiskey = 99;
+    expect(runUntil(sim, () => {
+      if (!ac.onGround && headingAtOneHalf === undefined && Math.hypot(ac.pos.x, ac.pos.y) > 1.5 * 1852) headingAtOneHalf = ac.heading;
+      if (!ac.onGround) nearWhiskey = Math.min(nearWhiskey, nmTo(sim, ac, 'W'));
+      return ac.request === 'vfrLeave';
+    }, 1500)).toBe(true);
+    // Runway heading (325) beyond 1.5 NM, over WHISKEY, then the call at HOTEL.
+    expect(Math.abs((headingAtOneHalf ?? 0) - 325)).toBeLessThan(5);
+    expect(nearWhiskey).toBeLessThan(0.5);
+    expect(lastSaid(sim, 'DEFGH')).toMatch(/HOTEL, leaving the control zone, request frequency change$/);
+    sim.transmit('DEFGH leave control zone via whiskey, hotel');
+    hears(sim, 'DEFGH', /leave control zone via WHISKEY, HOTEL/i, 30);
   });
 });
 

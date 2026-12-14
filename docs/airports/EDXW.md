@@ -24,13 +24,14 @@ The simulator shows a condensed version of this page as the **airport briefing**
 | Taxiway names L1 / L3, the closed parts (X on the chart) and the former runway | Aerodrome chart (as above); what OSM does not have - G along the east side, the G links into the 24 end and to runway 14/32 at the glide path antenna, E south of runway 06/24, the former runway (80 m wide) with the links around it, the stub west of D and the turning pad at A - is digitised by hand from the chart, georeferenced on the four runway ends (approximate, about 5 m) |
 | Frequencies, SIDs, runway use, stands | VATSIM Germany Sylt SOP (facts only; a simulation resource, not an official source); frequencies checked against the VATSIM Germany station data and vATIS profile, the SIDs and their initial climb (4000 ft) against the VATSIM Germany vSID configuration and the AIP SID charts (2026-10-21) |
 | Magnetic variation | NOAA World Magnetic Model (October 2026); the AIP gives 3.5° E (2023.11) + 0.2° per year |
+| VFR reporting points, routes and their use per runway | Sylt Airport pilot information ([flughafen-sylt.de, "An- und Abflug"](https://www.flughafen-sylt.de/piloten/an-und-abflug), 2026; facts only): the points NOVEMBER, HOTEL, WHISKEY, LIMA, SIERRA 1, SIERRA 2, ECHO, which route is used with which runway, the noise rules. The **positions are estimated** from the routes and the rules (1 NM off the coasts, away from the villages) - the VFR chart was not digitised. The circuits are estimated too (the airport publishes none) |
 
 **Simplified or not modelled:**
 
 - runway 06/24 is not used for take-offs and landings and not as a taxiway; departures 32 cross it near the 06 end between D2 and A2 (D meets it about 190 m, A about 130 m from threshold 06; the simulator joins both at one runway point). D2 and A2 are simulator names,
 - business jets below 19 m wingspan reach Apron 2 via the grass taxiway I (AIP: 2 t; per the VATSIM SOP real jets taxi on runway 06/24 to M / P) - larger ones park on **Apron 3** as the AIP requires (general aviation from 15 t or 19 m wingspan),
 - the positions G1-G4 (Apron 2) and N1-N3 (Apron 3) are simulator stands (the aprons have no published stands); stands 01-03 on Apron 1 follow the apron markings approximately,
-- light aircraft are not simulated: taxiway B (5.7 t; intersection take-off 32 from B 1826 m), I (2 t, grass), Apron 4 (5.7 t), the lanes of Apron 2 west and the track to the glider site are limited accordingly,
+- light aircraft: only the VFR traffic (option) - it parks on Apron 4 (5.7 t) at the simulator positions A4/1-A4/4 and taxis via L and L3; taxiway B (5.7 t; intersection take-off 32 from B 1826 m), I (2 t, grass), the lanes of Apron 2 west and the track to the glider site are limited to light aircraft but not used,
 - the paved area at the 14 end between D, L and F and the links at the 06 end between D, M, P and A lie inside the runway strips: they are drawn, but taxi routes use the holding points,
 - in reality Bremen Radar gives the IFR clearances; in the simulator (as on VATSIM) Sylt Tower does,
 - the ATIS is called `Sylt Information` (VATSIM); the AIP call sign is `SYLT ATIS`,
@@ -80,6 +81,7 @@ All taxiways of the aerodrome chart (AIP AD 2.8: 15 m wide, C 12 m; I grass):
 | 01-03 | Apron 1 at the terminal, airliners up to code C, taxi in and out along D |
 | G1-G4 | Apron 2, business jets below 19 m wingspan, taxi in and out along P |
 | N1-N3 | Apron 3 (hangar 74), business jets from 19 m (up to 32 m), in from L1, out onto L3 |
+| A4/1-A4/4 (`apron 4`) | Apron 4 (hangar 28; 5.7 t), the light aircraft of the VFR traffic: four simulator positions 25 m apart north of the apron lane (estimated; the apron has no published positions), reached from L via L3. On the radio `taxi to apron 4`; lists and tags show `A4` |
 
 ## Procedures
 
@@ -92,3 +94,22 @@ All taxiways of the aerodrome chart (AIP AD 2.8: 15 m wide, C 12 m; I grass):
 ## Traffic
 
 Lufthansa (Frankfurt, Munich), Lufthansa CityLine, Eurowings, Swiss (summer) and a large share of business jets; shares are estimates.
+
+## VFR flights
+
+With the option *VFR flights* (see [simulation](../simulation.md#vfr-flights)) light aircraft fly VFR at Sylt (`vfr` in `edxw.ts`, 4 flights per hour at the density *medium*). The control zone (Class D) has five routes in and out, flown at not above **2000 ft**; which of them are ways in and which ways out depends on the runway in use (Sylt Airport pilot information). Runway 06/24 (which VFR traffic also uses in reality) is not modelled.
+
+| Point | Spoken | Where (estimated) | Runway 14 | Runway 32 |
+| ----- | ------ | ----------------- | --------- | --------- |
+| N | NOVEMBER | North Sea off Kampen (west coast, north) | in | out |
+| H - W | HOTEL - WHISKEY | North Sea off Rantum (south) - off Westerland | in (HOTEL, WHISKEY) | out (WHISKEY, HOTEL) |
+| L | LIMA | Wadden Sea north-east of the island (towards List) | out | in |
+| S1 - S2 | SIERRA 1 - SIERRA 2 | Wadden Sea south of Morsum - south of Keitum | out (SIERRA 2, SIERRA 1) | in (SIERRA 1, SIERRA 2) |
+| E | ECHO | Hindenburgdamm (the causeway to the mainland) | - | in |
+
+- **Routes with two points**: arrivals fly from the outer point (HOTEL, SIERRA 1) on to the inner one (WHISKEY, SIERRA 2) before they join; departures fly over the inner point to the outer one. Say both points in the order flown (`enter control zone via hotel, whiskey, report whiskey`; `leave control zone via whiskey, hotel`); the scope joins them with a dotted line.
+- **Departures 32** keep the runway heading until the west coast is crossed (about **2 NM** from the airport, `climbOutNm`), then turn towards WHISKEY or NOVEMBER (pilot information).
+- **Circuit**: the airport publishes none ("no fixed circuits at aerodromes with a control zone"). The simulator flies it **north-east of the runway** - left-hand for 14, right-hand for 32 - away from Westerland and the Nordseeklinik, at **1000 ft**. Arrivals for 14 from WHISKEY or NOVEMBER are best brought in straight over the sea (`make straight-in runway 14`): the pilot information asks for the turn onto final 14 over the North Sea. The control zone is modelled as a circle of **5 NM**. All estimates.
+- **Noise rules** of the pilot information (not enforced by the simulator): 1 NM off the coasts (bathing beaches) and away from the villages and tourist areas; arrivals 32 via ECHO cross Keitum high on final.
+- **Parking**: Apron 4 (`taxi to apron 4`), see the stands above. You are Tower and Ground in one: after landing 14 (vacating at A) the way to Apron 4 crosses runway 06/24 at A2 and runway 14/32 at its 14 end (D to L); after landing 32 (vacating at C or D) it crosses runway 14/32 at its 14 end.
+- **Airfields** the flights come from and go to: Wyk auf Föhr (EDXY), Helgoland (EDXH), Heide-Büsum (EDXB), St. Peter-Ording (EDXO), Husum (EDXJ), Flensburg (EDXF), Sønderborg (EKSB), Esbjerg (EKEB), Kiel (EDHK), Uetersen (EDHE). Departures leave via the exit point towards their airfield, arrivals come via the entry point towards it.

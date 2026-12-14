@@ -89,7 +89,7 @@ Click **Scenario builder...** next to the Scenario field in the Connect dialog:
 | Winter morning  | medium, departure rush, start 06:30 local, de-icing         | Every departure via a de-icing pad: pad allocation, two taxi clearances per departure |
 | Fog             | medium, start 07:00 local, fog                              | Low visibility procedures: CAT II/III holding points, wider gaps, slow taxiing |
 | Thunderstorm    | medium, thunderstorm at 12 min                              | Gusts, a tailwind shift, windshear go-arounds, a departure stop |
-| Sunday at the airfield | light to medium, start 14:00 local, many VFR flights (`V3`) | Light aircraft between the airliners: circuits with touch-and-go, stop-and-go and low approaches, traffic information, wake turbulence cautions. Offered only where the airport has VFR data (Stuttgart, Jackson Hole) |
+| Sunday at the airfield | light to medium, start 14:00 local, many VFR flights (`V3`) | Light aircraft between the airliners: circuits with touch-and-go, stop-and-go and low approaches, traffic information, wake turbulence cautions. Offered only where the airport has VFR data (Stuttgart, Sylt, Jackson Hole) |
 | Full shift      | heavy, more heavies, random events; medical arrival at 12, wind shift at 35 | Everything at once                                   |
 
 Each preset gets a new random seed; press **New seed** for another variant.
@@ -136,7 +136,7 @@ With **traffic by time of day** (`D`) the departure and arrival rates follow the
 
 ## VFR flights
 
-With `V` light aircraft fly VFR - arrivals and departures via the reporting points, circuit training with touch-and-goes (now and then a stop-and-go or a low approach), local flights - between 07:00 and 20:00 local time, at the airports with VFR data (Stuttgart, Jackson Hole; elsewhere the token changes nothing). `V1` gives half as many (*Few*), `V3` twice as many (*Many*). A code **without** `V` has no VFR flights, whatever the option in the Connect dialog says, so a code shared before VFR flights existed still gives the same traffic. The VFR flights have their own random numbers: the IFR traffic of a code is the same with and without `V`. See [VFR flights](simulation.md#vfr-flights).
+With `V` light aircraft fly VFR - arrivals and departures via the reporting points, circuit training with touch-and-goes (now and then a stop-and-go or a low approach), local flights - between 07:00 and 20:00 local time, at the airports with VFR data (Stuttgart, Sylt, Jackson Hole; elsewhere the token changes nothing). `V1` gives half as many (*Few*), `V3` twice as many (*Many*). A code **without** `V` has no VFR flights, whatever the option in the Connect dialog says, so a code shared before VFR flights existed still gives the same traffic. The VFR flights have their own random numbers: the IFR traffic of a code is the same with and without `V`. See [VFR flights](simulation.md#vfr-flights).
 
 ## Closed taxiways
 

@@ -30,6 +30,18 @@ describe('VFR phraseology (ICAO)', () => {
     expect(cmds('DEABC enter control zone, not above altitude two thousand five hundred feet')).toEqual([{ type: 'vfrEnter', notAboveFt: 2500 }]);
   });
 
+  it('reads a route with an inner point (Sylt: HOTEL - WHISKEY, SIERRA 1 - SIERRA 2)', () => {
+    const SYLT: ParserContext = { ...ICAO, taxiways: new Set(['A', 'B', 'C', 'D', 'L', 'L3']), vfrPoints: new Set(['N', 'H', 'W', 'L', 'S1', 'S2', 'E']) };
+    expect(cmds('DEABC enter control zone via hotel, whiskey, not above 2000 feet', SYLT)).toEqual([{ type: 'vfrEnter', point: 'H', via: 'W', notAboveFt: 2000 }]);
+    expect(cmds('DEABC enter control zone via sierra 1 and sierra 2', SYLT)).toEqual([{ type: 'vfrEnter', point: 'S1', via: 'S2' }]);
+    // Leaving, the exit point comes last.
+    expect(cmds('DEABC leave control zone via whiskey, hotel', SYLT)).toEqual([{ type: 'vfrLeave', point: 'H', via: 'W' }]);
+    expect(cmds('DEABC leave control zone via november', SYLT)).toEqual([{ type: 'vfrLeave', point: 'N' }]);
+    expect(cmds('DEABC report whiskey', SYLT)).toEqual([{ type: 'vfrReport', what: 'point', point: 'W' }]);
+    expect(formatCommand({ type: 'vfrEnter', point: 'H', via: 'W', notAboveFt: 2000 })).toBe('enter control zone via HOTEL, WHISKEY, not above 2000 feet');
+    expect(formatCommand({ type: 'vfrLeave', point: 'S1', via: 'S2' })).toBe('leave control zone via SIERRA 2, SIERRA 1');
+  });
+
   it('reads joining the circuit and straight-in', () => {
     expect(cmds('DEABC join left downwind runway 25')).toEqual([{ type: 'vfrJoin', leg: 'downwind', side: 'left', runway: '25' }]);
     expect(cmds('DEABC join right-hand downwind runway 07')).toEqual([{ type: 'vfrJoin', leg: 'downwind', side: 'right', runway: '07' }]);

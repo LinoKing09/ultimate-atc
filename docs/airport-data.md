@@ -272,8 +272,17 @@ vfr: {
 }
 ```
 
-- `points`: Germany - the compulsory reporting points of the control zone (a letter, said with the spelling alphabet: `S` = SIERRA), at the landmark named in the DVO LuftVO; FAA airports have no published points - use the directions the flights come from (`NORTH`, `SOUTH`, `WEST`) at about the distance of their first call. `use`: `entry`, `exit` or both (default); `runways`: only while one of these runway ends is in use; `approximate: true` where the position is estimated. Never invent designators: if the chart has none, use directions.
+- `points`: Germany - the compulsory reporting points of the control zone (a letter, said with the spelling alphabet: `S` = SIERRA; with a digit `S1` = SIERRA 1), at the landmark named in the DVO LuftVO or the airport's VFR information; FAA airports have no published points - use the directions the flights come from (`NORTH`, `SOUTH`, `WEST`) at about the distance of their first call. `use`: `entry`, `exit` or both (default); `runways`: only while one of these runway ends is in use; `useByRunway`: the use per runway end where it changes with the runway (replaces `use` and `runways`; a runway end not listed - the point is not used then); `approximate: true` where the position is estimated. Never invent designators: if the chart has none, use directions.
+- Routes with an **inner point** (two points in a row, Sylt: HOTEL - WHISKEY): the outer point (the edge of the zone) gets `via: 'W'`, the inner one `use: 'via'` - it is never a way in or out of its own. Arrivals fly from the outer point to the inner one before they join, departures over the inner one to the outer one.
+
+```ts
+{ name: 'H', pos: { lat: 54.835, lon: 8.255 }, useByRunway: { '14': 'entry', '32': 'exit' }, via: 'W', approximate: true },
+{ name: 'W', pos: { lat: 54.915, lon: 8.26 }, use: 'via', approximate: true },
+```
+
 - `circuits`: per runway end the standard side of the traffic circuit first, then the side the controller may give.
+- `climbOutNm` (optional): departures from these runway ends keep the runway heading until this far from the reference point before they turn towards their route (Sylt `{ '32': 2 }`: until the west coast is crossed); default they turn at 500 ft above the field.
+- Only the runway ends with runway operations (`runwayOps`) need a way in, a way out and a circuit (Sylt: 06/24 is not used).
 - The airport needs general aviation positions (`use: 'ga'`, see [areas without numbered positions](#stands)) for the departures and arrivals, and the `airfields` in `data/destinations.ts`.
 - Mark the sources and estimates in `source`, the `dataNotice` and `docs/airports/<ICAO>.md`.
 

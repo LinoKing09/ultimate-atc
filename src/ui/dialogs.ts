@@ -303,7 +303,7 @@ export function showLogin(airports: AirportData[], settings: Settings, initialSc
           h('label', { title: 'Off unless chosen: the density is that of the busy hours, and the traffic follows the clock at the airport (local time) - the morning wave of departures, the evening wave of arrivals, quiet hours, little or nothing at night (a cargo hub busy at night)' }, dailyBox, ' by time of day (waves, quiet hours, night)'),
           h('label', {
             text: 'VFR flights',
-            title: 'Normal unless chosen: light aircraft fly VFR between 07:00 and 20:00 local time at airports with VFR data (Stuttgart, Jackson Hole) - arrivals and departures via the reporting points, circuits with touch-and-go, stop-and-go and low approaches, local flights. Few: half as many, Many: twice as many',
+            title: 'Normal unless chosen: light aircraft fly VFR between 07:00 and 20:00 local time at airports with VFR data (Stuttgart, Sylt, Jackson Hole) - arrivals and departures via the reporting points, circuits with touch-and-go, stop-and-go and low approaches, local flights. Few: half as many, Many: twice as many',
           }),
           vfrChoicePicker.el,
           h('label', { text: 'Special events' }),
@@ -519,10 +519,11 @@ const RADAR_REFERENCE: [string, string][] = [
   ['contact Langen Radar 131.300 / 125.200', 'Departure to its Center sector (BAD / DKB) before it leaves your airspace (30 NM).'],
 ];
 
-/** VFR flights (Tower; airports with VFR data: Stuttgart). */
+/** VFR flights (Tower; airports with VFR data: Stuttgart, Sylt). */
 const VFR_REFERENCE: [string, string][] = [
   ['enter control zone via sierra, not above 3000 feet, report sierra', 'Entry clearance for a VFR arrival that calls outside the zone ("... 3 minutes before SIERRA, 2500 feet, information Q, request to enter control zone for landing"). Without it the aircraft orbits before the point. Reporting points are the diamonds on the scope (zoom out).'],
-  ['join left downwind runway 25 [, report downwind]', 'How to join the circuit: downwind, base ("join right base runway 25") or "make straight-in runway 25". Also the answer to its report at the point. Stuttgart: circuits south of the runway (dashed on the scope).'],
+  ['enter control zone via hotel, whiskey, report whiskey', 'Sylt: routes with two points (HOTEL - WHISKEY, SIERRA 1 - SIERRA 2) - name both in the order flown; out "leave control zone via whiskey, hotel". Which points are ways in and out depends on the runway (14: in NOVEMBER, HOTEL; out LIMA, SIERRA; 32: in LIMA, SIERRA, ECHO; out NOVEMBER, HOTEL). The dotted line on the scope joins the two points.'],
+  ['join left downwind runway 25 [, report downwind]', 'How to join the circuit: downwind, base ("join right base runway 25") or "make straight-in runway 25". Also the answer to its report at the point. Stuttgart: circuits south of the runway, Sylt north-east of it (dashed on the scope).'],
   ['report downwind / report base / report final / report echo', 'A position report. On the downwind every flight reports by itself with its intention ("for full stop landing", "for touch and go", "for stop and go", "for low approach").'],
   ['cleared touch and go runway 25 / cleared for the option', 'Circuit training: land and take off again without stopping (+3 points). "runway 25, cleared to land" makes it a full stop landing. The option leaves it to the crew.'],
   ['cleared stop and go runway 25 / cleared low approach runway 25', 'Stop-and-go: land, stop on the runway, take off again. Low approach: down to about 50 ft over the threshold and climb away without touching down (+3 points each).'],
@@ -534,7 +535,7 @@ const VFR_REFERENCE: [string, string][] = [
   ['make one orbit right / make right-hand circuits', 'A 360-degree turn for spacing / the other circuit side.'],
   ['leave control zone via whiskey', 'Departures: the exit point (they call "ready for departure, via WHISKEY"; circuit flights: "for circuits").'],
   ['squawk VFR, frequency change approved', 'At the edge of the zone the departure asks for the frequency change: release it with the VFR code (7000; +5 points).'],
-  ['contact ground', 'After landing ("runway vacated"): Ground taxies it to the general aviation apron (Stuttgart GA2).'],
+  ['contact ground', 'After landing ("runway vacated"): Ground taxies it to the general aviation apron (Stuttgart GA2; at Sylt you are Ground too: "taxi to apron 4").'],
 ];
 
 /** FAA VFR forms (Jackson Hole). */

@@ -35,7 +35,7 @@ import { offered } from '../core/radar';
 import { shownRequest, styledStatus } from './labels';
 import { vehicleTel, type Vehicle } from '../core/vehicles';
 import { PopupMenu, type MenuItem } from './menu';
-import { circuitSides, intentionWords, pointWord, usablePoints, vfrDataOf, type VfrIntention } from '../core/vfr';
+import { circuitSides, intentionWords, pointWord, routeWords, usablePoints, vfrDataOf, viaPoint, type VfrIntention } from '../core/vfr';
 import { nearbyTraffic, trafficInfoAbout } from '../core/trafficInfo';
 import { wakeLead, wakeLeadWords } from '../core/wakeCaution';
 import { Scope, type TagItem } from './scope';
@@ -2506,11 +2506,16 @@ export class App {
           label: 'Enter control zone via',
           hint: v.entryCleared ? 'cleared' : ac.request === 'vfrEntry' ? `requested ${pointWord(v.point)}` : undefined,
           disabled: v.stage !== 'inbound',
+          // A route with an inner point is named whole ("via HOTEL, WHISKEY"), the report is at its inner point.
           submenu: () =>
-            points.flatMap((p) => [
-              { label: `${pointWord(p.name)}, not above ${data.maxAltitudeFt} feet`, action: () => this.say(ac, `enter control zone via ${pointWord(p.name)}, not above ${data.maxAltitudeFt} feet`) },
-              { label: `${pointWord(p.name)}, ..., report ${pointWord(p.name)}`, action: () => this.say(ac, `enter control zone via ${pointWord(p.name)}, not above ${data.maxAltitudeFt} feet, report ${pointWord(p.name)}`) },
-            ]),
+            points.flatMap((p) => {
+              const route = routeWords(sim, p.name, false);
+              const last = pointWord(viaPoint(sim, p.name)?.name ?? p.name);
+              return [
+                { label: `${route}, not above ${data.maxAltitudeFt} feet`, action: () => this.say(ac, `enter control zone via ${route}, not above ${data.maxAltitudeFt} feet`) },
+                { label: `${route}, ..., report ${last}`, action: () => this.say(ac, `enter control zone via ${route}, not above ${data.maxAltitudeFt} feet, report ${last}`) },
+              ];
+            }),
         });
       }
       items.push({
@@ -2530,7 +2535,7 @@ export class App {
           { label: sim.faa ? 'Midfield downwind' : 'Downwind', action: () => this.say(ac, sim.faa ? `report midfield ${v.side} downwind` : 'report downwind') },
           { label: 'Base', action: () => this.say(ac, 'report base') },
           { label: 'Final', action: () => this.say(ac, 'report final') },
-          ...(v.stage === 'inbound' ? [{ label: word(v.point), action: () => this.say(ac, `report ${word(v.point)}`) }] : []),
+          ...(v.stage === 'inbound' ? [v.point, ...(sim.faa ? [] : [viaPoint(sim, v.point)?.name ?? ''])].filter((n) => n).map((n) => ({ label: word(n), action: () => this.say(ac, `report ${word(n)}`) })) : []),
         ],
       });
     }
@@ -2580,7 +2585,7 @@ export class App {
     });
     if (v.kind !== 'circuits' && v.stage === 'outbound') {
       const exits = usablePoints(sim, 'exit');
-      if (!sim.faa && exits.length) items.push({ label: 'Leave control zone via', submenu: () => exits.map((p) => ({ label: pointWord(p.name), hint: p.name === v.point ? 'flight plan' : undefined, action: () => this.say(ac, `leave control zone via ${pointWord(p.name)}`) })) });
+      if (!sim.faa && exits.length) items.push({ label: 'Leave control zone via', submenu: () => exits.map((p) => ({ label: routeWords(sim, p.name, true), hint: p.name === v.point ? 'flight plan' : undefined, action: () => this.say(ac, `leave control zone via ${routeWords(sim, p.name, true)}`) })) });
       items.push({ label: 'Frequency change approved', hint: ac.request === 'vfrLeave' ? 'requested' : undefined, action: () => this.say(ac, 'squawk VFR, frequency change approved') });
     }
     items.push({ label: 'Go around', disabled: v.stage !== 'circuit' || (v.leg !== 'final' && v.leg !== 'base'), action: () => this.say(ac, 'go around') });

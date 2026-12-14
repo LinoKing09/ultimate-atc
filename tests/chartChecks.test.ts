@@ -25,7 +25,6 @@ const EXPLAINED: Record<string, Record<string, string>> = {
   },
   EDXW: {
     '?.14': 'the track to the glider site east of the 32 end',
-    '?.30': 'the lane on Apron 4',
   },
   EDDW: {
     'M.4': 'M ends at runway 23 (light aircraft, take-off only; drawn, not used)',

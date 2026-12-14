@@ -795,8 +795,9 @@ export class Scope {
   }
 
   /**
-   * VFR (with VFR flights on): the reporting points of the control zone (a diamond with the name as it is said) and
-   * the standard traffic circuit of the runway in use (dashed).
+   * VFR (with VFR flights on): the reporting points of the control zone (a diamond with the name as it is said), the
+   * routes between an outer point and its inner point (dotted) and the standard traffic circuit of the runway in use
+   * (dashed).
    */
   private drawVfr(): void {
     const sim = this.sim;
@@ -819,6 +820,18 @@ export class Scope {
       ctx.closePath();
       ctx.stroke();
       ctx.fillText(sim.faa ? p.name : pointWord(p.name), s.x + 8, s.y);
+    }
+    // Routes with an inner point (Sylt HOTEL - WHISKEY): dotted between the two.
+    ctx.setLineDash([1, 4]);
+    for (const p of data.points) {
+      const via = p.via ? data.points.find((q) => q.name === p.via) : undefined;
+      if (!via) continue;
+      const a = this.toScreen(pointPos(sim, p));
+      const b = this.toScreen(pointPos(sim, via));
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
     }
     ctx.setLineDash([4, 6]);
     for (const end of sim.airport.runwayEnds.values()) {

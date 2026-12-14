@@ -66,6 +66,7 @@ Measured on 2026-10-08 with the same benchmark for every version (older versions
 | 1.8.0 (2026-11-04) | 10.8 | 6.5 | 0 | 0 | 0 | 9.8 | 5.2 s |
 | 1.9.0 (2026-11-11) | 10.8 | 6.5 | 0 | 0 | 0 | 9.8 | 4.4 s |
 | **2.0.0** (2026-11-20) | 10.8 | 6.5 | 0 | 0 | 0 | 9.8 | 4.3 s |
+| 2.1.0 (2026-12-14) | 13.3 | 7.7 | 0 | 0 | 0 | 8.3 | 2.9 s |
 
 **Since 0.1** (0.5.0 compared with 0.1.0): 2.6 times as many departures, 1.9 times as many arrivals per hour, no more collisions (11 → 0) and go-arounds (53 → 2) in 20 hours, 44 % fewer deadlock calls. In 0.5.0 the real Stuttgart traffic mix replaced the generic one (more Eurowings and Turkish traffic, fewer small regional jets), which shifts the departure and arrival numbers slightly; the benchmark sessions are otherwise identical. v0.4.0 introduced the crossing-priority rule, which made the simulation about 7 times slower; caching the sampled paths brought it back to 3.7 s per simulated hour (less than 1 % of a CPU core at 1x).
 
@@ -117,6 +118,8 @@ The second part of 1.1.0 (Nuremberg, Memmingen, Sylt, runway backtracking; relea
 
 **2.0.0** (Approach / Departure complete: sequencing aid, tutorial, soak test with the radar; heavier heavy traffic with a busy start; gate holding by the AI Ground; crews that ask for a crossing again and drop a stale "blocked" request; chart checks): the Ground results are identical to 1.9.0 (10.8 / 6.5 per hour, 9.8 deadlock calls per hour; 4.3 s computing time per simulated hour) - the benchmark runs at medium traffic, where neither the new heavy rates nor gate holding (6 departures to a runway already on the way) come into play. Tower benchmark 12.9 / 11.4 instead of 12.6 / 11.8: the changes that reach these sessions are the gate holding of the AI Ground and the crews that ask for a crossing again or call ready after a stale "blocked" request; which of them shifts the numbers was not measured separately. No collisions, incursions, go-arounds, separation losses or missed hand-offs.
 
+**2.1.0** (VFR flights at Stuttgart, Sylt and Jackson Hole, new special events, crew mistakes and radio mishaps as options, traffic by time of day, a new landing roll): 13.3 instead of 10.8 departures and 7.7 instead of 6.5 arrivals per hour, 8.3 instead of 9.8 deadlock calls per hour; Tower benchmark 13.9 / 9.9 instead of 12.9 / 11.4. No collisions, incursions, go-arounds, separation losses or missed hand-offs. The benchmark sessions have no VFR flights, special events, crew mistakes or radio mishaps (all off unless chosen). To find the cause, the benchmark was run on nine commits of this release cycle (the 2.0.0 release gives 10.8 / 6.5 again, so the start time of the sessions does not matter). The gain comes from the **landing roll**: aircraft now touch down at their ground speed instead of their airspeed (12.3 / 7.1) and roll straight to their exit without detours (13.6 / 7.5), so they leave the runway sooner and the automatic controller finds more gaps for departures. The A-CDM sequence per runway and the other ground changes leave the Ground results at 10.8 / 6.3. On the Tower benchmark the same two commits bring the departures to 13.6 per hour and the arrivals handed to Ground down to 10.3 per hour; why fewer arrivals reach Ground was not analysed. The VFR flights and the later changes move the numbers only slightly (13.3-13.4 / 7.4-7.7). Soak test (2.1.0, every airport, runway direction and staffing, three seeds, with VFR flights, 204 h): no collisions, no aircraft stuck for good. The soak test counted one runway incursion: at Sylt, a crossing 2 NM ahead of a Cessna on a slow final. That led to the time-based incursion rule of this release.
+
 **1.8.0** (speech recognition of radio phrases, learning from corrections, `disregard`, MIC and pilot voice fixes): the simulation is unchanged, the Ground and Tower results are identical to 1.7.4 (10.8 / 6.5 and 12.6 / 11.8 per hour, no collisions, incursions, go-arounds or separation losses; 5.2 s computing time per simulated hour). How well the speech recogniser understands: see [Speech recognition](#speech-recognition).
 
 ### Tower benchmark (since 0.7)
@@ -148,6 +151,7 @@ The same 20 sessions with you as **Tower** (Ground and Delivery run by the simul
 | 1.8.0 (2026-11-04) | 12.6 | 11.8 | 0 | 0 | 0 | 0 | 0 |
 | 1.9.0 (2026-11-11) | 12.6 | 11.8 | 0 | 0 | 0 | 0 | 0 |
 | **2.0.0** (2026-11-20) | 12.9 | 11.4 | 0 | 0 | 0 | 0 | 0 |
+| 2.1.0 (2026-12-14) | 13.9 | 9.9 | 0 | 0 | 0 | 0 | 0 |
 
 Since the AI Ground hands departures over before the holding point, the scripted controller (which only clears aircraft that have reached the holding point) sees queues on its own frequency that the AI Ground no longer manages; departures dropped by about 1 per hour, arrivals rose slightly. In 0.8.0 the lane priority on the ground brings departures back to 11.2 per hour.
 
@@ -256,6 +260,11 @@ How many hours of traffic have been simulated while developing and testing the s
 | 2.0.0: release benchmark (Ground + Tower) | 40 h | measured: 1 full run of 2 x 20 h |
 | 2.0.0: test-suite runs and diagnostics (heavy traffic, runway capacity, dead ends) | ~690 h | estimate: about 14 runs of about 45 h, plus about 60 h of diagnostic sessions |
 | **Total up to 2.0.0** | **~14170 h** | of which about 6400 h exactly measured |
+| 2.1.0: soak tests of every airport (VFR flights, special events, ground fixes) | 2720 h | measured: 12 runs of 204 h, one of 272 h with many special events |
+| 2.1.0: soak runs of single airports and diagnostic runs (Stuttgart, Jackson Hole, Sylt, San Diego and others) | ~1300 h | measured from the run logs |
+| 2.1.0: release benchmark (Ground + Tower) and nine benchmark runs on earlier commits (what changed the numbers) | 400 h | measured: 10 runs of 2 x 20 h |
+| 2.1.0: test-suite runs | ~1200 h | estimate: about 30 runs of about 40 h |
+| **Total up to 2.1.0** | **~19790 h** | of which about 10820 h exactly measured |
 
 From now on each benchmark, soak test and test-suite run adds its measured hours here when results are recorded.
 

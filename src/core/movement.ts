@@ -13,6 +13,8 @@ const ACCEL = 0.6; // m/s^2 taxi acceleration
 const BRAKE = 1.0; // m/s^2 comfortable braking used to plan stops
 const MAX_DECEL = 2.5; // m/s^2 hardest braking
 const PUSH_SPEED = 1.3; // m/s (~2.5 kt)
+/** "Taxi slower": this share of the crew's normal pace. */
+const TAXI_SLOWER_FACTOR = 0.6;
 /** Taxiing past an aircraft parked on its stand: its centre is kept (span A + span B) * factor + margin away. */
 const PARKED_FACTOR = 0.3;
 const PARKED_MARGIN_M = 4;
@@ -51,7 +53,7 @@ export function updateMovement(sim: Simulation, ac: Aircraft, dt: number): void 
   } else {
     // Crews taxi at their own pace (taxiPace, ±15 %), which drifts a little along the way.
     const pace = paceOf(ac) * (1 + 0.05 * Math.sin(ac.s / 180 + paceOf(ac) * 40));
-    vTarget = (ac.type.taxiSpeedKt * pace + (ac.expedite ? 5 : 0)) * KT_TO_MS;
+    vTarget = (ac.type.taxiSpeedKt * pace + (ac.expedite ? 5 : 0)) * (ac.taxiSlower ? TAXI_SLOWER_FACTOR : 1) * KT_TO_MS;
     if (ac.speedLimit) vTarget = ac.speedLimit(ac.s);
     if (ac.category === 'tow') vTarget = Math.min(vTarget, TOW_SPEED_KT * KT_TO_MS);
     // Low visibility procedures: everybody taxis slowly.

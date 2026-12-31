@@ -118,6 +118,8 @@ export function requestLabel(ac: Aircraft): string {
       return 'C/I';
     case 'vectors':
       return 'HOLD';
+    case 'wind':
+      return 'WIND';
     case 'lower':
       return 'DES';
     case 'vfrEntry':

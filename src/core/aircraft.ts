@@ -6,7 +6,7 @@ import { KT_TO_MS, headingVector, normHeading, type Vec2 } from './geo';
 import type { Path } from './path';
 import type { StripMarks } from './strips';
 import type { RadarState } from './radar';
-import type { Command, TaxiDestination } from './phraseology/commands';
+import type { Command, HandoffWhen, TaxiDestination } from './phraseology/commands';
 import { telephonyCallsign } from './phraseology/speech';
 import type { VfrState } from './vfr';
 
@@ -85,6 +85,7 @@ export type PilotRequest =
   | 'tow' // tug driver asks to tow an aircraft from one stand to another
   | 'departure' // Tower: at the holding point, ready for departure
   | 'landing' // Tower: arrival on final, expects a landing clearance
+  | 'wind' // Tower: arrival on final asks for the current surface wind ("wind check")
   | 'vacated' // Tower: runway vacated (after landing or crossing), expects "contact ground"
   | 'radar' // Tower: departure airborne, expects "contact radar"
   | 'checkIn' // Radar: first call on your frequency, expects "identified" or an instruction
@@ -140,6 +141,15 @@ export interface Aircraft {
   pendingTaxi?: Extract<Command, { type: 'taxi' }>;
   /** The crew read back a wrong holding point (`said` instead of `correct`); not corrected, it taxis there. */
   taxiReadbackError?: { correct: string; said: string; runway?: string; at: number };
+  /** "Start-up at 1435": the time (simulation seconds) the crew was approved for. */
+  startupAt?: number;
+  /** The crew left "hold short of runway ..." out of its read-back (crewMistakes.ts). */
+  holdShortOmitted?: { runway: string; at: number };
+  /** The crew read back a wrong frequency; from `backAt` on it is back from it (it has left when `backAt` is set). */
+  frequencyError?: { station: StationType; correct: string; said: string; at: number; backAt?: number };
+  /** It has come back from a wrong frequency once (no second time); the one it tried, until it gets the right one. */
+  lostContact?: boolean;
+  triedFrequency?: { said: string; station: StationType };
   /** The crew will take a wrong turn on its next taxi route / has taken one onto `taxiway`. */
   wrongTurn?: { planned?: boolean; taxiway?: string };
   /**
@@ -213,8 +223,8 @@ export interface Aircraft {
   /** IFR clearance (Delivery). `cleared` = the crew has it and read it back. */
   cleared: boolean;
   clearance?: { sid?: string; climb?: string; squawk?: string };
-  /** A wrong readback the controller still has to catch (squawk digits swapped). */
-  readbackError?: { squawk: string; said: string };
+  /** A wrong readback of the IFR clearance the controller still has to catch: squawk digits swapped, a wrong level. */
+  readbackError?: { kind: 'squawk' | 'climb'; correct: string; said: string };
   /** The ATIS letter the crew has (listened to before the first call, or told by the controller). */
   atisHeard?: string;
   /** The crew reported an ATIS letter that is no longer current and nobody has told them the current one. */
@@ -301,6 +311,52 @@ export interface Aircraft {
   requestedExit?: string;
   /** Tower: "hold short of B" to a landing aircraft - after vacating it stops with its nose clear of this taxiway. */
   vacateHoldShort?: string;
+  /** Tower: "take first left" - the exit to take after landing, by its side of the runway and count. */
+  requestedExitSide?: { side?: 'left' | 'right'; nth: number };
+  /** Tower: "expedite vacating": the crew brakes for the first exit it can make and leaves the runway briskly. */
+  expediteVacating?: boolean;
+  /** Tower (United Kingdom): "land after the A320" - the landing aircraft ahead the crew keeps its own distance from. */
+  landAfter?: string;
+  /** Tower: "prepare for possible go-around" - the crew expects one (it counts as instructed, not as a surprise). */
+  goAroundExpected?: boolean;
+  /**
+   * Silent hand-off ("monitor Tower", "standby for Tower"): the crew listens on the new frequency since `since` and
+   * waits to be called.
+   */
+  monitoring?: { since: number };
+  /** "When vacated / airborne / ready, contact ...": the frequency change the crew makes by itself then. */
+  handoffWhen?: { when: HandoffWhen; station: StationType; frequency: string; mode?: 'monitor' | 'standbyFor' };
+  /**
+   * Ready for departure (core/readiness.ts): not before `until` (simulation time; 0 = ready), why not, and whether the
+   * crew has told the controller. Undefined until the crew first thinks about it (close to the holding point).
+   */
+  departurePrep?: { until: number; reason: string; reported?: boolean };
+  /** First time the departure moved under its own power (short taxi: the cabin may not be ready yet). */
+  taxiOutAt?: number;
+  /** When it parked on its stand (s). */
+  parkedAt?: number;
+  /** Parked arrival on its turn-around: when it will be ready for its next flight (turnaround.ts). */
+  turnaround?: { parkedAt: number; readyAt: number };
+  /** Departure: the flight this aircraft came in with (turn-around). */
+  inbound?: { callsign: string; from: string; parkedAt: number };
+  /** The station this aircraft has called with "heavy" or "super" after its callsign (first contact only, see pilot.ts). */
+  wakeSaidTo?: StationType;
+  /** Special event: the approach has passed the check for a go-around on the crew's own decision. */
+  crewGoAroundChecked?: boolean;
+  /** This arrival has gone around before (it is on another approach). */
+  goneAround?: boolean;
+  /** The crew has decided whether to ask for the wind on final. */
+  windAsked?: boolean;
+  /** "Expedite crossing": taxis faster until it is clear of the runway. */
+  expediteCrossing?: 'cleared' | 'crossing';
+  /** "Be ready for immediate departure": the crew rolls without delay once cleared for take-off. */
+  readyImmediate?: boolean;
+  /** "Report airborne": the crew reports it once after take-off. */
+  reportAirborne?: boolean;
+  /** Ground: "taxi slower". */
+  taxiSlower?: boolean;
+  /** Ground: "follow the A320 ahead": the aircraft in front on the way. */
+  following?: string;
   /** Tower: after a runway crossing on Tower frequency, the aircraft reports vacated. */
   crossingWithTower?: 'cleared' | 'crossing';
   /** Tower: first contact on final made / short-final call made. */
@@ -391,6 +447,11 @@ export function createAircraft(init: {
 
 export function telephony(ac: Aircraft): string {
   return telephonyCallsign(ac.callsign);
+}
+
+/** The word a heavy or super aircraft adds to its callsign (wake turbulence categories H and J), else ''. */
+export function wakeWord(ac: Aircraft): string {
+  return ac.type.wake === 'J' ? 'super' : ac.type.wake === 'H' ? 'heavy' : '';
 }
 
 export function groundSpeedKt(ac: Aircraft): number {

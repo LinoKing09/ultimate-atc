@@ -14,7 +14,8 @@ import { recognitionPhrases, sessionVocabulary, snapToVocabulary, vocabularyScor
 import { catcAlert, headOnPartner, resolveOptions, routeHeadOn } from '../core/conflicts';
 import { allocateSquawk, clearanceSquawk, CTOT_EARLY_S, departureFrequency, hhmm, initialClimb, offBlockDue, sidsForDestination, slotName, suggestedSid, type FlightPlanChange } from '../core/delivery';
 import { formatClearanceClimb, formatDepartureRoute } from '../core/phraseology/format';
-import { previewTaxi } from '../core/pilot';
+import { landAfterUsable, previewTaxi } from '../core/pilot';
+import { followTraffic } from '../core/follow';
 import type { SystemId } from '../core/systems';
 import { needsDeicing, padUser } from '../core/deicing';
 import { destinationName } from '../data/destinations';
@@ -1187,6 +1188,7 @@ export class App {
               { text: 'LAND', re: /^Cleared to land/ },
               { text: 'G/A', re: /^Go around/ },
               { text: 'VAC', re: /^Vacate via/ },
+              { text: 'WIND', re: /^Wind / },
               { text: 'GND', re: /^Contact Ground/ },
               { text: 'RDR', re: /^Contact (?!Ground)/ },
             ];
@@ -1221,7 +1223,8 @@ export class App {
     const it = spec.re ? items.find((i) => !i.divider && spec.re!.test(i.label)) : undefined;
     if (!it || it.disabled || spec.off) return { text: spec.text, kind: 'off', title: it?.label };
     if (spec.phrase) return { text: spec.text, kind: 'phrase', phrase: spec.phrase, title: it.label };
-    if (it.submenu) return { text: spec.text, kind: 'menu', title: it.label, items: it.submenu };
+    // An entry with an action of its own and variants of it in its sub-menu: the action (the variants are under MENU).
+    if (it.submenu && !it.action) return { text: spec.text, kind: 'menu', title: it.label, items: it.submenu };
     if (!it.action) return { text: spec.text, kind: 'off', title: it.label };
     const phrase = this.phraseOf(it.action);
     return phrase ? { text: spec.text, kind: 'phrase', phrase, title: it.label } : { text: spec.text, kind: 'action', action: it.action, title: it.label };
@@ -1664,11 +1667,19 @@ export class App {
       info('Flight plan', `${fp.sid ? `${fp.sid} ` : ''}${fp.route} FL${fp.cruiseFl}`),
       info('Runway / squawk', `${fp.runway ?? '-'} / ${fp.squawk}`),
       info('Stand', ac.stand ?? (ac.assignedStand ? `(${ac.assignedStand})` : '-')),
+      ...(this.turnaroundText(ac) ? [info('Turn-around', this.turnaroundText(ac))] : []),
       info('Frequency', ac.frequency),
     ];
     if (ac.emergency) items.push(info('EMERGENCY', ac.emergency === 'birdStrike' ? 'PAN PAN - returning after a bird strike' : 'PAN PAN - medical'));
     items.push({ divider: true, label: '' }, { label: this.realistic ? 'Strip' : 'Aircraft menu', submenu: () => (this.realistic ? this.stripItems(ac) : this.menuItems(ac)) });
     return items;
+  }
+
+  /** The turn-around of an aircraft: how it came in and when it parked, or (still on the ground) when its next flight is ready. */
+  private turnaroundText(ac: Aircraft): string {
+    if (ac.inbound) return `in as ${ac.inbound.callsign} from ${ac.inbound.from}, parked ${hhmm(this.sim, ac.inbound.parkedAt)}`;
+    if (ac.turnaround) return `parked ${hhmm(this.sim, ac.turnaround.parkedAt)}, next flight about ${hhmm(this.sim, ac.turnaround.readyAt)}`;
+    return '';
   }
 
   // ------------------------------------------------------------------ aircraft menu
@@ -1745,6 +1756,7 @@ export class App {
         ro('Rules / type', `I  ${ac.type.icao}/${ac.type.wake}  ${ac.type.name}`),
         ro('From / to', `${fp.departure} - ${fp.destination}`),
         ...(dep && times ? [ro('Times', times)] : []),
+        ...(this.turnaroundText(ac) ? [ro('Turn-around', this.turnaroundText(ac))] : []),
         field('RFL', rfl, 'flight level'),
         field('Route', route),
         field('Alternate', altn),
@@ -2285,14 +2297,21 @@ export class App {
         disabled: !near.length,
         submenu: () => near.map((o) => ({ label: o.callsign, hint: `${Math.round(distance(o.pos, ac.pos))} m`, action: () => this.say(ac, `give way to ${o.callsign}`) })),
       });
-      if (ac.category === 'departure' && !ac.returnToStand) items.push(this.ableItem(ac));
+      const departure = ac.category === 'departure' && !ac.returnToStand;
+      if (departure) items.push(this.followItem(ac, near));
+      items.push(this.taxiSpeedItem(ac));
+      if (departure) items.push(this.ableItem(ac));
       if (ac.category === 'departure' && tower) {
+        const f = sim.frequencyFor(tower.type, ac);
+        const word = tower.type === 'APP' ? 'radar' : 'tower';
         items.push({ divider: true, label: '' });
-        items.push({
-          label: `Contact Tower ${sim.frequencyFor(tower.type, ac)}`,
-          disabled: !['taxi', 'holding'].includes(ac.phase),
-          action: () => this.say(ac, `contact tower ${sim.frequencyFor(tower.type, ac)}`),
-        });
+        if (departure) items.push(this.readyItem(ac));
+        items.push(
+          this.sayItem(ac, `Contact ${capitalize(word)} ${f}`, `contact ${word} ${f}`, [
+            [`Monitor ${capitalize(word)} ${f}`, `monitor ${word} ${f}`],
+            [`When ready, contact ${capitalize(word)} ${f}`, `when ready, contact ${word} ${f}`],
+          ], { disabled: !['taxi', 'holding'].includes(ac.phase) }),
+        );
       }
     }
     if (ac.phase === 'pushback') {
@@ -2307,12 +2326,76 @@ export class App {
         label: `Number ... for ${what}`,
         submenu: () => [1, 2, 3, 4, 5].map((n) => ({ label: `Number ${n}`, action: () => this.say(ac, `number ${n} for ${what}`) })),
       });
+      items.push({
+        label: 'Expect delay',
+        submenu: () => [5, 10, 15, 20].map((n) => ({ label: `${n} minutes due traffic`, action: () => this.say(ac, `expect ${n} minutes delay due traffic`) })),
+      });
       items.push({ label: 'Standby', action: () => this.say(ac, 'standby') });
     }
     if (ac.rejectedTakeoff) items.push({ label: 'Say reason', hint: 'rejected take-off', action: () => this.say(ac, 'say reason') });
-    items.push({ label: 'Say again', action: () => this.say(ac, 'say again') });
+    items.push(this.sayAgainItem(ac));
     items.push({ divider: true, label: '' }, center, resetTag);
     return items;
+  }
+
+  /** An entry that says `phrase`; its sub-menu has other ways to give the same instruction. */
+  private sayItem(ac: Aircraft, label: string, phrase: string, variants: [label: string, phrase: string][], opts: Pick<MenuItem, 'hint' | 'disabled'> = {}): MenuItem {
+    const action = () => this.say(ac, phrase);
+    return {
+      label,
+      ...opts,
+      action,
+      submenu: () => [{ label, action }, { divider: true, label: '' }, ...variants.map(([l, p]) => ({ label: l, action: () => this.say(ac, p) }))],
+    };
+  }
+
+  /** "Say again" - on the ground also "Read back hold short instructions" (left out of the read-back of a taxi clearance). */
+  private sayAgainItem(ac: Aircraft): MenuItem {
+    if (!ac.onGround || ac.phase === 'parked' || ac.frequency === this.sim.stationFor('delivery')) return { label: 'Say again', action: () => this.say(ac, 'say again') };
+    return this.sayItem(ac, 'Say again', 'say again', [['Read back hold short instructions', 'read back hold short instructions']]);
+  }
+
+  /** Ground: taxi behind other traffic, along its way ("follow the A320"; by callsign where the type would mean another one). */
+  private followItem(ac: Aircraft, near: Aircraft[]): MenuItem {
+    const sim = this.sim;
+    const leaders = near.filter((o) => o.category !== 'tow' && !!o.route && o.routeDestination && o.routeDestination.kind !== 'stand');
+    const ctx = { callsigns: sim.radioCallsigns, taxiways: sim.airport.taxiwayNames };
+    return {
+      label: 'Follow',
+      disabled: !leaders.length,
+      submenu: () =>
+        leaders.map((o) => {
+          const byType = `follow the ${o.type.icao}`;
+          const cmd = parseTransmission(byType, ctx).commands[0];
+          const clear = cmd?.type === 'follow' && followTraffic(sim, ac, (icao) => icao === o.type.icao) === o;
+          return { label: clear ? `The ${o.type.icao}` : o.callsign, hint: `${clear ? `${o.callsign}  ` : ''}${Math.round(distance(o.pos, ac.pos))} m`, action: () => this.say(ac, clear ? byType : `follow ${o.callsign}`) };
+        }),
+    };
+  }
+
+  private taxiSpeedItem(ac: Aircraft): MenuItem {
+    return {
+      label: 'Taxi speed',
+      hint: ac.expedite ? 'expediting' : ac.taxiSlower ? 'slower' : undefined,
+      submenu: () => [
+        { label: 'Expedite taxi', disabled: ac.expedite, action: () => this.say(ac, 'expedite taxi') },
+        { label: 'Taxi slower', disabled: ac.taxiSlower, action: () => this.say(ac, 'taxi slower') },
+        { label: 'Resume normal taxi speed', action: () => this.say(ac, 'resume normal taxi speed') },
+      ],
+    };
+  }
+
+  /** Is the crew ready for departure? (Some still have checks to do at the holding point.) */
+  private readyItem(ac: Aircraft): MenuItem {
+    return {
+      label: 'Ready for departure?',
+      hint: ac.departurePrep?.reported ? 'not ready yet' : undefined,
+      submenu: () => [
+        { label: 'Are you ready for departure?', action: () => this.say(ac, 'are you ready for departure') },
+        { label: 'Are you ready for immediate departure?', action: () => this.say(ac, 'are you ready for immediate departure') },
+        { label: 'Report when ready', action: () => this.say(ac, 'report when ready for departure') },
+      ],
+    };
   }
 
   /** "wind 250 degrees 8 knots" - the wind is given with take-off and landing clearances. */
@@ -2358,7 +2441,13 @@ export class App {
         const other = svfrInZone(sim, ac);
         items.push({ label: 'Special VFR approved', disabled: !!ac.vfr.svfrCleared, hint: ac.vfr.svfrCleared ? 'approved' : other ? `${other.callsign} special VFR in the zone!` : 'requested', action: () => this.say(ac, 'special VFR approved') });
       }
-      items.push({ label: `Line up and wait runway ${rwy}`, disabled: ac.phase === 'lineup' || !!ac.lineUpCleared, hint: busy ? 'runway occupied' : undefined, action: () => this.say(ac, `line up and wait runway ${rwy}`) });
+      if (ac.phase !== 'lineup' && !ac.lineUpCleared && !ac.takeoffCleared) items.push(this.readyItem(ac));
+      items.push(
+        this.sayItem(ac, `Line up and wait runway ${rwy}`, `line up and wait runway ${rwy}`, [['..., be ready for immediate departure', `line up and wait runway ${rwy}, be ready for immediate departure`]], {
+          disabled: ac.phase === 'lineup' || !!ac.lineUpCleared,
+          hint: busy ? 'runway occupied' : undefined,
+        }),
+      );
       // Backtrack: along the runway to its end, turn around there, full-length departure.
       const hpName = ac.stoppedAt?.holdingPoint ?? (ac.routeDestination?.kind === 'holdingPoint' ? ac.routeDestination.name : undefined);
       if (ac.phase !== 'lineup' && hpName && sim.tower.canBacktrackFrom(hpName, ac)) {
@@ -2385,13 +2474,24 @@ export class App {
         disabled: (ac.phase === 'taxi' && ac.routeDestination?.kind !== 'holdingPoint') || !!ac.takeoffCleared,
         action: () => this.say(ac, `${this.windPhrase()}, runway ${rwy}, cleared for take-off`),
       });
-      items.push({
-        label: `Cleared for immediate take-off`,
-        hint: slotOpens !== undefined ? `${slotName(sim)}: not before ${hhmm(sim, slotOpens)}!` : undefined,
-        disabled: (ac.phase === 'taxi' && ac.routeDestination?.kind !== 'holdingPoint') || !!ac.takeoffCleared,
-        action: () => this.say(ac, `${this.windPhrase()}, runway ${rwy}, cleared for immediate take-off`),
-      });
+      const onRunway = ac.phase === 'lineup';
+      items.push(
+        this.sayItem(ac, 'Cleared for immediate take-off', `${this.windPhrase()}, runway ${rwy}, cleared for immediate take-off`, [
+          onRunway
+            ? ['Take off immediately or vacate runway', `${this.windPhrase()}, take off immediately or vacate runway`]
+            : ['Take off immediately or hold short of runway', `${this.windPhrase()}, take off immediately or hold short of runway`],
+          ['Cleared for take-off, report airborne', `${this.windPhrase()}, runway ${rwy}, cleared for take-off, report airborne`],
+        ], {
+          hint: slotOpens !== undefined ? `${slotName(sim)}: not before ${hhmm(sim, slotOpens)}!` : undefined,
+          disabled: (ac.phase === 'taxi' && ac.routeDestination?.kind !== 'holdingPoint') || !!ac.takeoffCleared,
+        }),
+      );
       if (ac.takeoffCleared || ac.lineUpCleared) items.push({ label: 'Cancel take-off', action: () => this.say(ac, 'hold position, cancel take-off') });
+    }
+    // The frequency change after take-off, given on the ground: the crew changes on its own once airborne.
+    if (ac.category === 'departure' && !ac.vfr && radar && ['holding', 'lineup', 'takeoff'].includes(ac.phase)) {
+      const f = departureFrequency(this.sim, ac) || radar.frequency;
+      items.push({ label: `When airborne, contact ${radar.name} ${f}`, disabled: !!ac.handoffWhen, hint: ac.handoffWhen ? 'given' : undefined, action: () => this.say(ac, `when airborne, contact radar ${f}`) });
     }
     // Taxiing traffic on Tower frequency (departures, vacated arrivals, crossings): hold, and continue again.
     if (ac.onGround && ['taxi', 'holding', 'lineup'].includes(ac.phase)) {
@@ -2419,7 +2519,17 @@ export class App {
         hint: sim.tower.runwayBusy(ac, rwyEnd) ? 'runway occupied!' : `${sim.distanceToThresholdNm(ac).toFixed(1)} NM`,
         action: () => this.say(ac, `${this.windPhrase()}, runway ${rwy}, cleared to land`),
       });
-      items.push({ label: 'Continue approach', disabled: !!ac.landingCleared || !!ac.continueApproachGiven, action: () => this.say(ac, 'continue approach') });
+      // United Kingdom, by day: land behind the arrival still on the runway, on the crew's own separation.
+      if (landAfterUsable(sim)) {
+        const own = sim.distanceToThresholdNm(ac);
+        const lead = sim.aircraft
+          .filter((o) => o !== ac && o.runway === ac.runway && (o.phase === 'landing' || (o.phase === 'approach' && sim.distanceToThresholdNm(o) < own)))
+          .sort((a, b) => Number(a.phase === 'landing') - Number(b.phase === 'landing') || sim.distanceToThresholdNm(b) - sim.distanceToThresholdNm(a))[0];
+        if (lead) items.push({ label: `Land after the ${lead.type.icao}`, disabled: !!ac.landingCleared, hint: lead.callsign, action: () => this.say(ac, `${this.windPhrase()}, runway ${rwy}, land after ${lead.callsign}`) });
+      }
+      items.push(
+        this.sayItem(ac, 'Continue approach', 'continue approach', [['..., prepare for possible go-around', 'continue approach, prepare for possible go around']], { disabled: !!ac.landingCleared || !!ac.continueApproachGiven }),
+      );
       items.push({
         label: 'Continue, expect late landing clearance',
         disabled: !!ac.landingCleared || !!ac.continueApproachGiven,
@@ -2438,21 +2548,43 @@ export class App {
       });
       items.push({ label: 'Go around', action: () => this.say(ac, 'go around') });
       const exits = sim.airport.exits(rwy);
-      items.push({ label: 'Vacate via', submenu: () => exits.map((e) => ({ label: `Taxiway ${e.name}`, hint: e.rapid ? 'rapid' : undefined, action: () => this.say(ac, `vacate via ${e.name}`) })) });
+      items.push({
+        label: 'Vacate via',
+        submenu: () => [
+          ...exits.map((e) => ({ label: `Taxiway ${e.name}`, hint: e.rapid ? 'rapid' : undefined, action: () => this.say(ac, `vacate via ${e.name}`) })),
+          { divider: true, label: '' },
+          ...['first left', 'first right', 'second left', 'second right'].map((x) => ({ label: `Take ${x}`, action: () => this.say(ac, `take ${x}`) })),
+        ],
+      });
+      // An open "wind check".
+      items.push({ label: `Wind ${windWords(sim.observedWind)}`, hint: ac.request === 'wind' ? 'requested' : undefined, action: () => this.say(ac, this.windPhrase()) });
+    }
+    if (ac.phase === 'landing' || ac.phase === 'vacating') items.push({ label: 'Expedite vacating', disabled: !!ac.expediteVacating, action: () => this.say(ac, 'expedite vacating') });
+    // The change to Ground, given on final or during the landing roll: the crew changes once it has vacated.
+    if (ground && ac.category === 'arrival' && ['approach', 'landing', 'vacating'].includes(ac.phase)) {
+      const f = sim.frequencyFor(ground.type, ac);
+      items.push({ label: `When vacated, contact Ground ${f}`, disabled: !!ac.handoffWhen || (ac.phase === 'approach' && !ac.landingCleared), hint: ac.handoffWhen ? 'given' : undefined, action: () => this.say(ac, `when vacated, contact ground ${f}`) });
     }
     items.push(...this.trafficItems(ac));
     const cross = ac.onGround && ac.stoppedAt?.kind === 'runway' ? this.crossingRunway(ac) : undefined;
-    if (cross) items.push({ label: `Cross runway ${cross}`, hint: !sim.tower.crossingFree(ac.stoppedAt!.target) ? 'runway occupied!' : arrival, action: () => this.say(ac, `cross runway ${cross}`) });
+    if (cross) {
+      items.push(
+        this.sayItem(ac, `Cross runway ${cross}`, `cross runway ${cross}`, [
+          ['..., report vacated', `cross runway ${cross}, report vacated`],
+          ['..., expedite crossing', `cross runway ${cross}, expedite crossing`],
+        ], { hint: !sim.tower.crossingFree(ac.stoppedAt!.target) ? 'runway occupied!' : arrival }),
+      );
+    }
     // Ground takes every aircraft that is physically on the taxiways (clear of the runway): also a departure rolling
     // off after a rejected take-off, or one waiting at a holding point. Arrivals already right after touchdown
     // (they call Ground once vacated).
     if (ground && (this.onTaxiways(ac) || (ac.onGround && ac.category === 'arrival' && (ac.phase === 'landing' || ac.phase === 'vacating')))) {
       const f = sim.frequencyFor(ground.type, ac);
-      items.push({ label: `Contact Ground ${f}`, hint: ac.request === 'vacated' ? 'vacated' : undefined, action: () => this.say(ac, `contact ground ${f}`) });
+      items.push(this.sayItem(ac, `Contact Ground ${f}`, `contact ground ${f}`, [[`Monitor Ground ${f}`, `monitor ground ${f}`]], { hint: ac.request === 'vacated' ? 'vacated' : undefined }));
     }
     if (ac.rejectedTakeoff) items.push({ label: 'Say reason', hint: 'rejected take-off', action: () => this.say(ac, 'say reason') });
     if (ac.request) items.push({ label: 'Standby', action: () => this.say(ac, 'standby') });
-    items.push({ label: 'Say again', action: () => this.say(ac, 'say again') });
+    items.push(this.sayAgainItem(ac));
     return items;
   }
 
@@ -2849,13 +2981,28 @@ export class App {
         })(),
       ],
     });
+    // The initial climb of the clearance, to correct a wrong one in the read-back.
+    if (ac.clearance?.climb) {
+      const climb = formatClearanceClimb(ac.clearance.sid, initialClimb(sim, ac));
+      items.push({ label: 'Initial climb', submenu: () => [{ label: `Negative, ${climb}`, action: () => this.say(ac, `negative, ${climb}`) }] });
+    } else items.push({ label: 'Initial climb', disabled: true });
     const tsat = sim.systemOn('acdm') && ac.tsat !== undefined ? ac.tsat : undefined;
-    items.push({
-      label: 'Start-up approved',
-      hint: !ac.cleared ? 'no clearance yet' : tsat !== undefined ? `TSAT ${hhmm(sim, tsat)}` : undefined,
-      disabled: !ac.cleared || ac.startupApproved || ac.phase !== 'parked',
-      action: () => this.say(ac, 'start-up approved'),
-    });
+    const at = (min: number) => hhmm(sim, sim.time + min * 60);
+    items.push(
+      this.sayItem(
+        ac,
+        'Start-up approved',
+        'start-up approved',
+        [
+          ...[5, 10, 15].map((min): [string, string] => [`Start-up at ${at(min)}`, `start-up at ${at(min)}`]),
+          ...[5, 10, 15, 20].map((min): [string, string] => [`Expect start-up at ${at(min)}`, `expect start-up at ${at(min)}`]),
+        ],
+        {
+          hint: !ac.cleared ? 'no clearance yet' : tsat !== undefined ? `TSAT ${hhmm(sim, tsat)}` : undefined,
+          disabled: !ac.cleared || ac.startupApproved || ac.phase !== 'parked',
+        },
+      ),
+    );
     if (ac.ctot !== undefined) items.push({ label: `CTOT ${hhmm(sim, ac.ctot)}`, action: () => this.say(ac, `CTOT ${hhmm(sim, ac.ctot!)}`) });
     const ground = sim.airport.station(sim.stationFor('ground'));
     if (ground) {
@@ -2864,7 +3011,7 @@ export class App {
       items.push({ label: `Contact ${ground.type === 'TWR' ? 'Tower' : 'Ground'} ${ground.frequency}`, disabled: !ac.cleared, action: () => this.say(ac, `contact ${word} ${ground.frequency}`) });
     }
     if (ac.request) items.push({ label: 'Standby', action: () => this.say(ac, 'standby') });
-    items.push({ label: 'Say again', action: () => this.say(ac, 'say again') });
+    items.push(this.sayAgainItem(ac));
     return items;
   }
 

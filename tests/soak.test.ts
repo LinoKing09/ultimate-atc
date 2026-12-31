@@ -23,6 +23,10 @@ const env = (globalThis as { process?: { env: Record<string, string | undefined>
 const RUN = !!env.SOAK || env.npm_lifecycle_event === 'soak';
 const SEEDS = Number(env.SOAK_SEEDS ?? 3);
 const ONLY = env.SOAK_AIRPORT?.toUpperCase();
+/** Only this runway (set), only these positions, seeds from this one on: `SOAK_RUNWAY=31R+24 SOAK_POSITIONS=DEL+GND+TWR SOAK_FIRST_SEED=4`. */
+const ONLY_RUNWAY = env.SOAK_RUNWAY;
+const ONLY_POSITIONS = env.SOAK_POSITIONS;
+const FIRST_SEED = Number(env.SOAK_FIRST_SEED ?? 1);
 /** Traffic density (default medium); `SOAK_DENSITY=heavy` is the 2.0 test of the large airports. */
 const DENSITY = (env.SOAK_DENSITY ?? 'medium') as Density;
 /** Also Tower alone (the AI runs Ground): `SOAK_AI_GROUND=1`. */
@@ -85,9 +89,9 @@ describe.skipIf(!RUN)('soak', () => {
       const setups: StationType[][] = [...(roles.includes('GND') ? [['GND' as StationType]] : []), ...(AI_GROUND && roles.includes('TWR') && roles.includes('GND') ? [['TWR' as StationType]] : []), roles];
       // Airports with a terminal airspace: Approach alone, and every position from Delivery to Approach (top-down).
       if (airport.airspace && airport.stations.some((st) => st.type === 'APP')) setups.push(['APP'], [...roles, 'APP']);
-      for (const runway of runways) {
-        for (const positions of setups) {
-          for (let seed = 1; seed <= SEEDS; seed++) {
+      for (const runway of runways.filter((r) => !ONLY_RUNWAY || r === ONLY_RUNWAY)) {
+        for (const positions of setups.filter((p) => !ONLY_POSITIONS || p.join('+') === ONLY_POSITIONS)) {
+          for (let seed = FIRST_SEED; seed < FIRST_SEED + SEEDS; seed++) {
             const sim = new Simulation({ airport, position: positions[0], positions, runway, density: DENSITY, seed, events: true, eventLevel: EVENT_LEVEL, scenario: { heavyLevel: seed % 3 === 0 ? 3 : 0, ...(LOW_CLOUD ? { lowCloud: true } : {}) }, crewMistakes: true, radioMishaps: true, vfrTraffic: true, vfrAmount: VFR_AMOUNT, startTime: startTime(airport.timeZone, seed) });
             const groundBot = createBot(sim);
             const radarBot = positions.includes('APP') ? createRadarBot(sim) : undefined;

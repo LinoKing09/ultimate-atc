@@ -399,12 +399,12 @@ export function showSettings(
         [
           'Wrong read-backs',
           check('wrongReadbacks'),
-          'On (default): now and then a crew reads back the squawk of its clearance wrongly (two digits swapped) - in the Realistic mode also a heading or a level on the radar; listen and correct it. Off: every read-back is right. (A wrong holding point is one of the crew mistakes below.)',
+          'On (default): now and then a crew reads back the squawk (two digits swapped) or the initial climb of its clearance wrongly - in the Realistic mode also a heading or a level on the radar; listen and correct it. Off: every read-back is right. (A wrong holding point is one of the crew mistakes below.)',
         ],
         [
           'Crew mistakes on the ground',
           check('crewMistakes'),
-          'Off unless you switch it on: now and then a crew reads back the wrong holding point in a taxi clearance (correct it within 40 s), and with special events a crew takes a wrong turn and reports it',
+          'Off unless you switch it on: now and then a crew reads back the wrong holding point in a taxi clearance (correct it within 40 s) or a wrong frequency (20 s), or leaves "hold short of runway" out of its read-back (ask for it: "read back hold short instructions"), and with special events a crew takes a wrong turn and reports it',
         ],
         [
           'Radio mishaps',

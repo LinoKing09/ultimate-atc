@@ -16,6 +16,7 @@ import { INSPECTION_ARRIVAL_SPACING_NM, inspectionPlanned } from './birdStrike';
 import { LVP_ARRIVAL_SPACING_NM, LVP_DEPARTURE_GAP_NM, lvpInForce } from './met';
 import { ENTRY_INTERVAL_S, radarActive, setupInbound } from './radar';
 import { freeGaPosition, vfrLandingEta, vfrRunwayTimeS } from './vfr';
+import { departTurnaround, makeRoom } from './turnaround';
 
 const SPAWN_DISTANCE_NM = 12;
 /** From this density step on ("medium to heavy", 3) a session with an empty airport starts busy. */
@@ -191,7 +192,8 @@ export class TrafficGenerator {
       this.replanGaps();
     }
     if (sim.time >= this.nextDepartureAt) {
-      this.spawnDeparture(sim.rng.range(4 * 60, 15 * 60));
+      // An aircraft that has finished its turn-around leaves on its next flight; else another one appears on a stand.
+      if (!departTurnaround(sim)) this.spawnDeparture(sim.rng.range(4 * 60, 15 * 60));
       this.scheduleDeparture(sim.rng.exponential(3600 / r.departures));
     }
     // Approach holds arrivals on your request.
@@ -210,6 +212,7 @@ export class TrafficGenerator {
     if (sim.time >= this.nextArrivalAt && radarActive(sim)) {
       this.pendingArrival ??= this.pickArrivalSpec();
       const pending = this.pendingArrival;
+      makeRoom(sim, pending.type.wingspanM);
       const standFree = !this.standReserve || this.sim.freeStands(pending.type.wingspanM).length > 0;
       const ac = standFree ? this.spawnInbound(pending) : undefined;
       if (ac) {
@@ -219,11 +222,14 @@ export class TrafficGenerator {
       } else this.retryArrival(20);
       return;
     }
+    // An arrival that went around comes back first.
+    if (this.updateReturning()) return;
     if (sim.time >= this.nextArrivalAt) {
       // Pick the next arrival first: the required gap depends on its wake category.
       this.pendingArrival ??= this.pickArrivalSpec();
       const pending = this.pendingArrival;
       // Small airports (stand reserve): Approach releases an arrival only when a stand is free for it.
+      makeRoom(sim, pending.type.wingspanM);
       const standFree = !this.standReserve || this.sim.freeStands(pending.type.wingspanM).length > 0;
       const runway = standFree ? this.arrivalRunway(pending) : undefined;
       if (runway) {
@@ -357,6 +363,50 @@ export class TrafficGenerator {
     return this.pickSpec();
   }
 
+  /** Arrivals that went around and come back for another approach (see returnAfterGoAround). */
+  private returning: { callsign: string; type: AircraftType; origin: string; at: number; medical: boolean; pending: { airline: Airline; type: AircraftType; stand?: string; origin?: string } }[] = [];
+
+  /** Callsigns of the arrivals on their way round for another approach. */
+  get returningCallsigns(): string[] {
+    return this.returning.map((r) => r.callsign);
+  }
+
+  /**
+   * An IFR flight that went around: it flies the missed approach, Approach vectors it round, and it comes back on final
+   * after 8 to 12 minutes, in the next gap. (When you work Approach it stays on your scope: radar.ts.)
+   */
+  returnAfterGoAround(ac: Aircraft): void {
+    const sim = this.sim;
+    if (ac.radar || radarActive(sim) || ac.vfr || this.returning.some((r) => r.callsign === ac.callsign)) return;
+    const airline = this.operators.find((a) => ac.callsign.startsWith(a.icao)) ?? AIRLINES.find((a) => ac.callsign.startsWith(a.icao)) ?? AIRLINES.find((a) => a.callsignStyle === 'reg')!;
+    const after = RETURN_MIN_S + (RETURN_MAX_S - RETURN_MIN_S) * sim.variation(`${ac.callsign}:return:${Math.round(sim.time)}`);
+    this.returning.push({
+      callsign: ac.callsign,
+      type: ac.type,
+      origin: ac.flightPlan.departure,
+      at: sim.time + after,
+      medical: ac.emergency === 'medical',
+      pending: { airline, type: ac.type, origin: ac.flightPlan.departure },
+    });
+  }
+
+  /** The next arrival on its second approach enters the final when there is a gap. True if one is due (it goes first). */
+  private updateReturning(): boolean {
+    const sim = this.sim;
+    const r = this.returning.find((x) => sim.time >= x.at);
+    if (!r) return false;
+    if (sim.find(r.callsign)) return true; // still climbing out
+    // Its approach waits while Approach holds the arrivals, and over the landing curfew.
+    if (sim.flow.arrivalsStopped || landingStatus(sim, sim.time + NIGHT_APPROACH_ESTIMATE_S) === 'closed') return false;
+    const runway = this.arrivalRunway(r.pending);
+    if (!runway) return true;
+    const ac = this.spawnArrival(SPAWN_DISTANCE_NM, { callsign: r.callsign, airline: r.pending.airline, type: r.type.icao, stand: r.pending.stand, runway, origin: r.origin, medical: r.medical });
+    if (!ac) return true;
+    ac.goneAround = true;
+    this.returning = this.returning.filter((x) => x !== r);
+    return true;
+  }
+
   /** Allocates a free stand for an aircraft that needs one (arrival, returning departure). */
   allocateStand(ac: Aircraft): Stand | undefined {
     // VFR flights park on the GA positions.
@@ -472,12 +522,12 @@ export class TrafficGenerator {
 
   // ------------------------------------------------------------------ spawning
 
-  spawnDeparture(readyIn: number, opts: { stand?: string; callsign?: string; type?: string } = {}): Aircraft | undefined {
+  spawnDeparture(readyIn: number, opts: { stand?: string; callsign?: string; type?: string; airlineIcao?: string; destination?: string; replaces?: Aircraft } = {}): Aircraft | undefined {
     const sim = this.sim;
     let airline: Airline;
     let type: AircraftType;
     if (opts.type) {
-      airline = this.pickAirline();
+      airline = (opts.airlineIcao && (this.operators.find((a) => a.icao === opts.airlineIcao) ?? AIRLINES.find((a) => a.icao === opts.airlineIcao))) || this.pickAirline();
       type = aircraftType(opts.type);
     } else {
       ({ airline, type } = this.pickSpec());
@@ -493,7 +543,7 @@ export class TrafficGenerator {
     const stand = opts.stand ? sim.airport.stand(opts.stand) : this.pickStand(type, airline, undefined, true);
     if (!stand) return undefined;
     const callsign = opts.callsign ?? this.makeCallsign(airline);
-    const destination = sim.rng.pick(airline.destinations);
+    const destination = opts.destination ?? sim.rng.pick(airline.destinations);
     // Parallel runways: the runway for the direction of the destination, of the stand's apron, or the nearest one.
     const rwy = sim.runwayFor(stand.id, type, 'departure', sim.bearingTo(destination));
     // The SID towards the destination (exit fix by direction, or a SID filed for this destination only).
@@ -526,6 +576,8 @@ export class TrafficGenerator {
     ac.plannedMedical = sim.eventFactor > 0 && sim.rng.chance(DEPARTURE_MEDICAL_CHANCE * sim.eventFactor);
     prepareDeparture(sim, ac);
     ac.taxiPace = 0.85 + 0.3 * sim.variation(`${ac.callsign}:pace`);
+    // The same aircraft on its next flight (turnaround.ts).
+    if (opts.replaces) sim.aircraft = sim.aircraft.filter((a) => a !== opts.replaces);
     sim.aircraft.push(ac);
     return ac;
   }
@@ -596,6 +648,9 @@ export class TrafficGenerator {
   }
 }
 
+/** Time from a go-around until the arrival is back on final (s): the missed approach and vectors for another one. */
+export const RETURN_MIN_S = 8 * 60;
+export const RETURN_MAX_S = 12 * 60;
 /** Minimum time between the first calls of the initial departures at session start (seconds). */
 const INITIAL_CALL_SPACING_S = 90;
 /** ... in a busy start (medium to heavy, heavy): the calls come twice as often. */

@@ -68,6 +68,8 @@ const types: AircraftType[] = [
   { icao: 'A333', name: 'Airbus A330-300', wake: 'H', wingspanM: 60.3, lengthM: 63.7, silhouette: 'widebody', taxiSpeedKt: 16, vrKt: 155, approachSpeedKt: 140, climbFpm: 2100, minRunwayM: 2800 },
   { icao: 'B789', name: 'Boeing 787-9', wake: 'H', wingspanM: 60.1, lengthM: 62.8, silhouette: 'widebody', taxiSpeedKt: 16, vrKt: 155, approachSpeedKt: 145, climbFpm: 2200, minRunwayM: 2900 },
   { icao: 'B77W', name: 'Boeing 777-300ER', wake: 'H', wingspanM: 64.8, lengthM: 73.9, silhouette: 'widebody', taxiSpeedKt: 16, vrKt: 165, approachSpeedKt: 150, climbFpm: 2000, minRunwayM: 3000 },
+  // Wake turbulence category SUPER.
+  { icao: 'A388', name: 'Airbus A380-800', wake: 'J', wingspanM: 79.8, lengthM: 72.7, silhouette: 'widebody', taxiSpeedKt: 15, vrKt: 155, approachSpeedKt: 138, climbFpm: 1700, minRunwayM: 3000 },
   { icao: 'C56X', name: 'Cessna Citation Excel', wake: 'L', wingspanM: 17.2, lengthM: 16.0, silhouette: 'bizjet', taxiSpeedKt: 15, vrKt: 105, approachSpeedKt: 115, climbFpm: 3500, minRunwayM: 1200 },
   // Light piston aircraft (VFR flights, see core/vfr.ts).
   { icao: 'C172', name: 'Cessna 172 Skyhawk', wake: 'L', wingspanM: 11.0, lengthM: 8.3, silhouette: 'piston', taxiSpeedKt: 10, vrKt: 55, approachSpeedKt: 65, climbFpm: 700, minRunwayM: 450, cruiseKt: 110, radioName: 'Cessna 172' },

@@ -9,6 +9,7 @@ import type { TaxiDestination } from '../src/core/phraseology/commands';
 import type { Simulation } from '../src/core/simulation';
 import { BASE_M, EXTENDED_MAX_M, circuitConflict, circuitPosition, pointWord, standPhrase, svfrInZone, vfrWeather } from '../src/core/vfr';
 import { runwayInspectionBlocks, runwayUnderInspection } from '../src/core/birdStrike';
+import { readyForDeparture } from '../src/core/readiness';
 
 /**
  * The scripted controller of the soak tests: answers every call on the staffed positions with the shortest
@@ -137,7 +138,8 @@ export function createBot(sim: Simulation): () => void {
       const cs = ac.callsign;
       if (!sim.isOnMyFrequency(ac)) continue;
       // Only at the holding point or lined up (a crew still taxiing in the queue would keep the runway closed to crossings).
-      if (tower && (ac.request === 'departure' || ac.request === 'handoff') && (ac.phase === 'holding' || ac.phase === 'lineup') && ac.frequency === sim.stationFor('tower') && t - ac.lastCallAt >= 3 && Math.floor(t) % 5 === 0) {
+      // (A crew that only monitors the frequency - a silent hand-off - does not call: it is seen at the holding point.)
+      if (tower && (ac.request === 'departure' || ac.request === 'handoff' || ac.monitoring) && readyForDeparture(sim, ac) && (ac.phase === 'holding' || ac.phase === 'lineup') && ac.frequency === sim.stationFor('tower') && t - ac.lastCallAt >= 3 && Math.floor(t) % 5 === 0) {
         const rwy = sim.airport.runwayNameFor(ac.runway!) ?? '';
         // A backtrack needs the whole runway (and more time before the next arrival).
         const backtrack = /backtrack/.test(ac.lastTransmission ?? '');
@@ -190,7 +192,7 @@ export function createBot(sim: Simulation): () => void {
         continue;
       }
       // A wrong squawk in the read-back is corrected.
-      if (ac.readbackError && t - ac.lastCallAt >= 3 && t - ac.lastCallAt < 4) sim.transmit(`${cs} negative, squawk ${ac.readbackError.squawk}`);
+      if (ac.readbackError && t - ac.lastCallAt >= 3 && t - ac.lastCallAt < 4) sim.transmit(`${cs} negative, ${ac.readbackError.kind === 'climb' ? 'climb' : 'squawk'} ${ac.readbackError.correct}`);
       // Each call is answered once 3 s after it; a call that could not be answered yet (traffic, runway busy) is
       // checked again every 5 s, and an answer the crew did not take is repeated after a minute.
       if (!ac.request || t - ac.lastCallAt < 3) continue;
@@ -253,8 +255,9 @@ export function createBot(sim: Simulation): () => void {
           say(`${cs} start-up approved`);
           break;
         case 'frequency':
+          // Back from a wrong frequency (crew mistake): the same station again.
           // Without a Ground (St. Maarten) Delivery hands the crews to the Tower.
-          say(`${cs} contact ${sim.stationFor('ground') === 'TWR' ? 'tower' : 'ground'}`);
+          say(`${cs} contact ${ac.triedFrequency ? sim.stationName(ac.triedFrequency.station).split(' ').at(-1)!.toLowerCase() : sim.stationFor('ground') === 'TWR' ? 'tower' : 'ground'}`);
           break;
         case 'pushback':
           if (!nearTaxi() && !early && !queueFull() && !headOn() && !inWay()) {
@@ -327,6 +330,11 @@ export function createBot(sim: Simulation): () => void {
           // On Tower's frequency already (Tower-only airports): the take-off clearance above answers it.
           if (ac.frequency !== sim.stationFor('tower')) say(`${cs} contact tower`);
           break;
+        case 'wind': {
+          const w = sim.observedWind;
+          say(`${cs} wind ${String(w.direction).padStart(3, '0')} degrees ${w.speedKt} knots${w.gustKt ? ` gusting ${w.gustKt}` : ''}`);
+          break;
+        }
         case 'landing':
           say(ac.vfr ? vfrLanding(ac) : `${cs} runway ${ac.runway} cleared to land`);
           break;

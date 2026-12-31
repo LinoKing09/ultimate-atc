@@ -423,7 +423,9 @@ export const EDDK: AirportData = {
       // The taxi flows of 31R, the departure runway.
       flows: FLOWS_31,
       // Not via A (AN): the departures to 31R come the other way there.
-      exits: [exitVia(built, 'E', 'HP.7736951272'), exitVia(built, 'T', 'HP.7736951108')],
+      // T leads on both ways: along T to the north, and right onto D for the cargo stands E (with the departures, not
+      // round the loop of T and B against them).
+      exits: [exitVia(built, 'E', 'HP.7736951272'), exitVia(built, 'T', 'HP.7736951108'), exitVia(built, 'T', 'HP.7736951108', { via: 'D', clearM: 110 })],
     },
     {
       runway: '31L',

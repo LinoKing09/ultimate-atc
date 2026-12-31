@@ -3,7 +3,7 @@ import { Airport, type Stand } from './airport/airport';
 import type { AirportData, ParallelRunwayData, StationData, StationType } from './airport/types';
 import type { AircraftType } from '../data/aircraftTypes';
 import { destinationBearing } from '../data/destinations';
-import { telephony, type Aircraft } from './aircraft';
+import { telephony, wakeWord, type Aircraft } from './aircraft';
 import { M_PER_NM, distance, normHeading, projectOnSegment } from './geo';
 import { detectCollisions, updateMovement, updateSeparation } from './movement';
 import { createVehicles, executeVehicleTransmission, updateVehicles, type Vehicle } from './vehicles';
@@ -33,6 +33,7 @@ import { utcOffsetMinutes } from './time';
 import { altimeterOf, atisDifferences, datisMet, initialMet, lvpConditions, metWords, temperatureWords, trendWords, updateMet, updateWind, type Metar, type MetState } from './met';
 import { startThunderstorm, updateWeather, windWords, type StormState, type Wind } from './weather';
 import { allowedApproachModes, arrivalEnds, capitalize, defaultRunwayKey, departureEnds, inSector, roleOf, rolesAllowed, runwayEndsOf, runwaySetOf, runwayUseWords, runwayWords, sameRoles, usableAlone, usRunway, type ParallelUse } from './runways';
+import { offFrequency } from './crewMistakes';
 import { updateStopBars } from './stopbars';
 import { VfrTraffic } from './vfr';
 import { startTaxiwayBlock, updateTaxiwayBlock, type TaxiwayBlockState } from './taxiwayBlock';
@@ -196,6 +197,8 @@ export interface Stats {
   curfewMissed: number;
   /** Thunderstorm: go-arounds in windshear or tailwind (not counted against you). */
   weatherGoArounds: number;
+  /** Special event: go-arounds on the crew's own decision (not counted against you). */
+  crewGoArounds: number;
   /** Crews that reported an old ATIS letter and left your frequency without the current one. */
   atisNotCorrected: number;
   /** Tower: VFR flights released from the control zone ("frequency change approved") and touch-and-goes on your frequency. */
@@ -384,6 +387,7 @@ export class Simulation {
     slotsMissed: 0,
     curfewMissed: 0,
     weatherGoArounds: 0,
+    crewGoArounds: 0,
     atisNotCorrected: 0,
     vfrReleased: 0,
     svfrConflicts: 0,
@@ -419,10 +423,12 @@ export class Simulation {
   forceMedicalArrival = false;
   /** Set by a scenario event: the next take-off is rejected. */
   forceRejectedTakeoff = false;
+  /** Scenario event: the next arrival on short final goes around on the crew's own decision. */
+  forceCrewGoAround = false;
   /** Squawk readback errors in voice clearances: at random (4 %), never, or for the next clearance only (tutorials). */
   readbackErrors: 'random' | 'off' | 'next' = 'random';
   /** Tests and lessons: the next taxi clearance you give gets this crew mistake (then it is cleared). */
-  forceCrewMistake?: 'taxiReadback' | 'wrongTurn';
+  forceCrewMistake?: 'taxiReadback' | 'wrongTurn' | 'holdShort' | 'frequency';
   /** Tests: the next two calls that start together block each other, or the next long instruction is asked for again. */
   forceRadioMishap?: 'block' | 'repeat';
   /** Tests: the next departure to complete its pushback has this engine start problem. */
@@ -829,6 +835,9 @@ export class Simulation {
         return true;
       case 'rejectedTakeoff':
         this.forceRejectedTakeoff = true;
+        return true;
+      case 'crewGoAround':
+        this.forceCrewGoAround = true;
         return true;
       case 'medicalDeparture': {
         // A departure on your frequency that has not started to taxi yet; the emergency starts 40 s after it does.
@@ -1350,7 +1359,7 @@ export class Simulation {
 
   /** True if the aircraft talks to one of the user's positions. */
   isOnMyFrequency(ac: Aircraft): boolean {
-    return this.userStations.has(ac.frequency);
+    return this.userStations.has(ac.frequency) && !offFrequency(ac);
   }
 
   /** SID designators of the airport (for the parser). */
@@ -1716,9 +1725,13 @@ export class Simulation {
     inform(this, ac, text);
   }
 
-  /** Display name of an aircraft for messages. */
+  /**
+   * The callsign of an aircraft as it is said ("Lufthansa 5AB"). In the United States "heavy" and "super" belong to it in
+   * every transmission (FAA JO 7110.65 2-4-14); elsewhere only the crew's first call to a station has them (pilot.ts).
+   */
   tel(ac: Aircraft): string {
-    return telephony(ac);
+    const wake = this.faa && ac.category !== 'tow' ? wakeWord(ac) : '';
+    return wake ? `${telephony(ac)} ${wake}` : telephony(ac);
   }
 }
 

@@ -7,7 +7,7 @@ import { KT_TO_MS, M_PER_FT, M_PER_NM, add, distance, dot, headingDiff, headingO
 import { exitHoldShortCheck, vacateHoldShortCheck, vacateStopS } from './holdShort';
 import { findRoute, isRouteError } from './airport/routing';
 import { Path } from './path';
-import { call, inform, requiredRunway } from './pilot';
+import { AIRBORNE_CHANGE_FT, call, changeFrequencyWhen, inform, requiredRunway } from './pilot';
 import type { Simulation } from './simulation';
 import { departureAllowed } from './night';
 import { LVP_ARRIVAL_PROTECTION_S, lvpInForce } from './met';
@@ -17,6 +17,7 @@ import { radarActive } from './radar';
 import { clearStopBarsFor, litStopBarAhead } from './stopbars';
 import { aiVfrMayDepart, standPhrase, updateVfrFlight, vfrAirborne, vfrGoAround, vfrLandingEta, vfrLowApproach, vfrStopAndGo, vfrTouchdown, vfrWeather } from './vfr';
 import { checkWakeCaution } from './wakeCaution';
+import { prepareForDeparture, readyForDeparture } from './readiness';
 
 /**
  * AI tower controller. Owns the runway: flies arrivals down the final
@@ -80,6 +81,15 @@ export const REJECT_REASONS: readonly { text: string; toStand: boolean }[] = [
   { text: 'a cabin door warning', toStand: false },
   { text: 'a seat that slid back in the cockpit', toStand: false },
 ];
+
+/**
+ * A go-around on the crew's own decision, at the standard ("rare") event level: more often than in reality (one to three
+ * in 1000 approaches, see docs/realism.md), so that it happens now and then in a session. At this distance (NM), with
+ * these reasons.
+ */
+const CREW_GO_AROUND_CHANCE = 0.008;
+const CREW_GO_AROUND_NM = 1.6;
+const CREW_GO_AROUND_REASONS = ['unstable approach', 'flap indication', 'gear indication', 'speed too high', 'birds on final'];
 
 /** Chance of a random rejected take-off at the standard ("rare") event level. */
 const REJECTED_TAKEOFF_CHANCE = 0.015;
@@ -154,6 +164,11 @@ const EXIT_BLOCKED_S = 15;
 const CROSSING_PRIORITY_S = 120;
 /** For this long (s) after a crossing clearance, until the aircraft is on the runway, no departure lines up. */
 const CROSSING_CLEARED_S = 30;
+
+/** "Land after" (United Kingdom): the landing aircraft ahead must be this far down the runway when the follower is on short final (m). */
+const LAND_AFTER_AHEAD_M = 700;
+/** "Take off immediately or hold short": time from the holding point into the take-off roll (s). */
+const IMMEDIATE_LINEUP_S = 25;
 
 /** Stands (nearest first) an exit is checked against when the arrival has none assigned. */
 const ONWARD_STANDS = 4;
@@ -514,6 +529,16 @@ export class TowerAI {
         return;
       }
     }
+    // Special event: the crew goes around on its own (not stable at 500-1000 ft, a flap or gear indication ...).
+    if (!ac.crewGoAroundChecked && !ac.vfr && toThreshold > 0 && toThreshold < CREW_GO_AROUND_NM * M_PER_NM) {
+      ac.crewGoAroundChecked = true;
+      const forced = this.sim.forceCrewGoAround && !ac.emergency;
+      if (forced) this.sim.forceCrewGoAround = false;
+      if (forced || (this.sim.eventFactor > 0 && !ac.emergency && !ac.goneAround && this.sim.variation(`${ac.callsign}:crewGoAround`) < CREW_GO_AROUND_CHANCE * this.sim.eventFactor)) {
+        this.crewGoAround(ac, CREW_GO_AROUND_REASONS[Math.floor(this.sim.variation(`${ac.callsign}:crewGoAroundWhy`) * CREW_GO_AROUND_REASONS.length) % CREW_GO_AROUND_REASONS.length]);
+        return;
+      }
+    }
     // Crossing runway in use: the intersection must be clear by 1 NM final, else the crew goes around.
     if (toThreshold < CROSSING_GO_AROUND_NM * M_PER_NM && toThreshold > 0) {
       const crossing = this.sim.aircraft.find((o) => o !== ac && this.crossingConflict(o, end));
@@ -550,7 +575,11 @@ export class TowerAI {
    *    and beyond 2400 m when the arrival crosses the threshold (reduced runway separation).
    */
   private landingBlocker(ac: Aircraft, end: RunwayEnd): Aircraft | undefined {
+    // "Land after": the crew keeps its own distance from that aircraft once it has rolled well down the runway.
+    const ownDistance = (o: Aircraft) =>
+      ac.landAfter === o.callsign && ['landing', 'vacating', 'taxi'].includes(o.phase) && this.sim.airport.runwayCoordinates(end, o.pos).along > LAND_AFTER_AHEAD_M;
     for (const o of this.runwayOccupants(ac, end)) {
+      if (ownDistance(o)) continue;
       if (o.phase === 'takeoff') {
         const along = this.sim.airport.runwayCoordinates(end, o.pos).along;
         if (along > RRSM_DISTANCE / 2 || o.speed > 100 * KT_TO_MS) continue;
@@ -564,6 +593,7 @@ export class TowerAI {
     return this.sim.aircraft.find(
       (o) =>
         o !== ac &&
+        !ownDistance(o) &&
         ((o.phase === 'landing' && this.sameRunway(o, end)) ||
           (o.phase === 'approach' && o.runway === end.name && toThreshold(o.pos) < own && toThreshold(o.pos) > -TOUCHDOWN_DISTANCE - 100) ||
           this.crossingConflict(o, end))
@@ -576,12 +606,26 @@ export class TowerAI {
     ac.verticalSpeedFpm = 2000;
     ac.landingCleared = false;
     const quiet = this.sim.heardOnly(ac);
-    if (culprit) this.sim.incident('goAround', `${ac.callsign} went around - runway occupied by ${culprit.callsign}.`, [ac.callsign, culprit.callsign], quiet);
+    if (ac.goAroundExpected) {
+      // "Prepare for possible go-around": you had it in mind - it counts like one you instructed.
+      this.sim.stats.goAroundsInstructed++;
+      this.sim.updateScore();
+      if (!quiet) this.sim.system(`${ac.callsign} went around - ${culprit ? `runway occupied by ${culprit.callsign}` : 'no landing clearance'} (you had prepared the crew for it).`, 'warning', ac.callsign);
+    } else if (culprit) this.sim.incident('goAround', `${ac.callsign} went around - runway occupied by ${culprit.callsign}.`, [ac.callsign, culprit.callsign], quiet);
     else this.sim.incident('goAround', `${ac.callsign} went around - no landing clearance.`, [ac.callsign], quiet);
     // A VFR flight goes around into the circuit and stays with Tower.
     if (ac.vfr) return vfrGoAround(this.sim, ac, `${this.sim.tel(ac)}, going around${culprit ? '' : ', no landing clearance received'}`);
     if (this.sim.isOnMyFrequency(ac)) call(this.sim, ac, 'radar', `${this.sim.tel(ac)}, going around${culprit ? '' : ', no landing clearance received'}`);
+    this.missedApproach(ac);
+  }
+
+  /** The missed approach of an IFR flight: its stand is given back, and it returns for another approach (traffic.ts). */
+  private missedApproach(ac: Aircraft): void {
     ac.assignedStand = undefined;
+    ac.handoffWhen = undefined;
+    ac.landAfter = undefined;
+    ac.goAroundExpected = undefined;
+    this.sim.traffic.returnAfterGoAround(ac);
   }
 
   /** Go-around in a thunderstorm (windshear, tailwind): the weather's fault, not the controller's. */
@@ -595,8 +639,8 @@ export class TowerAI {
     if (!sim.heardOnly(ac)) sim.system(`${ac.callsign} went around - ${why} (weather, no penalty).`, 'warning', ac.callsign);
     const text = `${sim.tel(ac)}, going around, ${reason === 'windshear' ? 'windshear' : 'tailwind out of limits'}`;
     if (ac.vfr) return vfrGoAround(sim, ac, text);
-    ac.assignedStand = undefined;
     if (sim.isOnMyFrequency(ac)) call(sim, ac, 'radar', text);
+    this.missedApproach(ac);
   }
 
   /** Go-around because the runway is being inspected after a bird strike: not the controller's fault. */
@@ -608,8 +652,8 @@ export class TowerAI {
     if (!sim.heardOnly(ac)) sim.system(`${ac.callsign} went around - runway inspection in progress (no penalty).`, 'warning', ac.callsign);
     const text = `${sim.tel(ac)}, going around, vehicle on the runway`;
     if (ac.vfr) return vfrGoAround(sim, ac, text);
-    ac.assignedStand = undefined;
     if (sim.isOnMyFrequency(ac)) call(sim, ac, 'radar', text);
+    this.missedApproach(ac);
   }
 
   /** Unstable approach (too high on final): the crew goes around - the fault of whoever vectored it. */
@@ -617,9 +661,21 @@ export class TowerAI {
     ac.phase = 'goAround';
     ac.verticalSpeedFpm = 2000;
     ac.landingCleared = false;
-    ac.assignedStand = undefined;
     this.sim.incident('goAround', `${ac.callsign} went around - unstable approach, too high on final.`, [ac.callsign], this.sim.heardOnly(ac));
     if (this.sim.isOnMyFrequency(ac)) call(this.sim, ac, 'radar', `${this.sim.tel(ac)}, going around, unstable approach`);
+    this.missedApproach(ac);
+  }
+
+  /** A go-around the crew decides on its own (special event): nobody's fault. */
+  private crewGoAround(ac: Aircraft, reason: string): void {
+    const sim = this.sim;
+    ac.phase = 'goAround';
+    ac.verticalSpeedFpm = 2000;
+    ac.landingCleared = false;
+    sim.stats.crewGoArounds++;
+    if (!sim.heardOnly(ac)) sim.system(`${ac.callsign} went around - ${reason} (the crew's decision, no penalty).`, 'warning', ac.callsign);
+    if (sim.isOnMyFrequency(ac)) call(sim, ac, 'radar', `${sim.tel(ac)}, going around, ${reason}`);
+    this.missedApproach(ac);
   }
 
   /** "Go around" from Tower: costs less than a go-around the crew has to make on its own. */
@@ -630,7 +686,7 @@ export class TowerAI {
     this.sim.stats.goAroundsInstructed++;
     this.sim.updateScore();
     if (ac.vfr) return vfrGoAround(this.sim, ac);
-    ac.assignedStand = undefined;
+    this.missedApproach(ac);
   }
 
   /**
@@ -716,7 +772,24 @@ export class TowerAI {
     onTouchdown(this.sim, ac, end);
     // Every crew brakes a little differently: 1.2-2.0 m/s^2, and now and then rolls on to the next exit.
     const v = (k: string) => this.sim.variation(`${ac.callsign}:${k}:${Math.round(this.sim.time)}`);
-    this.planRollout(ac, end, ROLLOUT_DECEL * (0.75 + 0.5 * v('decel')), this.sim.rng.chance(0.15), v('long') < 0.2);
+    const preferSouth = this.sim.rng.chance(0.15);
+    // "Expedite vacating": firm braking for the first exit, no long landing roll.
+    if (ac.expediteVacating) this.planRollout(ac, end, FIRM_BRAKING_DECEL, preferSouth);
+    else this.planRollout(ac, end, ROLLOUT_DECEL * (0.75 + 0.5 * v('decel')), preferSouth, v('long') < 0.2);
+  }
+
+  /** "Expedite vacating" (on final or while rolling out). */
+  expediteVacating(ac: Aircraft): void {
+    ac.expediteVacating = true;
+    this.replanExit(ac);
+  }
+
+  /** Plans the exit of a landing aircraft again after an instruction (still on the runway centre line only). */
+  replanExit(ac: Aircraft): void {
+    if (ac.phase !== 'landing') return;
+    const end = this.endFor(ac.runway);
+    if (Math.abs(this.sim.airport.runwayCoordinates(end, ac.pos).lateral) > 8) return;
+    this.planRollout(ac, end, ac.expediteVacating ? FIRM_BRAKING_DECEL : ROLLOUT_DECEL, false);
   }
 
   /**
@@ -820,7 +893,7 @@ export class TowerAI {
       .map((ex) => {
         const node = sim.airport.node(ex.path[0]);
         const along = sim.airport.runwayCoordinates(end, node.pos).along;
-        const vary = sim.variation(`${ac.callsign}:${ex.name}:${Math.round(sim.time)}`);
+        const vary = ac.expediteVacating ? 1 : sim.variation(`${ac.callsign}:${ex.name}:${Math.round(sim.time)}`);
         const vExit = (ex.rapid ? 20 + 8 * vary : 11 + 5 * vary) * KT_TO_MS;
         const needed = (v0 * v0 - vExit * vExit) / (2 * decel);
         return { ex, node, along, vExit, ok: along - here >= needed, south: ex.path[1].endsWith('2') };
@@ -853,7 +926,11 @@ export class TowerAI {
     // A long landing roll: the first exit that could be made is passed.
     if (longRoll && usable.length > 1) usable = usable.slice(1);
     // Tower: "vacate via E" - taken if it can still be reached.
-    const requested = ac.requestedExit ? usable.find((c) => c.ex.name.toUpperCase() === ac.requestedExit) : undefined;
+    // "Take first left": the first exit on that side it can make (counting the places on the runway, not the branches).
+    const bySide = ac.requestedExitSide;
+    const sideOf = (c: (typeof all)[number]) => (sim.airport.runwayCoordinates(end, sim.airport.node(c.ex.path[1]).pos).lateral > 0 ? 'left' : 'right');
+    const onSide = bySide?.side ? usable.filter((c) => sideOf(c) === bySide.side).filter((c, i, list) => list.findIndex((d) => d.node === c.node) === i) : [];
+    const requested = ac.requestedExit ? usable.find((c) => c.ex.name.toUpperCase() === ac.requestedExit) : bySide?.side ? onSide[Math.min(bySide.nth, onSide.length) - 1] : undefined;
     // Crews take an exit from which they can taxi on to their stand without turning around (some lead only
     // to taxiways too narrow for them).
     // ... but not one from which the way on (roll-out and taxi) is a detour, much longer than from a later exit (Jackson
@@ -1060,6 +1137,11 @@ export class TowerAI {
     ac.phase = 'taxi';
     ac.speedLimit = undefined;
     ac.route = null;
+    // "When vacated, contact Ground": the crew changes without another word to Tower.
+    if (changeFrequencyWhen(sim, ac, 'vacated')) {
+      if (!ac.monitoring) this.callGround(ac);
+      return;
+    }
     if (sim.userTower && ac.frequency === sim.stationFor('tower')) {
       // You staff Tower: the crew reports vacated and waits for "contact ground" - after a rejected take-off with what
       // it needs (back to the stand for an inspection, or another departure): without a Ground of its own, Tower taxis it.
@@ -1146,8 +1228,10 @@ export class TowerAI {
   departureSpacing(ac: Aircraft, prev = this.precedingDeparture(ac)): number {
     if (!prev) return 0;
     const fix = this.sim.config.airport.sids.find((s) => s.name === ac.flightPlan.sid)?.fix;
-    // Wake turbulence: 2 minutes behind a heavy (3 minutes from an intersection).
-    if ((prev.wake === 'H' || prev.wake === 'J') && ac.type.wake !== 'J') return ac.intersectionDeparture ? 180 : 120;
+    // Wake turbulence: 2 minutes behind a heavy, 3 behind a super (a heavy 2); one more from an intersection.
+    const intersection = ac.intersectionDeparture ? 60 : 0;
+    if (prev.wake === 'J' && ac.type.wake !== 'J') return (ac.type.wake === 'H' ? 120 : 180) + intersection;
+    if (prev.wake === 'H' && ac.type.wake !== 'J') return 120 + intersection;
     // A light aircraft behind a medium one: 2 minutes too (ICAO PANS-ATM 8.7.4).
     if (prev.wake === 'M' && ac.type.wake === 'L') return 120;
     // Radar/route separation: 2 minutes on the same departure route (radar vectors count as one route, fix ''),
@@ -1209,6 +1293,11 @@ export class TowerAI {
         .filter((a) => departureAllowed(sim, a, sim.time + 35 + this.rollTime(a)))
         // Below the VFR minima: a VFR departure only with special VFR, one at a time in the zone.
         .filter((a) => aiVfrMayDepart(sim, a))
+        // The crew has reported ready (cabin, take-off data, engine run-up: readiness.ts).
+        .filter((a) => {
+          prepareForDeparture(sim, a);
+          return readyForDeparture(sim, a);
+        })
         .sort((a, b) => (a.holdingSince ?? 0) - (b.holdingSince ?? 0));
       const next = queue[0];
       // An aircraft that has waited long to cross this runway goes first (the next gap is kept for it).
@@ -1272,6 +1361,12 @@ export class TowerAI {
     if (this.sim.aircraft.some((a) => a !== ac && (((a.phase === 'takeoff' || a.phase === 'landing') && this.sameRunway(a, end)) || this.crossingConflict(a, end)))) return false;
     if (this.spacingRemaining(ac) > 0) return false;
     return this.nextArrivalEta(end, true) > this.rollTime(ac) + 8 + (lvpInForce(this.sim) ? LVP_ARRIVAL_PROTECTION_S : 0);
+  }
+
+  /** "Take off immediately or hold short": the crew could be away before the next arrival and nobody is on the runway. */
+  canGoNow(ac: Aircraft): boolean {
+    const end = this.departureEnd(ac);
+    return !this.runwayBusyForDeparture(ac) && this.nextArrivalEta(end, true) > IMMEDIATE_LINEUP_S + this.rollTime(ac);
   }
 
   /** Lines a departure up from its holding point. Returns why not, if it cannot. */
@@ -1416,7 +1511,7 @@ export class TowerAI {
 
   onLinedUp(ac: Aircraft): void {
     // "Ready for immediate departure": keep the time lined up short.
-    ac.timerUntil = ac.immediateTakeoff ? this.sim.time + 0.5 : this.sim.time + this.sim.rng.range(this.sim.userTower ? 2 : 3, this.sim.userTower ? 5 : 8);
+    ac.timerUntil = ac.immediateTakeoff || ac.readyImmediate ? this.sim.time + 0.5 : this.sim.time + this.sim.rng.range(this.sim.userTower ? 2 : 3, this.sim.userTower ? 5 : 8);
   }
 
   /** "Stop immediately" from Tower during the take-off roll (below 80 kt). */
@@ -1528,6 +1623,8 @@ export class TowerAI {
 
   private climbOut(ac: Aircraft, dt: number): void {
     const sim = this.sim;
+    // "When airborne, contact Radar": the crew changes by itself a few hundred feet up.
+    if (ac.phase === 'climb' && ac.handoffWhen?.when === 'airborne' && ac.altitudeFt - sim.airport.data.elevationFt > AIRBORNE_CHANGE_FT) changeFrequencyWhen(sim, ac, 'airborne');
     // Under your radar control (radar.ts flies it): only the Tower's hand-off check.
     if (ac.radar) {
       if (!ac.leftTowerAirspace && ac.phase === 'climb' && (ac.altitudeFt - sim.airport.data.elevationFt > 4000 || length(ac.pos) > 15000)) {
@@ -1548,6 +1645,8 @@ export class TowerAI {
       ac.speed = Math.max(ac.speed, ac.type.approachSpeedKt * KT_TO_MS);
       // Tower's exit instructions were for the landing that did not happen.
       ac.requestedExit = undefined;
+      ac.requestedExitSide = undefined;
+      ac.expediteVacating = undefined;
       ac.vacateHoldShort = undefined;
     }
     moveFree(ac, dt);

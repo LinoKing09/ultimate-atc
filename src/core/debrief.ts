@@ -104,7 +104,7 @@ export function debrief(sim: Simulation): Debrief {
   if (s.curfewMissed > 0 && night) {
     tips.push(`With night rules, get the ${curfewSubjects(night)} out first in the last half hour before the curfew: one still on the ground at ${minutesToHhmm(curfewStart(night))} local goes back to its stand.`);
   }
-  if (s.readbackErrorsMissed > 0) tips.push('Listen to every read-back - the squawk in a clearance, the holding point in a taxi clearance - and correct a wrong one ("negative, squawk 2312", "negative, taxi to holding point B").');
+  if (s.readbackErrorsMissed > 0) tips.push('Listen to every read-back - squawk and initial climb in a clearance, holding point, hold short and frequency on the ground - and correct a wrong or incomplete one ("negative, squawk 2312", "negative, taxi to holding point B", "read back hold short instructions").');
   if (s.blockedTransmissions >= 2 && s.blockedAnswered < s.blockedTransmissions / 2) tips.push('Two pilots blocked each other now and then and called again on their own: answer a blocked transmission (the squeal) at once with "blocked, say again" - the button in the message window - and they call one after the other.');
   if (s.wakeCautionsMissed > 0) tips.push('A light aircraft landing or taking off less than 2 minutes behind a heavier one gets a wake turbulence caution with its clearance ("caution wake turbulence, departing A320, runway 25, cleared to land") - the menu offers it.');
   if (s.atisNotCorrected > 0) tips.push('When a crew reports an old ATIS letter, tell them the current one ("information K is current, QNH 1018"); after a new ATIS, "all stations, information K is now current" reaches everybody on your frequency.');

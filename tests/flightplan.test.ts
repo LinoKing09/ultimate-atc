@@ -41,7 +41,7 @@ describe('flight plan window (FPL)', () => {
     expect(r.ok, JSON.stringify(r)).toBe(true);
     for (let t = 0; t < 20; t++) sim.tick(1);
     expect(ac.cleared).toBe(true);
-    expect(ac.flightPlan.squawk === '2345' || ac.readbackError?.squawk === '2345').toBe(true);
+    expect(ac.flightPlan.squawk === '2345' || ac.readbackError?.correct === '2345').toBe(true);
     expect(ac.flightPlan.clearedClimbFt).toBe(6000);
     // The assignments are used up.
     expect(ac.flightPlan.assignedSquawk).toBeUndefined();

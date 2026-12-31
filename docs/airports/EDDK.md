@@ -76,6 +76,7 @@ All civil aprons lie between the two parallel runways, north of runway 06/24:
 | **L** (TXL-L), **S** (TXL-S) | Taxilanes of apron A (Terminal 1) and apron C (C pier, code C) |
 | **B** | From aprons A / B over the taxiway bridge (up to 52 m) to T and the 13R end; code E |
 | **T**, **T2**, **D** | T along the north side of 13R/31L (code E), T2 to 13R/31L (code C), D along runway 06/24 past apron W to A |
+| Exit T of runway 24 | Arrivals turn right onto D or go straight on along T, whichever leads to their stand - and keeps clear of departures coming down T |
 | **P** | From the B crossing of 13R/31L south along apron U (used), on to the 06 end (drawn) |
 | C, Z1, K1-K3 | The military area south-west of 13R/31L and apron V - drawn only |
 

@@ -203,6 +203,10 @@ The crew compares the take-off run available from that intersection (the publish
 | `hold position` / `hold` / `stop`              | Stops immediately                                                                          |
 | `continue taxi` / `continue`                   | Cancels *hold position*, *give way* and the current or next *hold short of taxiway*       |
 | `expedite taxi`                                | Taxis about 5 kt faster                                                                    |
+| `taxi slower` / `reduce taxi speed`              | Taxis at 60 % of its normal pace, to space out aircraft that meet at a junction             |
+| `resume normal taxi speed`                     | Cancels *expedite* or *taxi slower*                                                        |
+| `read back hold short instructions` / `confirm [you are] holding short of runway 25` | Asks for a hold short the crew left out of its read-back (option *Crew mistakes on the ground*) |
+| `caution jet blast` / `caution work in progress on taxiway N` / `caution birds on taxiway N` | Information; the crew answers `roger` |
 
 Hold short can be part of the taxi instruction (`taxi to holding point A via L2, S, hold short of taxiway H`) or sent on its own to an aircraft that is already taxiing. `continue taxi` does **not** clear an aircraft across a runway. The pilot then asks `confirm cleared to cross runway 07/25`.
 
@@ -240,7 +244,7 @@ EWG7TK, when clear of the Boeing, taxi to holding point A via L2, S
 | You say                                   | Effect                                                                                    |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `give way to EWG7TK [from the left]`      | The aircraft stops until the named traffic has passed (see conditional clearances), then continues on its own |
-| `follow EWG7TK`                           | Currently handled like *give way*: wait until the traffic has passed, then continue      |
+| `follow EWG7TK` / `follow the A320 [from your left]` / `follow company traffic` | Taxi behind that traffic: the crew takes its way to the same runway or apron and keeps behind it. Unable if the traffic is behind the crew, parked, or coming the other way. For final and the circuit see [VFR flights](#vfr-flights-tower) |
 
 Words after the callsign ("from the left", "passing left to right") are ignored. The callsign of the traffic can be in any form listed under [Callsigns](#callsigns).
 
@@ -284,6 +288,8 @@ A follow-me only drives onto the taxiways after your `proceed`; the aircraft wai
 | You say | Effect |
 | ------- | ------ |
 | `line up and wait [runway 25]` | Departure at (or taxiing to) the holding point lines up and waits. It is not a take-off clearance. |
+| `line up and wait [runway 25], be ready for immediate departure` | The crew runs its checks on the way: after the take-off clearance it rolls at once |
+| `are you ready for [immediate] departure` / `report when ready [for departure]` | Not every crew is ready at the holding point (cabin, take-off data, checklists; light aircraft do their engine run-up there): `Affirm, ready for immediate departure` or `Negative, cabin not ready yet, we need two more minutes`. It does not line up before |
 | `behind landing EWG7TK, line up and wait behind` / `behind the landing A320, line up and wait behind` | Conditional line-up: the departure enters the runway once the landing aircraft has passed. |
 | `[wind 250 degrees 8 knots [gusting 25 knots],] [runway 25,] cleared for take-off` | Take-off clearance. From the holding point the aircraft lines up and rolls without stopping. The wind is information only. In a thunderstorm overhead the crew refuses (`unable, thunderstorm overhead with windshear, we will wait until it has passed`); a jet in the night curfew refuses take-off and line-up (`unable, night curfew, jet departures are not permitted until 0600 local`). |
 | `hold position, cancel take-off [, I say again, cancel take-off]` / `stop immediately` | Cancels a take-off clearance; during the roll the crew stops below 80 kt (`unable, we are taking off` above). |
@@ -292,18 +298,29 @@ A follow-me only drives onto the taxiways after your `proceed`; the aircraft wai
 | `[wind ...,] [runway 25,] cleared to land` | Landing clearance (required, otherwise the crew goes around at 0.5 NM) |
 | `continue approach` (also just `continue` to an aircraft on final) | The landing clearance comes later |
 | `continue approach, expect late landing clearance` (also `expect late landing clearance` alone) | The landing clearance will come late, for example because a departure is still rolling or an arrival is vacating. Common practice at European airports; it is **not** a landing clearance - the crew reads back `continue approach, expect late landing clearance` and still needs `cleared to land` |
+| `continue approach, prepare for possible go-around` | The crew is prepared: a go-around it then has to make costs no more than one you instruct |
+| `runway 26L, land after the A320` | **United Kingdom only** (CAP 413; Gatwick): by day and in good visibility an arrival may land behind the one still rolling out ahead - the crew keeps the distance |
+| `wind 260 degrees 18 knots gusting 30` | A wind report on its own. In gusts and strong crosswinds some crews ask for it on final (`Eurowings 7TK, wind check`) |
 | `maintain 160 knots until 4 miles` / `reduce speed to 150 knots` / `speed 170 knots` | Speed control on final (default until 4 NM, then the crew slows to its approach speed). Without it, arrivals fly 170-190 kt on the intercept and 160 kt until 4 NM anyway. Below the approach speed: `unable, our minimum speed is 135 knots`; above 210 kt or inside the given distance: unable; too fast to slow down by 2.5 NM: `unable 180 knots until 4 miles, we could not be stabilised` (180 kt until 6 NM works) |
 | `reduce to final approach speed` | The crew slows to its final approach speed at once (to open a gap to the next arrival) |
 | `resume normal speed` | Cancels a speed instruction: back to the normal speeds on final (160 kt until 4 NM) |
 | `cleared for immediate take-off` / `cleared for take-off, no delay` | Take-off into a tight gap: brisk line-up and roll without waiting |
+| `take off immediately or vacate runway` / `take off immediately or hold short of runway` | For a tight gap: the crew goes at once, or leaves the runway / stays at the holding point if it cannot make it |
+| `[when] airborne contact radar 125.050` | With the line-up or take-off clearance: the departure changes by itself at 800 ft, without a call to you |
+| `report airborne` | The crew calls after lift-off: `Lufthansa 5AB, airborne` |
 | `go around [, I say again, go around]` | The arrival goes around |
 | `vacate via E` | The exit to take after landing (used if it can still be reached; an exit marked for backtracking behind the aircraft is reached by turning around on the runway) |
+| `take first left` / `take second right` / `vacate first convenient right` | The first (second) exit on that side the arrival can make |
+| `expedite vacating` / `vacate without delay` | Traffic close behind: firm braking and the first exit it can make |
+| `report vacated` | The crew calls when it is clear of the runway |
+| `when vacated contact ground 118.605` | The arrival changes to Ground by itself once it is clear of the runway |
 | `backtrack runway 24, line up and wait` / `backtrack runway 24` / `enter runway 24 and backtrack` / `backtrack runway 24, cleared for take-off` | **Backtrack**: the departure enters the runway at an intersection, taxis along it against the take-off direction to the runway end, turns around on the runway and lines up for a full-length departure. The runway is occupied all the time. From a holding point at the runway end: `unable to backtrack from W, we are at the runway end`. Where the airport uses an entry with a backtrack (Memmingen N for 24) the crew asks for it (`holding point N, ready for departure, request backtrack`) and refuses a plain line-up if the runway ahead is too short (`unable, we require a backtrack for departure, 1009 metres available from N`) |
 | `backtrack, vacate via N` | Arrival: after landing turn around on the runway and backtrack to N (the exit is behind it) |
 | `vacate via F, hold short of S` | Arrival: after vacating stop clear of S (nose 40 m from its centre line) - `unable` when the exit does not leave room for that between the runway holding point and S. The crew reports `runway 25 vacated via F, holding short of S` |
 | `contact radar [125.050]` / `contact Langen Radar 119.200` / `contact departure` | Departure to Radar after take-off (`confirm contact Radar, we are not airborne yet` on the ground). Every radar frequency of the airport is accepted (Stuttgart: 125.050, and 119.200 for the southern SIDs); without a frequency the crew reads back the one of its SID |
 | `contact ground [118.605]` | Arrival to Ground - from touchdown on (it calls Ground once vacated; still in the air: `confirm contact Ground, we are still airborne`) - or a crossing aircraft once it has vacated |
 | `cross runway 25` | Crossing for an aircraft Ground handed over at the runway holding point |
+| `cross runway 25 without delay` / `expedite crossing` / `cross runway 25, report vacated` | Quicker across / a call when it is clear |
 
 A wrong runway is queried: `confirm runway 07, we are departing runway 25`. A departure with a CTOT that is not due yet still takes off when cleared (as a real crew would; slot compliance is the controller's job): the take-off counts as a slot violation. The take-off menu warns `CTOT: not before 1430!`.
 
@@ -387,8 +404,11 @@ The crew queries what it cannot fly: an altitude above the transition altitude (
 | `cleared to Frankfurt, ETASA4B departure, flight planned route, climb via SID to altitude 5000 feet, squawk 2312` | IFR clearance (German form; the short form `cleared to Frankfurt via ETASA4B departure, climb 5000 feet, squawk 2312` works too). Clearance limit: destination name (`Frankfurt`, `Paris Charles de Gaulle`) or ICAO code (`EDDF`). SID: designator, also spelled (`echo tango alpha sierra alpha four bravo`). Optional: `runway 25`, `CTOT 1435`. Altitude: `5000 feet`, `five thousand feet`, `flight level 70`, also after `maintain`. Also `..., ETASA4B departure, ...` without `via`. |
 | `readback correct` / `read back correct` | Confirms a readback |
 | `squawk 2312` / `negative, squawk 2312` | Assigns (or corrects) a squawk code (octal digits 0-7) |
+| `negative, climb via SID to altitude 5000 feet` / `negative, altitude 5000 feet` / `negative, flight level 70` | Corrects a wrong initial climb in the read-back |
 | `CTOT 1435` / `slot 1435` | Tells the crew its calculated take-off time (at US airports `EDCT 1435` / `expect departure clearance time 1435`) |
 | `start-up approved` | Start-up (needs the clearance) |
+| `start-up at 1435` / `start-up at own discretion` | Start-up approved for that time (the crew asks for the Ground frequency a minute before) / approved now |
+| `expect start-up at 1435` / `expect 10 minutes delay due traffic` | No approval: the crew waits and calls again |
 | `contact ground 118.605` | Hand-off to Ground (needs the clearance) |
 
 `cleared to cross runway 25` is a crossing clearance, not an IFR clearance. A datalink clearance (DCL) is sent from the aircraft menu, not by voice.
@@ -399,7 +419,9 @@ The crew queries what it cannot fly: an altitude above the transition altitude (
 | -------------------------------------------------------- | -------------------------------------------------------------- |
 | `contact tower 118.805` / `contact Stuttgart Tower 118.805` | Hand-off to Tower. The pilot reads back and changes frequency. |
 | `contact tower`                                          | Same; the pilot fills in the frequency                         |
-| `monitor tower 118.805`                                  | Treated like *contact*                                         |
+| `monitor tower 118.805` / `standby for tower 118.805`    | Silent hand-off: the crew changes the frequency and listens there without calling. Tower calls it when it is its turn; not called for 4 minutes (an arrival on Ground: 1 minute), it speaks up |
+| `when ready contact tower` / `when vacated contact ground` / `when airborne contact radar` | The crew changes by itself at that moment |
+| `negative, 118.805` / `tower is on 118.805`              | Corrects a wrong frequency in the read-back (option *Crew mistakes on the ground*) |
 | `frequency change approved`                              | Departures: switch to Tower                                    |
 
 A wrong frequency gets `confirm frequency 118.700 for Tower`. Departures that are still on the stand or pushing back reply `confirm contact Tower, we are not yet taxiing`. Station words understood: `tower`, `ground`, `apron`, `delivery`/`clearance`, `approach`/`radar`/`director`, `departure`, `center`/`centre`.
@@ -453,6 +475,7 @@ Read-backs repeat the safety-relevant parts and end with the callsign:
 | `continue taxi`                                     | `Continue taxi, Lufthansa 5AB`                                      |
 | `give way to EWG7TK`                                | `Give way to Eurowings 7TK, Lufthansa 5AB`                          |
 | `contact tower`                                     | `Tower 118.805, goodbye, Lufthansa 5AB`                             |
+| `monitor tower`                                     | `Monitoring Tower 118.805, Lufthansa 5AB`                           |
 | `line up and wait runway 25`                        | `Line up and wait runway 25, Lufthansa 5AB`                         |
 | `wind 250 degrees 8 knots, runway 25, cleared for take-off` | `Cleared for take-off runway 25, Lufthansa 5AB`             |
 | `runway 25, cleared to land`                        | `Cleared to land runway 25, Eurowings 7TK`                          |
@@ -477,6 +500,7 @@ Read-backs repeat the safety-relevant parts and end with the callsign:
 | a taxi instruction while being de-iced              | `Negative, de-icing in progress, about 4 more minutes, Lufthansa 5AB` |
 | a route that needs a tug                            | `Taxi to ..., we need a tug to turn around, expect about 7 minutes, Lufthansa 5AB` |
 | `expedite taxi`                                     | `Expediting, Lufthansa 5AB`                                         |
+| `follow the A320`                                   | `Follow the A320, Lufthansa 5AB`                                    |
 | `standby`                                           | *(no read-back)*                                                    |
 | `information K is current, QNH 1018`                | `Information K, QNH 1018, Lufthansa 5AB`                            |
 | `number 2 for pushback`                             | `Number 2 for pushback, Condor 11`                                  |
@@ -510,6 +534,10 @@ Pilots on your frequency call on their own:
 | (Tower) Departure airborne, still on Tower               | `Lufthansa 5AB, passing 2800 feet, request frequency change` |
 | Tug ready to tow an aircraft to a remote stand          | `Stuttgart Ground, Tug 5, request tow Eurowings A320 from stand 14 to stand 45` (ICAO: REQUEST TOW (company) (type) FROM (location) TO (location)) |
 | Departure at the holding point and still with you       | `Lufthansa 5AB, holding point A, ready for departure`                                 |
+| Departure not ready yet at the holding point              | Answer to a line-up or take-off clearance: `Negative, we are not ready yet, cabin crew still securing the cabin, two more minutes`; it calls when it is ready |
+| Wind check on final (gusts or strong crosswind, Tower)   | `Eurowings 7TK, wind check` - answer `wind 260 degrees 18 knots gusting 30` |
+| Go-around on the crew's decision (special event)         | `Eurowings 7TK, going around, unstable approach` (or a flap or gear indication, speed, birds on final) |
+| Back from a wrong frequency (option crew mistakes)       | `Stuttgart Ground, Lufthansa 5AB, back with you, no contact on 118.850, say again the frequency` |
 | Runway holding point on the route, no crossing clearance | `Turkish 1734, holding short runway 25 at W`                                        |
 | Opposite traffic seen in time (stops short of a junction) | `Lufthansa 5AB, opposite traffic on taxiway N, Eurowings 7TK, holding short of G, request instructions` |
 | Head-on with other traffic for over a minute            | `Lufthansa 5AB, we have opposite traffic ahead, EWG7TK, request instructions`          |

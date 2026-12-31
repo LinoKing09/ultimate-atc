@@ -333,6 +333,15 @@ export class Airport {
     return false;
   }
 
+  /** The runway ("07/25") between whose holding positions `p` lies (runway and protected strip), if any. */
+  runwayAreaAt(p: Vec2): string | undefined {
+    for (const end of this.runwayEnds.values()) {
+      const c = this.runwayCoordinates(end, p);
+      if (c.along > -60 && c.along < end.length + 60 && Math.abs(c.lateral) < 70) return end.runway;
+    }
+    return undefined;
+  }
+
   /** Finds the nearest routable edge to a point. */
   nearestEdge(p: Vec2, filter: (e: TaxiEdge) => boolean = (e) => e.kind !== 'runway' && !e.closed): {
     edge: TaxiEdge;

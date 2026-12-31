@@ -28,6 +28,8 @@ export const CLEARANCE_LEAD_S = 10 * 60;
 const DEFAULT_INITIAL_CLIMB_FT = 5000;
 /** Chance that a crew reads back the squawk wrongly (two digits swapped) - the controller must catch it. */
 const READBACK_ERROR_CHANCE = 0.04;
+/** ... of these, the share with a wrong initial climb (the others: a wrong squawk). */
+const CLIMB_ERROR_SHARE = 0.35;
 /** Share of departures with a CTOT (ATFM regulation) with the normal option of the settings ('Some'). */
 const CTOT_CHANCE = slotShare('normal');
 /** A CTOT is this long after the ready time and the taxi time (s). */
@@ -316,27 +318,39 @@ export function execClearance(sim: Simulation, ac: Aircraft, c: Extract<Command,
   assignSidRunway(ac, sid!.runway);
   fp.squawk = squawk;
   ac.cleared = true;
+  // The whole clearance given again after a wrong read-back corrects it.
+  if (ac.readbackError) {
+    ac.readbackError = undefined;
+    sim.stats.readbackErrorsCaught++;
+    sim.updateScore();
+  }
   // A new clearance: its readback is still to be checked.
   ac.readbackConfirmed = false;
   let said = squawk;
+  let climb = c.climb!;
   // Tutorials switch the random readback errors off, or force one for the next clearance.
   const mode = sim.readbackErrors;
   if (mode === 'next') sim.readbackErrors = 'off';
   // The chance is drawn even with the wrong read-backs switched off (settings), so that a seed keeps its traffic.
   const slip = mode === 'random' && sim.rng.chance(READBACK_ERROR_CHANCE);
-  if (mode === 'next' || (slip && sim.config.wrongReadbacks !== false)) {
+  if (slip && mode === 'random' && sim.config.wrongReadbacks !== false && sim.variation(`${ac.callsign}:${squawk}:slip`) < CLIMB_ERROR_SHARE) {
+    // A wrong level: 1000 ft (10 flight levels) off - "flight level 110" for 100.
+    const up = sim.variation(`${ac.callsign}:${squawk}:slipUp`) < 0.7 ? 1 : -1;
+    climb = 'fl' in climb ? { fl: climb.fl + 10 * up } : { feet: climb.feet + 1000 * up };
+    ac.readbackError = { kind: 'climb', correct: formatAltitude(c.climb!), said: formatAltitude(climb) };
+  } else if (mode === 'next' || (slip && sim.config.wrongReadbacks !== false)) {
     // Two digits swapped - the classic readback error the controller has to catch.
     const d = squawk.split('');
     const i = d[1] !== d[2] ? 1 : d[2] !== d[3] ? 2 : 0;
     [d[i], d[i + 1]] = [d[i + 1], d[i]];
     said = d.join('');
-    if (said !== squawk) ac.readbackError = { squawk, said };
+    if (said !== squawk) ac.readbackError = { kind: 'squawk', correct: squawk, said };
   }
   if (c.ctot) {
     const t = fromHhmm(sim, c.ctot);
     if (t !== undefined) ac.ctot = t;
   }
-  const parts = [`cleared to ${destinationName(fp.destination)}, ${formatDepartureRoute(sid!.name)}`, formatClearanceClimb(sid!.name, c.climb!), `squawk ${said}`];
+  const parts = [`cleared to ${destinationName(fp.destination)}, ${formatDepartureRoute(sid!.name)}`, formatClearanceClimb(sid!.name, climb), `squawk ${said}`];
   if (ac.ctot) parts.push(`CTOT ${hhmm(sim, ac.ctot)}`);
   return { readback: parts.join(', '), answers: ac.request === 'clearance' };
 }
@@ -345,9 +359,23 @@ export function execSquawk(sim: Simulation, ac: Aircraft, code: string): Deliver
   if (!isValidSquawk(code)) return { unable: `confirm squawk ${code}` };
   ac.flightPlan.squawk = code;
   if (ac.clearance) ac.clearance.squawk = code;
-  if (ac.readbackError && ac.readbackError.squawk === code) ac.readbackError = undefined;
+  if (ac.readbackError?.kind === 'squawk' && ac.readbackError.correct === code) ac.readbackError = undefined;
   void sim;
   return { readback: `squawk ${code}` };
+}
+
+/** "(Negative,) climb 5000 feet" on the ground: the initial climb of the clearance, corrected or amended. */
+export function execInitialClimb(sim: Simulation, ac: Aircraft, altitude: Altitude): DeliveryResult {
+  if (!ac.clearance) return { unable: 'negative, we have no clearance yet' };
+  const climb = formatAltitude(altitude);
+  if (ac.readbackError?.kind === 'climb' && ac.readbackError.correct === climb) {
+    ac.readbackError = undefined;
+    sim.stats.readbackErrorsCaught++;
+    sim.updateScore();
+  }
+  ac.clearance.climb = climb;
+  ac.flightPlan.clearedClimbFt = feetOf(altitude);
+  return { readback: `climb ${climb}` };
 }
 
 /** "Readback correct": if the readback was wrong, the error went unnoticed. */
@@ -362,10 +390,18 @@ export function missReadbackError(sim: Simulation, ac: Aircraft): void {
   if (!ac.readbackError) return;
   const e = ac.readbackError;
   ac.readbackError = undefined;
+  sim.stats.readbackErrorsMissed++;
+  if (e.kind === 'climb') {
+    if (ac.clearance) ac.clearance.climb = e.said;
+    const fl = /^flight level (\d+)$/i.exec(e.said);
+    ac.flightPlan.clearedClimbFt = fl ? Number(fl[1]) * 100 : Number(e.said.replace(/\D/g, ''));
+    sim.system(`Readback error not caught: ${ac.callsign} read back an initial climb to ${e.said} instead of ${e.correct} and will climb there.`, 'warning', ac.callsign);
+    sim.updateScore();
+    return;
+  }
   ac.flightPlan.squawk = e.said;
   if (ac.clearance) ac.clearance.squawk = e.said;
-  sim.stats.readbackErrorsMissed++;
-  sim.system(`Readback error not caught: ${ac.callsign} read back squawk ${e.said} instead of ${e.squawk} and has set ${e.said}.`, 'warning', ac.callsign);
+  sim.system(`Readback error not caught: ${ac.callsign} read back squawk ${e.said} instead of ${e.correct} and has set ${e.said}.`, 'warning', ac.callsign);
   sim.updateScore();
 }
 

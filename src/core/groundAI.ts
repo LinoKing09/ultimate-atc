@@ -6,7 +6,7 @@ import type { TaxiDestination } from './phraseology/commands';
 import { parseTransmission } from './phraseology/parser';
 import { aiInstruct, autoRoute, earliestIntersection, earlySlotAhead, passingEntry, previewTaxi } from './pilot';
 import type { Stand } from './airport/airport';
-import { distance } from './geo';
+import { KT_TO_MS, distance, headingDiff, headingOf, sub } from './geo';
 import type { TaxiRoute } from './airport/routing';
 import type { Simulation } from './simulation';
 import { apronClosed } from './weather';
@@ -179,8 +179,7 @@ function departure(sim: Simulation, ac: Aircraft): void {
     return;
   }
   if (ac.phase === 'holding' || readyForTower(sim, ac)) {
-    ac.frequency = sim.stationFor('tower');
-    ac.request = null;
+    toTower(sim, ac);
     return;
   }
   // Back from Tower without a route (e.g. after a rejected take-off): taxi to the runway, or to a stand.
@@ -190,6 +189,27 @@ function departure(sim: Simulation, ac: Aircraft): void {
       if (stand) aiInstruct(sim, ac, { type: 'taxi', destination: { kind: 'stand', stand }, via: [], holdShort: [], cross: [] });
     } else aiInstruct(sim, ac, { type: 'taxi', destination: outbound(sim, ac), via: [], holdShort: [], cross: [] });
   }
+}
+
+/** From this many departures waiting for the same runway on your Tower frequency on, Ground hands further ones over silently. */
+const SILENT_HANDOFF_QUEUE = 2;
+
+/**
+ * Ground hands a departure to Tower. With others already waiting for the runway it is a silent hand-off ("monitor Tower"):
+ * the crew listens and waits to be called instead of adding one more call to a busy frequency - not for VFR flights, and
+ * not in a voice-only session, where nothing would tell you that it is there.
+ */
+function toTower(sim: Simulation, ac: Aircraft): void {
+  const tower = sim.stationFor('tower');
+  ac.frequency = tower;
+  ac.request = null;
+  if (!sim.userTower || sim.voiceOnly || ac.vfr) return;
+  const waiting = sim.aircraft.filter(
+    (a) => a !== ac && a.category === 'departure' && a.frequency === tower && a.towerContact && a.runway === ac.runway && a.onGround && (a.phase === 'holding' || a.phase === 'taxi') && !a.lineUpCleared,
+  ).length;
+  if (waiting < SILENT_HANDOFF_QUEUE) return;
+  ac.monitoring = { since: sim.time };
+  ac.towerContact = true;
 }
 
 /**
@@ -239,8 +259,9 @@ function headOnAhead(sim: Simulation, ac: Aircraft): boolean {
 
 /** The route would meet traffic coming the other way on a taxiway (taxiing, vacating, or an arrival about to land). */
 export function routeAgainstTraffic(sim: Simulation, ac: Aircraft, route: TaxiRoute): boolean {
-  const ours = directedTaxiwayPairs(sim, route);
-  if (!ours.size) return false;
+  const ours = directedTaxiwayPairs(route);
+  const start = startStretch(sim, route);
+  if (!ours.size && !start) return false;
   const against = (ids: string[]) => ids.some((id, i) => i > 0 && ours.has(`${id}>${ids[i - 1]}`));
   for (const o of sim.aircraft) {
     if (o === ac) continue;
@@ -250,23 +271,66 @@ export function routeAgainstTraffic(sim: Simulation, ac: Aircraft, route: TaxiRo
       const next = markers.findIndex((m) => m.s >= o.s - 1);
       const from = next < 0 ? markers.length - 1 : Math.max(0, next - 1);
       if (against(markers.slice(from).map((m) => m.id))) return true;
+      // ... and on the rest of the segment we start on: it comes from its end towards us (Jackson Hole: a crew turned
+      // around on A with the next departure right behind it).
+      const s = o.s;
+      if (start && markers.some((m, i) => i > 0 && m.id === start.from && markers[i - 1].id === start.to && s < markers[i - 1].s + start.length)) return true;
+      if (o.phase !== 'taxi' && meetsAtExitEnd(sim, ac, route, markers.map((m) => m.id))) return true;
     } else if (o.phase === 'approach' && o.category === 'arrival') {
       const eta = sim.distanceToThresholdNm(o) * 1852 / Math.max(o.speed, 1);
-      if (eta < ARRIVAL_LOOKAHEAD_S && sim.airport.exits(o.runway ?? sim.runway).some((x) => against(x.path))) return true;
+      const exits = sim.airport.exits(o.runway ?? sim.runway);
+      if (eta < ARRIVAL_LOOKAHEAD_S && exits.some((x) => against(x.path) || meetsAtExitEnd(sim, ac, route, x.path, eta + ROLLOUT_TO_EXIT_S))) return true;
     }
   }
   return false;
 }
 
+/** From the threshold to standing clear of the runway at the end of the exit (s). */
+const ROLLOUT_TO_EXIT_S = 80;
+/** A departure has to be past the end of an exit this long (s) before an arrival comes to a stop there. */
+const EXIT_END_MARGIN_S = 30;
+/** Our way into the end of an exit is towards the aircraft vacating there from this heading difference (degrees) on. */
+const TOWARDS_EXIT_DEG = 120;
+
+/**
+ * The route leads towards the nose of an aircraft that stops at the end of its exit until it has its taxi clearance
+ * (Köln/Bonn 24, exit T: the cargo departures from the W stands come down T to its end). With `inS`, the time until it gets
+ * there, only if the departure is not past that point before.
+ */
+function meetsAtExitEnd(sim: Simulation, ac: Aircraft, route: TaxiRoute, exit: string[], inS?: number): boolean {
+  const last = exit.at(-1);
+  const i = last ? route.nodes.findIndex((n) => n.id === last) : -1;
+  if (i < 1 || exit.length < 2) return false;
+  const node = route.nodes[i];
+  const before = sim.airport.node(exit[exit.length - 2]).pos;
+  const turn = headingDiff(headingOf(sub(node.pos, route.nodes[i - 1].pos)), headingOf(sub(node.pos, before)));
+  if (Math.abs(turn) < TOWARDS_EXIT_DEG) return false;
+  if (inS === undefined) return true;
+  let way = distance(ac.pos, route.nodes[0].pos);
+  for (let k = 1; k <= i; k++) way += route.edges[k - 1].length;
+  return way / (ac.type.taxiSpeedKt * KT_TO_MS) + EXIT_END_MARGIN_S > inS;
+}
+
 /** "a>b" for every taxiway / runway strip segment of a route (apron taxilanes and stand lines are two-way anyway). */
-function directedTaxiwayPairs(sim: Simulation, route: TaxiRoute): Set<string> {
+function directedTaxiwayPairs(route: TaxiRoute): Set<string> {
   const out = new Set<string>();
   route.edges.forEach((e, i) => {
     if (e.kind !== 'taxiway' && e.kind !== 'runwayStrip') return;
     out.add(`${route.nodes[i].id}>${route.nodes[i + 1].id}`);
   });
-  void sim;
   return out;
+}
+
+/** The taxiway segment a route starts on, from its far end `from` to the first node `to`, and how much of it is still ahead. */
+function startStretch(sim: Simulation, route: TaxiRoute): { from: string; to: string; length: number } | undefined {
+  const start = route.startPosition;
+  const first = route.nodes[0];
+  if (!start || !first) return undefined;
+  const length = distance(start, first.pos);
+  if (length < 1) return undefined;
+  const edge = sim.airport.nearestEdge(start)?.edge;
+  if (!edge || edge.kind !== 'taxiway' || (edge.from !== first && edge.to !== first)) return undefined;
+  return { from: (edge.from === first ? edge.to : edge.from).id, to: first.id, length };
 }
 
 /** Tows: approved when no other traffic moves nearby. */

@@ -3,13 +3,14 @@ import { READBACK_PRIORITY, READBACK_WAIT_S } from './radio';
 import { routeAgainstTraffic } from './groundAI';
 import { otherEnd, type TaxiEdge, type TaxiNode } from './airport/airport';
 import { findRoute, isRouteError, type RouteStart, type TaxiRoute } from './airport/routing';
-import type { Compass, StationType } from './airport/types';
-import type { Aircraft, PathStop, PilotRequest } from './aircraft';
+import type { Compass } from './airport/types';
+import { wakeWord, type Aircraft, type PathStop, type PilotRequest } from './aircraft';
 import { KT_TO_MS, distance, headingDiff, headingOf, normalize, scale, add, sub, type Vec2 } from './geo';
 import { Path } from './path';
 import type { Command, HoldShortTarget, ParsedTransmission, TaxiDestination } from './phraseology/commands';
-import { STATION_WORD, capitalize, formatCommand, formatDestination, formatHoldShort } from './phraseology/format';
-import { CLEARANCE_LEAD_S, CTOT_EARLY_S, departureFrequency, execClearance, execCtot, execReadbackCorrect, execSquawk, hhmm, missReadbackError, startupDue } from './delivery';
+import { HANDOFF_WHEN, STATION_WORD, capitalize, formatCommand, formatDestination, formatHoldShort, formatWindReport, landAfterWords } from './phraseology/format';
+import { CLEARANCE_LEAD_S, CTOT_EARLY_S, departureFrequency, execClearance, execCtot, execInitialClimb, execReadbackCorrect, execSquawk, fromHhmm, hhmm, missReadbackError, startupDue } from './delivery';
+import { aircraftType } from '../data/aircraftTypes';
 import { destinationName } from '../data/destinations';
 import type { Simulation, TransmitResult } from './simulation';
 import { TOW_PARK_MAX_S, TOW_PARK_MIN_S, locationOf, maybeStartTow } from './vehicles';
@@ -30,6 +31,11 @@ import { execWakeCaution } from './wakeCaution';
 import { execVfr, isAreaName, resolveArea, standPhrase, vfrDepartureWords, vfrReminder, vfrTakeoffCleared, vfrTakeoffUnable, vfrTaxiCall, vfrTowerCall } from './vfr';
 import { blockText, onBlockedStop } from './taxiwayBlock';
 import { runwayInspectionBlocks, runwayUnderInspection } from './birdStrike';
+import { isDaylight } from './daylight';
+import { followPlan, followTraffic } from './follow';
+import { omittedHoldShort, readBackHoldShort, updateCrewMistakes, wrongFrequency } from './crewMistakes';
+import { startTurnaround } from './turnaround';
+import { RUNUP_REASON, moreMinutes, prepareForDeparture, readyForDeparture, taxiTimeLeft } from './readiness';
 
 /**
  * AI pilots: execute controller instructions, read them back, and make their
@@ -72,12 +78,25 @@ function compassOf(heading: number): Compass {
 const RUNWAY_STOP_CALL_S = 20;
 /** A crew told to hold short of a taxiway asks to continue after this long (s; times the option of the settings). */
 const HOLD_SHORT_RECALL_S = 120;
+/** An arrival listening on Ground ("monitor Ground") asks for its taxi route after this long (s). */
+const MONITOR_ARRIVAL_S = 60;
 /**
  * Head start (s) of an arrival's calls to Tower (initial call, short final) on a busy frequency: they go ahead of the
  * calls made up to this long before them (start-up, pushback, taxi can wait - an aircraft on final cannot), but not
  * of calls waiting longer, so no call waits for good. Read-backs and urgent reports still go first.
  */
 const LANDING_CALL_HEAD_START_S = 120;
+
+/**
+ * "Heavy" or "super" right after the callsign in the first call to a station (ICAO PANS-ATM 4.9.2, SERA.14090(c)). US crews
+ * say it in every transmission (sim.tel).
+ */
+function withWakeWord(sim: Simulation, ac: Aircraft, text: string): string {
+  const word = wakeWord(ac);
+  if (!word || sim.faa || ac.category === 'tow' || ac.wakeSaidTo === ac.frequency) return text;
+  const tel = sim.tel(ac);
+  return text.includes(tel) ? text.replace(tel, `${tel} ${word}`) : text;
+}
 
 export function call(sim: Simulation, ac: Aircraft, request: PilotRequest, text: string): void {
   // A call still waiting for a gap that no longer applies (the aircraft has moved on since) gives way to this one: the
@@ -88,6 +107,7 @@ export function call(sim: Simulation, ac: Aircraft, request: PilotRequest, text:
   const phase = ac.phase;
   const stoppedAt = ac.stoppedAt;
   const frequency = ac.frequency;
+  text = withWakeWord(sim, ac, text);
   sim.frequency.pilotTransmit(sim.time, ac.callsign, text, {
     delay: sim.rng.range(0.3, 2.5),
     headStart: request === 'landing' ? LANDING_CALL_HEAD_START_S : 0,
@@ -106,18 +126,22 @@ export function call(sim: Simulation, ac: Aircraft, request: PilotRequest, text:
       // The end of the call (its airtime): reminders and answers count from there.
       ac.lastCallAt = sim.frequency.freeAt;
       ac.lastTransmission = text;
+      ac.wakeSaidTo = frequency;
     },
   });
 }
 
 /** A report that needs no answer ("stopping"): no request, nothing flashes. */
 export function inform(sim: Simulation, ac: Aircraft, text: string): void {
+  text = withWakeWord(sim, ac, text);
+  const frequency = ac.frequency;
   sim.frequency.pilotTransmit(sim.time, ac.callsign, text, {
     delay: sim.rng.range(0.3, 1),
     priority: 5,
     ttl: 20,
     onTransmit: () => {
       ac.lastTransmission = text;
+      ac.wakeSaidTo = frequency;
     },
   });
 }
@@ -173,7 +197,7 @@ export function executeTransmission(sim: Simulation, parsedIn: ParsedTransmissio
   const condText = parsed.condition ? `${parsed.condition.text}, ` : '';
   const canonical =
     ac && parsed.commands.length && parsed.unparsed.length === 0
-      ? `${sim.tel(ac)}, ${condText}${parsed.commands.map((c) => (sim.faa && c.type === 'vfrJoin' && c.leg !== 'final' ? formatCommand(c).replace(/^join /, 'enter ') : formatCommand(c))).join(', ')}`
+      ? `${sim.tel(ac)}, ${parsed.wind ? `${formatWindReport(parsed.wind)}, ` : ''}${condText}${parsed.commands.map((c) => (sim.faa && c.type === 'vfrJoin' && c.leg !== 'final' ? formatCommand(c).replace(/^join /, 'enter ') : formatCommand(c))).join(', ')}`
       : raw;
   sim.frequency.controllerTransmit(sim.time, canonical, ac?.callsign);
 
@@ -211,6 +235,8 @@ export function executeTransmission(sim: Simulation, parsedIn: ParsedTransmissio
     return { ok: true, callsign: ac.callsign };
   }
 
+  // A crew that only monitored the frequency has been called now.
+  ac.monitoring = undefined;
   byController = true;
   const results = parsed.commands.map((c) => execute(sim, ac, c));
   byController = false;
@@ -264,7 +290,14 @@ function execute(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
       if (ac.phase !== 'parked' && ac.phase !== 'pushback') return { unable: 'we are already running' };
       if (!ac.cleared) return { unable: 'negative, we have no clearance yet' };
       ac.startupApproved = true;
-      return { readback: 'start-up approved', answers: ac.request === 'startup' };
+      if (c.at) {
+        // "Start-up at 1435": the crew starts then - and asks for the push (or the Ground frequency) no earlier.
+        const at = fromHhmm(sim, c.at);
+        if (at === undefined) return { unable: 'say again the time' };
+        ac.startupAt = at;
+        ac.standbyUntil = Math.max(ac.standbyUntil, at - 60);
+      } else ac.startupAt = undefined;
+      return { readback: formatCommand(c), answers: ac.request === 'startup' };
     case 'taxi':
       return ac.category === 'tow' ? execTow(sim, ac, c) : execTaxi(sim, ac, c);
     case 'followMe':
@@ -290,18 +323,16 @@ function execute(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
       return { readback: 'holding position', answers: ac.request === 'blocked' };
     case 'continue':
       return execContinue(sim, ac);
-    case 'giveWay':
-    case 'follow': {
+    case 'giveWay': {
       const other = sim.find(c.callsign);
       if (!other || other === ac) return { unable: 'confirm traffic, we do not see it' };
-      ac.giveWayTo = other.callsign;
-      ac.giveWaySince = sim.time;
-      ac.giveWayLastDist = distance(ac.pos, other.pos);
-      ac.giveWayMinDist = undefined;
-      return { readback: `${c.type === 'follow' ? 'follow' : 'give way to'} ${sim.tel(other)}`, answers: ac.request === 'blocked' };
+      giveWay(sim, ac, other);
+      return { readback: `give way to ${sim.tel(other)}`, answers: ac.request === 'blocked' };
     }
+    case 'follow':
+      return execFollow(sim, ac, c);
     case 'handoff':
-      return execHandoff(sim, ac, c.station, c.frequency);
+      return execHandoff(sim, ac, c);
     case 'cancelPushback':
       return execCancelPushback(sim, ac);
     case 'stopPushback':
@@ -310,7 +341,8 @@ function execute(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
       return { readback: 'stopping pushback' };
     case 'sequence':
     case 'expect': {
-      const waitS = c.type === 'sequence' ? 60 + 45 * c.number : c.minutes * 60 + 20;
+      const at = c.type === 'expect' && c.at ? fromHhmm(sim, c.at) : undefined;
+      const waitS = c.type === 'sequence' ? 60 + 45 * c.number : at !== undefined ? Math.max(20, at - sim.time) : c.minutes * 60 + 20;
       ac.standbyUntil = sim.time + waitS;
       if (c.type === 'sequence') ac.sequence = { number: c.number, for: c.for ?? 'pushback' };
       if (ac.request) {
@@ -321,6 +353,9 @@ function execute(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
       }
       return { readback: formatCommand(c) };
     }
+    case 'caution':
+      // Information: heard.
+      return { readback: 'roger' };
     case 'standby':
       // Acknowledged: the pilot waits 2 minutes and stops flashing.
       ac.standbyUntil = sim.time + 120;
@@ -337,8 +372,37 @@ function execute(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
       if (ac.request) ac.requestAck = true;
       return {};
     case 'expedite':
+      if (c.what === 'vacating') {
+        if (ac.category !== 'arrival' || !['approach', 'landing', 'vacating'].includes(ac.phase)) return { unable: 'say again' };
+        sim.tower.expediteVacating(ac);
+        return { readback: 'expediting vacating' };
+      }
       ac.expedite = true;
+      ac.taxiSlower = false;
+      if (c.what === 'crossing') {
+        ac.expediteCrossing = 'cleared';
+        return { readback: 'expediting crossing' };
+      }
       return { readback: 'expediting' };
+    case 'taxiSlower':
+      if (!ac.onGround) return { unable: 'say again' };
+      ac.taxiSlower = !c.resume;
+      ac.expedite = false;
+      return { readback: c.resume ? 'normal taxi speed' : 'slowing down' };
+    case 'reportReady':
+      if (ac.category !== 'departure' || !ac.onGround || ac.phase === 'takeoff') return { unable: 'say again' };
+      // The crew calls by itself as soon as it is ready (it would anyway - but now also after "standby").
+      ac.standbyUntil = 0;
+      return { readback: 'wilco' };
+    case 'askReady':
+      return execAskReady(sim, ac, !!c.immediate);
+    case 'reportVacated':
+      if (ac.category !== 'arrival' && ac.clearedToCross.size === 0) return { unable: 'say again' };
+      return { readback: 'wilco' };
+    case 'wind': {
+      const asked = ac.request === 'wind';
+      return { readback: asked ? 'roger, thank you' : 'roger', answers: asked };
+    }
     case 'sayAgain':
       if (ac.lastTransmission) readback(sim, ac, ac.lastTransmission);
       return {};
@@ -349,7 +413,7 @@ function execute(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
     case 'clearance':
       return execClearance(sim, ac, c);
     case 'squawk': {
-      const caught = !!ac.readbackError && ac.readbackError.squawk === c.code;
+      const caught = ac.readbackError?.kind === 'squawk' && ac.readbackError.correct === c.code;
       const r = execSquawk(sim, ac, c.code);
       ac.readbackConfirmed = true;
       if (caught) {
@@ -368,6 +432,10 @@ function execute(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
       return { readback: formatCommand(c) };
     case 'readbackCorrect':
       return execReadbackCorrect(sim, ac);
+    case 'readBackHoldShort': {
+      const hold = readBackHoldShort(sim, ac);
+      return hold ? { readback: hold } : { unable: 'negative, no hold short instructions' };
+    }
     case 'ctot':
       return execCtot(sim, ac, c.time);
     case 'lineUp':
@@ -382,8 +450,11 @@ function execute(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
       // On the radar frequency the speed is Approach's (also on final while still with you).
       if (ac.radar && ac.frequency === 'APP') return execRadar(sim, ac, c);
       return execTower(sim, ac, c);
-    case 'heading':
     case 'level':
+      // On the ground: the initial climb of the clearance ("negative, climb 5000 feet").
+      if (ac.onGround && ac.category === 'departure' && ac.phase !== 'takeoff') return execInitialClimb(sim, ac, c.altitude);
+      return execRadar(sim, ac, c);
+    case 'heading':
     case 'direct':
     case 'holdAt':
     case 'approachClearance':
@@ -523,14 +594,14 @@ export function aiInstruct(sim: Simulation, ac: Aircraft, c: Command): boolean {
 function typeMatches(word: string, icao: string): boolean {
   const w = word.toUpperCase();
   if (w === icao) return true;
-  if (w === 'AIRBUS') return icao.startsWith('A');
+  if (w === 'AIRBUS') return /^A[23]/.test(icao);
   if (w === 'BOEING') return icao.startsWith('B');
   if (w === 'EMBRAER') return icao.startsWith('E');
   if (w === 'BOMBARDIER' || w.startsWith('CRJ')) return icao.startsWith('CRJ') || icao === 'CL35';
   if (w === 'DASH' || w === 'Q400') return icao === 'DH8D';
   if (w === 'ATR' || w.startsWith('AT')) return icao.startsWith('AT');
   if (w === 'JET' || w === 'BIZJET' || w === 'CITATION' || w === 'CHALLENGER') return icao === 'C56X' || icao === 'CL35';
-  if (w === 'HEAVY') return icao.startsWith('A33') || icao.startsWith('B7') || icao.startsWith('B78');
+  if (w === 'HEAVY' || w === 'SUPER') return aircraftType(icao).wake === (w === 'SUPER' ? 'J' : 'H');
   if (/^7\d7$/.test(w)) return icao.startsWith(`B${w[0]}${w[1]}`) || icao.startsWith(`B${w[0]}`);
   // "A320" also matches the neo, "B737" the 737 family
   return icao.slice(0, 3) === w.slice(0, 3);
@@ -707,6 +778,9 @@ function wrongRunway(sim: Simulation, ac: Aircraft, runway: string | undefined):
   return `confirm runway ${runway}, we are ${ac.category === 'arrival' ? 'landing' : 'departing'} runway ${expected}`;
 }
 
+/** US: a landing clearance further out than this (NM) anticipates that the traffic ahead will be off the runway. */
+const ANTICIPATED_LANDING_NM = 1.5;
+
 /** Tower instructions: line-up, take-off and landing clearances, go-around, exits. */
 function execTower(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
   const tower = sim.stationFor('tower');
@@ -723,6 +797,12 @@ function execTower(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
       if (ac.phase === 'takeoff' || ac.phase === 'climb') return { unable: 'we are already departing' };
       const atOrToHp = ac.phase === 'holding' || ac.phase === 'lineup' || (ac.phase === 'taxi' && ac.routeDestination?.kind === 'holdingPoint');
       if (!atOrToHp) return { unable: 'negative, we are not at the holding point' };
+      // Not every crew is ready on reaching the runway (readiness.ts).
+      prepareForDeparture(sim, ac, taxiTimeLeft(ac));
+      if (!readyForDeparture(sim, ac)) {
+        reportedNotReady(ac);
+        return { unable: `negative, we are not ready yet, ${ac.departurePrep!.reason}, ${moreMinutes(sim, ac)}` };
+      }
       // Night curfew: no departure (of a jet, at some airports) in it - the crew knows the airport rules.
       if (!departureAllowed(sim, ac)) {
         const r = nightRules(sim);
@@ -751,27 +831,42 @@ function execTower(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
         const tora = takeoffRunAvailable(sim, hpName);
         if (tora !== undefined && tora < requiredRunway(sim, ac)) return { unable: `unable, we require a backtrack for departure, ${Math.round(tora)} metres available from ${hpName}` };
       }
+      // "Take off immediately or hold short of runway": the crew judges whether it can be away before the traffic on final.
+      if (c.type === 'takeoff' && c.otherwise === 'holdShort' && ac.phase !== 'lineup' && !sim.tower.canGoNow(ac)) {
+        return { readback: `holding short${ac.stoppedAt?.holdingPoint ? ` at ${ac.stoppedAt.holdingPoint}` : ''}`, answers: true };
+      }
       ac.lineUpCleared = true;
+      ac.monitoring = undefined;
       clearStopBarsFor(sim, ac, sim.userControls(ac.frequency));
       ac.backtrackCleared = !!c.backtrack || (ac.phase === 'lineup' ? ac.backtrackCleared : false);
       ac.holdPosition = false;
       const rwy = ac.runway ?? sim.runway;
       const bt = c.backtrack ? `backtrack runway ${rwy}, ` : '';
-      if (c.type === 'lineUp') return rb(c.backtrack ? `backtrack runway ${rwy}, line up and wait` : `line up and wait runway ${rwy}`);
+      if (c.type === 'lineUp') {
+        if (c.beReady) ac.readyImmediate = true;
+        const ready = c.beReady ? ', ready for immediate departure' : '';
+        return rb((c.backtrack ? `backtrack runway ${rwy}, line up and wait` : `line up and wait runway ${rwy}`) + ready);
+      }
       ac.takeoffCleared = true;
       ac.immediateTakeoff = !!c.immediate;
+      if (c.reportAirborne) ac.reportAirborne = true;
       if (ac.vfr) vfrTakeoffCleared(sim, ac);
       if (sim.systemOn('rmca') && sim.tower.runwayBusyForDeparture(ac)) {
         sim.system(`RMCA: take-off clearance for ${ac.callsign} while runway ${rwy} is occupied!`, 'warning', ac.callsign);
       }
-      return rb(`${bt}cleared for ${c.immediate ? 'immediate ' : ''}take-off runway ${rwy}`);
+      if (c.otherwise) return rb(`taking off runway ${rwy}`);
+      return rb(`${bt}cleared for ${c.immediate ? 'immediate ' : ''}take-off runway ${rwy}${c.reportAirborne ? ', wilco' : ''}`);
     }
     case 'land': {
       if (ac.phase !== 'approach') return { unable: ac.onGround ? 'we have already landed' : 'say again' };
       const wrong = wrongRunway(sim, ac, c.runway);
       if (wrong) return { unable: wrong };
+      if (c.after) return execLandAfter(sim, ac, c.after);
       ac.landingCleared = true;
-      if (sim.systemOn('rmca') && sim.tower.runwayBusy(ac, sim.tower.endFor(ac.runway))) {
+      ac.landAfter = undefined;
+      // (US: "number two, cleared to land" is normal behind landing or departing traffic, FAA JO 7110.65 3-10-6.)
+      const anticipated = sim.faa && sim.distanceToThresholdNm(ac) > ANTICIPATED_LANDING_NM;
+      if (sim.systemOn('rmca') && !anticipated && sim.tower.runwayBusy(ac, sim.tower.endFor(ac.runway))) {
         sim.system(`RMCA: landing clearance for ${ac.callsign} while runway ${ac.runway ?? sim.runway} is occupied!`, 'warning', ac.callsign);
       }
       return rb(`cleared to land runway ${ac.runway ?? sim.runway}`);
@@ -779,7 +874,8 @@ function execTower(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
     case 'continueApproach':
       if (ac.phase !== 'approach') return { unable: 'say again' };
       ac.continueApproachGiven = true;
-      return rb(c.lateLanding ? 'continue approach, expect late landing clearance' : 'continue approach');
+      if (c.goAround) ac.goAroundExpected = true;
+      return rb(`continue approach${c.lateLanding ? ', expect late landing clearance' : ''}${c.goAround ? ', prepared for go-around' : ''}`);
     case 'goAround':
       if (ac.phase !== 'approach') return { unable: ac.onGround ? 'unable, we are on the ground' : 'say again' };
       sim.tower.instructGoAround(ac);
@@ -810,16 +906,75 @@ function execTower(sim: Simulation, ac: Aircraft, c: Command): ExecResult {
       return rb(`${kt} knots until ${untilNm} miles`, false);
     }
     case 'vacate': {
+      // A departure standing on the runway leaves it again ("vacate runway via B"): it needs a new clearance afterwards.
+      if (ac.category === 'departure' && ac.phase === 'lineup' && ac.stoppedAt) {
+        ac.requestedExit = c.exit || undefined;
+        sim.tower.stopTakeoff(ac);
+        return rb(c.exit ? `vacating via ${c.exit}` : 'vacating', false);
+      }
       if (ac.category !== 'arrival' || !['approach', 'landing'].includes(ac.phase)) return { unable: 'say again' };
+      // "Take first left": by the side of the runway.
+      if (!c.exit) {
+        const nth = c.nth ?? 1;
+        ac.requestedExit = undefined;
+        ac.requestedExitSide = { side: c.side, nth };
+        if (ac.phase === 'landing') sim.tower.replanExit(ac);
+        return rb(`${['first', 'second', 'third'][nth - 1] ?? 'next'} ${c.side ?? 'convenient exit'}`, false);
+      }
       const ok = sim.airport.exits(ac.runway ?? sim.runway).some((e) => e.name.toUpperCase() === c.exit);
       if (!ok) return { unable: `unable to vacate via ${c.exit}` };
       if (sim.airport.closedTaxiways.has(c.exit.toUpperCase())) return { unable: `unable, taxiway ${c.exit.toUpperCase()} closed` };
       ac.requestedExit = c.exit;
+      ac.requestedExitSide = undefined;
       return rb(`${c.backtrack ? 'backtrack, ' : ''}vacate via ${c.exit}`, false);
     }
     default:
       return { unable: 'say again' };
   }
+}
+
+/** The crew has said that it is not ready yet: the open call for the departure is settled until it calls again. */
+function reportedNotReady(ac: Aircraft): void {
+  if (ac.departurePrep) ac.departurePrep.reported = true;
+  if (ac.request === 'departure' || ac.request === 'handoff') ac.request = null;
+}
+
+/** "Are you ready for (immediate) departure?" - the crew answers truthfully and is prepared to roll without delay then. */
+function execAskReady(sim: Simulation, ac: Aircraft, immediate: boolean): ExecResult {
+  if (ac.category !== 'departure' || !ac.onGround || ac.phase === 'takeoff') return { unable: 'say again' };
+  if (['parked', 'pushback', 'startup'].includes(ac.phase)) return { unable: 'negative, we are not taxiing yet' };
+  prepareForDeparture(sim, ac, taxiTimeLeft(ac));
+  if (!readyForDeparture(sim, ac)) {
+    reportedNotReady(ac);
+    return { readback: `negative, ${ac.departurePrep!.reason}, we need ${moreMinutes(sim, ac)}`, answers: false };
+  }
+  if (immediate) ac.readyImmediate = true;
+  const reaching = ac.phase === 'taxi' && taxiTimeLeft(ac) > 15 ? ' on reaching' : '';
+  return { readback: `affirm, ready${immediate ? ' for immediate departure' : ''}${reaching}`, answers: false };
+}
+
+/**
+ * "Runway 26L, land after the A320" (United Kingdom, CAP 493 / CAP 413 4.6): by day, with the runway in sight, a crew may
+ * land behind a landing aircraft that has not vacated yet; it keeps its own distance.
+ */
+/** "Land after" is a United Kingdom procedure, by day and in good visibility only. */
+export function landAfterUsable(sim: Simulation): boolean {
+  return sim.config.airport.icao.startsWith('EG') && isDaylight(sim) && !lvpInForce(sim);
+}
+
+function execLandAfter(sim: Simulation, ac: Aircraft, t: { callsign?: string; type?: string }): ExecResult {
+  if (!sim.config.airport.icao.startsWith('EG')) return { unable: 'negative, confirm cleared to land' };
+  if (!landAfterUsable(sim)) return { unable: 'unable, not by night or in low visibility' };
+  const own = sim.distanceToThresholdNm(ac);
+  const ahead = sim.aircraft
+    .filter((o) => o !== ac && o.runway === ac.runway && (o.phase === 'landing' || (o.phase === 'approach' && sim.distanceToThresholdNm(o) < own)))
+    .filter((o) => (t.callsign ? o.callsign === t.callsign : !t.type || t.type.split(' ').some((w) => typeMatches(w, o.type.icao))))
+    .sort((a, b) => Number(a.phase === 'landing') - Number(b.phase === 'landing') || sim.distanceToThresholdNm(b) - sim.distanceToThresholdNm(a));
+  const lead = ahead.at(0);
+  if (!lead) return { unable: 'negative contact with the traffic ahead' };
+  ac.landingCleared = true;
+  ac.landAfter = lead.callsign;
+  return { readback: `land after ${landAfterWords(t)}`, answers: true };
 }
 
 /** "Say reason": why the take-off was rejected, and what the crew wants to do now. */
@@ -858,9 +1013,45 @@ const DEPARTURE_RECALL_S = 150;
 const LINED_UP_CALL_MIN_S = 120;
 const LINED_UP_CALL_MAX_S = 180;
 
+/** Wind check: between these distances from the threshold (NM), above this crosswind (kt) or in gusts, this share of crews. */
+const WIND_CHECK_FROM_NM = 4;
+const WIND_CHECK_TO_NM = 2.2;
+const WIND_CHECK_CROSS_KT = 14;
+const WIND_CHECK_SHARE = 0.35;
+/** "Report airborne": the report comes at this height (ft). */
+const AIRBORNE_REPORT_FT = 400;
+
+/** A crew that monitors the frequency (silent hand-off) and is first in line speaks up after this long at the holding point (s). */
+const MONITOR_RECALL_S = 240;
+
 function towerCall(sim: Simulation, ac: Aircraft, stationName: string, tel: string): boolean {
   const now = sim.time;
   if (ac.vfr && vfrTowerCall(sim, ac)) return true;
+  // Not every crew is ready for departure when it gets to the runway (readiness.ts): it says so with its first call (also
+  // when it only monitors the frequency), and calls again once it is.
+  const toHp = ac.phase === 'taxi' && ac.category === 'departure' && ac.routeDestination?.kind === 'holdingPoint';
+  if ((toHp || ac.phase === 'holding') && ac.category === 'departure' && !ac.lineUpCleared) {
+    if (!ac.departurePrep && (toHp ? !ac.towerContact || taxiTimeLeft(ac) < 30 : now - (ac.holdingSince ?? now) > 4)) prepareForDeparture(sim, ac, taxiTimeLeft(ac));
+    const prep = ac.departurePrep;
+    if (prep && !readyForDeparture(sim, ac)) {
+      if (prep.reported) return false;
+      const hp = ac.stoppedAt?.holdingPoint ?? (ac.routeDestination?.kind === 'holdingPoint' ? ac.routeDestination.name : '');
+      // A light aircraft that only monitors does its run-up without a word.
+      const first = !ac.towerContact;
+      ac.towerContact = true;
+      prep.reported = true;
+      if (first || prep.reason !== RUNUP_REASON) {
+        const where = ac.phase === 'holding' ? 'holding point' : 'approaching holding point';
+        inform(sim, ac, `${stationName}, ${tel}, ${where} ${hp}, ${prep.reason}, we need ${moreMinutes(sim, ac)}`);
+      }
+      return true;
+    }
+    if (prep?.reported && prep.until > 0 && ac.phase === 'holding') {
+      ac.departurePrep = { until: 0, reason: '' };
+      call(sim, ac, 'departure', `${stationName}, ${tel}, holding point ${ac.stoppedAt?.holdingPoint ?? ''}, now ready for departure${vfrDepartureWords(sim, ac)}${backtrackWords(sim, ac, ac.stoppedAt?.holdingPoint)}`);
+      return true;
+    }
+  }
   // Handed over while still taxiing: first call on the way to the holding point.
   if (ac.phase === 'taxi' && ac.category === 'departure' && ac.routeDestination?.kind === 'holdingPoint' && !ac.towerContact && !ac.lineUpCleared) {
     ac.towerContact = true;
@@ -875,7 +1066,11 @@ function towerCall(sim: Simulation, ac: Aircraft, stationName: string, tel: stri
   }
   // Still waiting at the holding point without an open request (e.g. a take-off refused in a thunderstorm,
   // or a "roger" that has run out): the crew reminds Tower that it is ready.
-  if (ac.phase === 'holding' && ac.category === 'departure' && !ac.lineUpCleared && ac.towerContact && ac.request === null && now > ac.standbyUntil && now - ac.lastCallAt > DEPARTURE_RECALL_S * sim.reminderFactor && !inDepartureSequence(sim, ac)) {
+  // (A crew that only monitors the frequency waits longer before it speaks up.)
+  const recallS = ac.monitoring ? MONITOR_RECALL_S : DEPARTURE_RECALL_S;
+  const quietSince = ac.monitoring ? Math.max(ac.lastCallAt, ac.monitoring.since, ac.holdingSince ?? now) : ac.lastCallAt;
+  if (ac.phase === 'holding' && ac.category === 'departure' && !ac.lineUpCleared && ac.towerContact && ac.request === null && now > ac.standbyUntil && now - quietSince > recallS * sim.reminderFactor && !inDepartureSequence(sim, ac)) {
+    ac.monitoring = undefined;
     call(sim, ac, 'departure', `${stationName}, ${tel}, holding point ${ac.stoppedAt?.holdingPoint ?? ''}, ready for departure${vfrDepartureWords(sim, ac)}${backtrackWords(sim, ac, ac.stoppedAt?.holdingPoint)}`);
     return true;
   }
@@ -886,6 +1081,19 @@ function towerCall(sim: Simulation, ac: Aircraft, stationName: string, tel: stri
   if (ac.phase === 'lineup' && ac.category === 'departure' && !ac.takeoffCleared && ac.linedUpAt !== undefined && ac.request === null && now > ac.standbyUntil && now - ac.linedUpAt >= linedUpWait && now - ac.lastCallAt >= linedUpWait) {
     call(sim, ac, 'departure', `${stationName}, ${tel}, lined up runway ${ac.runway ?? sim.runway}, ready for departure`);
     return true;
+  }
+  // Gusts or a strong crosswind: some crews ask for the current wind on final (ICAO "request wind", "wind check").
+  if (ac.phase === 'approach' && ac.towerContact && !ac.windAsked && !ac.vfr) {
+    const nm = sim.distanceToThresholdNm(ac);
+    if (nm < WIND_CHECK_FROM_NM && nm > WIND_CHECK_TO_NM) {
+      ac.windAsked = true;
+      const w = sim.observedWind;
+      const gusty = (w.gustKt ?? 0) - w.speedKt >= 8 || Math.abs(sim.windComponents(ac.runway ?? sim.runway, w).crosswind) >= WIND_CHECK_CROSS_KT || !!sim.storm;
+      if (gusty && sim.variation(`${ac.callsign}:windCheck`) < WIND_CHECK_SHARE) {
+        call(sim, ac, 'wind', `${tel}, wind check`);
+        return true;
+      }
+    }
   }
   if (ac.phase === 'approach' && !ac.landingCleared) {
     const nm = sim.distanceToThresholdNm(ac);
@@ -903,7 +1111,12 @@ function towerCall(sim: Simulation, ac: Aircraft, stationName: string, tel: stri
       return true;
     }
   }
-  if (ac.phase === 'climb' && ac.category === 'departure' && ac.altitudeFt - sim.airport.data.elevationFt > 1500) {
+  if (ac.phase === 'climb' && ac.reportAirborne && ac.altitudeFt - sim.airport.data.elevationFt > AIRBORNE_REPORT_FT) {
+    ac.reportAirborne = false;
+    inform(sim, ac, `${tel}, airborne, passing ${Math.round(ac.altitudeFt / 100) * 100} feet`);
+    return true;
+  }
+  if (ac.phase === 'climb' && ac.category === 'departure' && !ac.handoffWhen && ac.altitudeFt - sim.airport.data.elevationFt > 1500) {
     call(sim, ac, 'radar', `${tel}, passing ${Math.round(ac.altitudeFt / 100) * 100} feet, request frequency change`);
     return true;
   }
@@ -920,6 +1133,8 @@ function towerCall(sim: Simulation, ac: Aircraft, stationName: string, tel: stri
   if (ac.crossingWithTower === 'cleared' && sim.tower.isInRunwayArea(ac.pos)) ac.crossingWithTower = 'crossing';
   if (ac.crossingWithTower === 'crossing' && ac.onGround && !sim.tower.isInRunwayArea(ac.pos)) {
     ac.crossingWithTower = undefined;
+    // "Cross runway 25, when vacated contact Ground": it changes without a word.
+    if (changeFrequencyWhen(sim, ac, 'vacated')) return true;
     call(sim, ac, 'vacated', `${tel}, runway ${ac.runway ?? sim.runway} vacated`);
     return true;
   }
@@ -1349,7 +1564,9 @@ function execTaxi(sim: Simulation, ac: Aircraft, c: TaxiCommand): ExecResult {
   if (res.route.filled?.length && res.dest.kind === 'holdingPoint' && via[via.length - 1]?.toUpperCase() === res.dest.name.toUpperCase()) via.pop();
   if (via.length) rb += ` via ${via.join(', ')}`;
   if (mistake.said && res.dest.kind === 'holdingPoint') rb = rb.replace(`holding point ${res.dest.name}`, `holding point ${mistake.said}`);
-  for (const h of c.holdShort) rb += `, ${formatHoldShort(h)}`;
+  // Now and then the crew leaves "hold short of runway ..." out: it must be read back.
+  const omitted = byController && !mistake.said ? omittedHoldShort(sim, ac, c.holdShort) : undefined;
+  for (const h of c.holdShort) if (h.kind !== 'runway' || h.runway !== omitted) rb += `, ${formatHoldShort(h)}`;
   for (const r of c.cross) rb += `, cross runway ${r}`;
   if (res.route.requiresUTurn && ac.type.wingspanM > UTURN_MAX_WINGSPAN && !atHoldingPoint && ac.category !== 'tow') {
     // An airliner can only turn around with a tug.
@@ -1557,6 +1774,8 @@ export function applyRoute(
   }
   ac.stops = computeStops(sim, ac, holdShort);
   ac.taxiStartedAt = sim.time;
+  ac.following = undefined;
+  if (ac.category === 'departure') ac.taxiOutAt ??= sim.time;
   if (dest.kind === 'holdShort') {
     // The clearance limit itself becomes the destination stop, ~40 m before the junction.
     const limit = ac.stops.find((st) => st.kind === 'holdShort' && st.target === dest.name) ?? holdShortStop(sim, ac, dest.name, 0);
@@ -1638,6 +1857,8 @@ function execHoldShort(sim: Simulation, ac: Aircraft, target: HoldShortTarget): 
     ac.clearedToCross.delete(name);
     const keep = ac.stops.filter((s) => s.kind === 'holdShort');
     ac.stops = [...computeStops(sim, ac, []).filter((s) => s.s >= ac.s - 0.5), ...keep].sort((a, b) => a.s - b.s);
+    // "Roger" is no read-back of it.
+    if (byController && omittedHoldShort(sim, ac, [target])) return { readback: 'roger' };
     return { readback: formatHoldShort(target) };
   }
   const st = holdShortStop(sim, ac, target.name, ac.s + 5);
@@ -1694,8 +1915,63 @@ function execCross(sim: Simulation, ac: Aircraft, runway: string): ExecResult {
   return { readback: `cross runway ${runway}`, answers: ac.request === 'crossing' };
 }
 
+/** Waits until `other` has passed ("give way to", conditional clearances, "follow"). */
+function giveWay(sim: Simulation, ac: Aircraft, other: Aircraft): void {
+  ac.giveWayTo = other.callsign;
+  ac.giveWaySince = sim.time;
+  ac.giveWayLastDist = distance(ac.pos, other.pos);
+  ac.giveWayMinDist = undefined;
+}
+
+/**
+ * "Follow the A320 ahead (to holding point ...)": a departure taxis behind that traffic along its way (follow.ts); anybody
+ * else keeps its own route and gives way until the traffic is in front of it.
+ */
+function execFollow(sim: Simulation, ac: Aircraft, c: Extract<Command, { type: 'follow' }>): ExecResult {
+  if (!ac.onGround) return { unable: 'say again' };
+  const word = c.traffic;
+  const other = c.callsign ? sim.find(c.callsign) : followTraffic(sim, ac, (icao) => !word || typeMatches(word, icao));
+  if (!other || other === ac) return { unable: 'confirm traffic, we do not see it' };
+  const words = c.callsign ? sim.tel(other) : formatCommand(c).replace(/^follow /, '');
+  const open = ac.request === 'taxi' || ac.request === 'route' || ac.request === 'blocked';
+  const canGo = ac.phase === 'taxi' || ac.phase === 'startup' || ac.phase === 'pushback';
+  const noEngine = startProblemUnable(ac);
+  if (noEngine) return { unable: noEngine };
+  if (ac.category === 'departure' && canGo && !ac.returnToStand && !(ac.phase === 'taxi' && runwayAhead(ac))) {
+    const plan = followPlan(sim, ac, toRouteStart(sim, routeStart(sim, ac)), routeOptions(sim, ac), other);
+    if (plan && !plan.passed && plan.inItsWay) return { unable: `negative, ${words} is behind us and cannot pass, request taxi` };
+    if (plan) {
+      const hp = plan.dest.kind === 'holdingPoint' ? plan.dest.name : undefined;
+      if (hp && needsDeicing(sim, ac)) return { unable: 'negative, we require de-icing first' };
+      if (hp && !ableFrom(sim, ac, hp)) return { unable: `unable, we require more runway than from ${hp.toUpperCase()}` };
+      const end = hp ? sim.activeEndOn(sim.airport.holdingPoint(hp)?.holdingPoint?.runway) : undefined;
+      if (end && end !== ac.runway) changeDepartureRunway(sim, ac, end);
+      if (ac.phase === 'taxi') {
+        applyRoute(sim, ac, plan.route, plan.dest);
+        if (!plan.passed) giveWay(sim, ac, other);
+      } else {
+        // Still pushing back or starting up: the way of the traffic, once ready to taxi.
+        ac.pendingTaxi = { type: 'taxi', destination: plan.dest, via: plan.route.taxiways, holdShort: [], cross: [] };
+      }
+      ac.following = other.callsign;
+      return { readback: `follow ${words}`, answers: open };
+    }
+  }
+  // No way of its own yet, and none to follow.
+  if (!ac.route && ac.phase === 'taxi') return { unable: `traffic in sight, say again where to taxi` };
+  giveWay(sim, ac, other);
+  ac.following = other.callsign;
+  return { readback: `follow ${words}`, answers: ac.request === 'blocked' };
+}
+
+/** Standing at (or cleared onto) a runway holding point: no way to join any more. */
+function runwayAhead(ac: Aircraft): boolean {
+  return ac.stoppedAt?.kind === 'runway' || !!ac.lineUpCleared;
+}
+
 function execContinue(sim: Simulation, ac: Aircraft): ExecResult {
   void sim;
+  ac.taxiSlower = false;
   const wasHolding = ac.holdPosition || !!ac.giveWayTo;
   ac.holdPosition = false;
   ac.giveWayTo = undefined;
@@ -1720,9 +1996,14 @@ function execContinue(sim: Simulation, ac: Aircraft): ExecResult {
 
 // ====================================================================== handoff
 
-function execHandoff(sim: Simulation, ac: Aircraft, stationType: StationType | undefined, frequency?: string): ExecResult {
+function execHandoff(sim: Simulation, ac: Aircraft, c: Extract<Command, { type: 'handoff' }>): ExecResult {
+  const { frequency, mode } = c;
   if (ac.category === 'tow') return { unable: 'negative, we stay on your frequency until the tow is complete' };
-  let type = stationType;
+  let type = c.station;
+  // "When vacated / airborne / ready, ...": what it is about decides the station if none was said.
+  const later = c.when && handoffLater(sim, ac, c.when);
+  if (c.when && later === 'unable') return { unable: 'say again' };
+  if (!type && !frequency && c.when) type = c.when === 'vacated' ? sim.stationFor('ground') : c.when === 'airborne' ? 'APP' : sim.stationFor('tower');
   const tower = sim.stationFor('tower');
   // Radar: a departure to the Center sector (Langen Radar 131.300) - "contact Center" or a Center frequency.
   const centerFreqs = sim.airspace?.centerFrequencies ?? [];
@@ -1737,9 +2018,9 @@ function execHandoff(sim: Simulation, ac: Aircraft, stationType: StationType | u
     if (!type && ac.frequency === tower && tower !== sim.stationFor('ground')) type = ac.onGround ? sim.stationFor('ground') : 'APP';
     if (!type && ac.category === 'departure') type = ac.frequency === sim.stationFor('delivery') && ac.frequency !== sim.stationFor('ground') ? sim.stationFor('ground') : tower;
   }
-  if (type === 'APP' && ac.onGround) return { unable: 'confirm contact Radar, we are not airborne yet' };
+  if (type === 'APP' && ac.onGround && !later) return { unable: 'confirm contact Radar, we are not airborne yet' };
   // Ground (or Delivery) for a crew still in the air (an arrival before touchdown, a flight in the circuit).
-  if ((type === 'GND' || type === 'DEL') && type !== tower && !ac.onGround) return { unable: `confirm contact ${STATION_WORD[type]}, we are still airborne` };
+  if ((type === 'GND' || type === 'DEL') && type !== tower && !ac.onGround && !later) return { unable: `confirm contact ${STATION_WORD[type]}, we are still airborne` };
   if (!type) return { unable: 'say again frequency' };
   if (sim.userControls(type) && ac.frequency === type) return { unable: 'we are already on your frequency' };
   const station = sim.airport.station(type);
@@ -1756,15 +2037,31 @@ function execHandoff(sim: Simulation, ac: Aircraft, stationType: StationType | u
   }
   if (ac.category === 'arrival' && type === sim.stationFor('tower') && ac.onGround) return { unable: 'confirm contact Tower, we have already landed' };
 
+  if (later) {
+    // The crew changes by itself when it is time (see changeFrequencyWhen).
+    ac.handoffWhen = { when: c.when!, station: type, frequency: said, ...(mode ? { mode } : {}) };
+    // An open call for that change ("ready for departure" on Ground) is answered; a landing clearance is still to come.
+    const answers = ac.request === 'handoff' || ac.request === 'vacated' || ac.request === 'radar';
+    return { readback: `${HANDOFF_WHEN[c.when!]} ${mode === 'monitor' ? 'monitor' : mode === 'standbyFor' ? 'standby for' : 'contact'} ${STATION_WORD[type]} ${said}`, answers };
+  }
+  // A wrong frequency in the read-back: the crew goes there, unless it is corrected at once.
+  const wrong = byController && !mode ? wrongFrequency(sim, ac, type, said) : undefined;
+  if (wrong) return { readback: `${STATION_WORD[type]} ${wrong}, goodbye`, answers: true };
   const wasTower = ac.frequency === tower;
   const fromRadar = ac.frequency === 'APP' && radarActive(sim) && !ac.onGround;
   return {
-    readback: `${STATION_WORD[type]} ${said}, goodbye`,
+    readback: mode === 'monitor' ? `monitoring ${STATION_WORD[type]} ${said}` : mode === 'standbyFor' ? `standby for ${STATION_WORD[type]} ${said}` : `${STATION_WORD[type]} ${said}, goodbye`,
     answers: true,
     after: () => {
       ac.frequency = type!;
       ac.request = null;
+      ac.handoffWhen = undefined;
+      ac.triedFrequency = undefined;
       sim.frequency.cancel(ac.callsign);
+      // A silent hand-off: the crew listens and waits to be called.
+      ac.monitoring = mode ? { since: sim.time } : undefined;
+      if (mode && ac.category === 'departure' && type === tower) ac.towerContact = true;
+      if (ac.departurePrep) ac.departurePrep.reported = false;
       if (ac.category === 'departure' && type === sim.stationFor('tower')) {
         sim.stats.departuresHandedOff++;
         sim.updateScore();
@@ -1783,7 +2080,7 @@ function execHandoff(sim: Simulation, ac: Aircraft, stationType: StationType | u
         sim.updateScore();
         // Combined Tower + Ground: a vacated aircraft without a route calls you on Ground frequency.
         const vacated = ac.onGround && ac.phase === 'taxi' && !ac.route && (ac.category === 'arrival' || ac.rejectedTakeoff);
-        if (type === sim.stationFor('ground') && vacated) sim.tower.callGround(ac);
+        if (type === sim.stationFor('ground') && vacated && !mode) sim.tower.callGround(ac);
       }
       if (fromDelivery) {
         // Leaving Delivery with a wrong readback still uncorrected: it stays wrong.
@@ -1795,6 +2092,47 @@ function execHandoff(sim: Simulation, ac: Aircraft, stationType: StationType | u
       }
     },
   };
+}
+
+/**
+ * "When vacated / airborne / ready, contact ...": true if the crew has to wait for it, false if it is so already (then
+ * it is an ordinary frequency change), 'unable' if it does not fit the flight.
+ */
+function handoffLater(sim: Simulation, ac: Aircraft, when: NonNullable<Extract<Command, { type: 'handoff' }>['when']>): boolean | 'unable' {
+  if (when === 'vacated') {
+    if (ac.category !== 'arrival' && !ac.rejectedTakeoff) return ac.clearedToCross.size > 0 || ac.crossingWithTower ? true : 'unable';
+    return ['approach', 'landing', 'vacating'].includes(ac.phase) ? true : ac.onGround ? false : 'unable';
+  }
+  if (ac.category !== 'departure') return 'unable';
+  if (when === 'airborne') return ac.onGround && ['taxi', 'holding', 'lineup', 'takeoff'].includes(ac.phase) ? true : ac.onGround ? 'unable' : ac.phase !== 'climb' || ac.altitudeFt - sim.airport.data.elevationFt < AIRBORNE_CHANGE_FT;
+  // when ready (for departure): at the holding point, once the crew is ready.
+  return ac.phase === 'holding' ? !readyForDeparture(sim, ac) : ac.phase === 'taxi' ? true : 'unable';
+}
+
+/** Height (ft) at which a departure changes the frequency by itself ("when airborne, contact Radar"). */
+export const AIRBORNE_CHANGE_FT = 800;
+
+/** The crew changes the frequency by itself: it has vacated, is airborne or ready (see handoffLater). */
+export function changeFrequencyWhen(sim: Simulation, ac: Aircraft, when: NonNullable<Aircraft['handoffWhen']>['when']): boolean {
+  const h = ac.handoffWhen;
+  if (!h || h.when !== when) return false;
+  ac.handoffWhen = undefined;
+  const wasUserTower = sim.userTower && ac.frequency === sim.stationFor('tower');
+  ac.frequency = h.station;
+  ac.request = null;
+  ac.crossingWithTower = undefined;
+  sim.frequency.release(ac.callsign);
+  ac.monitoring = h.mode ? { since: sim.time } : undefined;
+  if (when === 'ready') {
+    sim.stats.departuresHandedOff++;
+    if (h.mode) ac.towerContact = true;
+    if (ac.departurePrep) ac.departurePrep.reported = false;
+  } else if (wasUserTower) {
+    if (when === 'airborne') sim.stats.departuresToRadar++;
+    else if (ac.category === 'arrival') sim.stats.arrivalsToGround++;
+  }
+  sim.updateScore();
+  return true;
 }
 
 /** Approach / Departure: a departure handed to its Center sector. */
@@ -1887,6 +2225,7 @@ export function onStopReached(sim: Simulation, ac: Aircraft, stop: PathStop): vo
     }
     if (dest?.kind === 'stand') {
       ac.phase = 'arrived';
+      ac.parkedAt = sim.time;
       ac.stand = dest.stand;
       ac.assignedStand = undefined;
       ac.timerUntil = sim.time + sim.rng.range(150, 300);
@@ -1934,11 +2273,16 @@ function runwayEndsText(sim: Simulation, runway: string): string {
 export function updatePilot(sim: Simulation, ac: Aircraft): void {
   const now = sim.time;
   if (ac.taxiReadbackError) checkTaxiReadback(sim, ac);
+  if (updateCrewMistakes(sim, ac)) {
+    // Back from a wrong frequency.
+    call(sim, ac, 'frequency', `${sim.stationName(ac.frequency)}, ${sim.tel(ac)}, back with you, no contact on ${ac.triedFrequency?.said}, say again the frequency`);
+  }
   if (ac.lookout) updateLookout(sim, ac);
 
-  if (ac.phase === 'arrived' && now >= ac.timerUntil) {
-    // Turnaround over: the aircraft leaves the simulation - or is towed to a remote stand.
-    if (ac.category === 'arrival') maybeStartTow(sim, ac);
+  if (ac.phase === 'arrived' && !ac.turnaround && now >= ac.timerUntil) {
+    // Shut down, the passengers are off: the aircraft is towed to a remote stand, stays for its next flight
+    // (turnaround.ts) or leaves the simulation.
+    if (!(ac.category === 'arrival' && maybeStartTow(sim, ac)) && startTurnaround(sim, ac)) return;
     ac.phase = 'gone';
     return;
   }
@@ -1950,6 +2294,15 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
       ac.pendingTaxi = undefined;
       ac.phase = 'taxi';
       const start = { position: ac.pos, heading: ac.heading };
+      // Told to follow traffic: the way that traffic has now, and behind it.
+      const leader = sim.find(ac.following);
+      const plan = leader && followPlan(sim, ac, toRouteStart(sim, start), routeOptions(sim, ac), leader);
+      if (leader && plan) {
+        applyRoute(sim, ac, plan.route, plan.dest);
+        if (!plan.passed && !plan.inItsWay) giveWay(sim, ac, leader);
+        ac.following = leader.callsign;
+        return;
+      }
       const res = resolveDestination(sim, ac, c.destination, start, c.via, c.holdShort);
       if ('error' in res) {
         call(sim, ac, 'route', `${sim.tel(ac)}, ${ac.category === 'tow' ? 'ready to tow' : 'ready for taxi'}, ${res.error}`);
@@ -1984,6 +2337,22 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
       }
     }
   }
+
+  // "When ready, contact Tower": at the holding point, once it is ready, the crew changes by itself.
+  if (ac.handoffWhen?.when === 'ready' && ac.phase === 'holding' && now - (ac.holdingSince ?? now) > 3) {
+    prepareForDeparture(sim, ac);
+    if (readyForDeparture(sim, ac)) changeFrequencyWhen(sim, ac, 'ready');
+  }
+  // "Expedite crossing": back to the normal pace once clear of the runway.
+  if (ac.expediteCrossing) {
+    const inside = ac.onGround && sim.airport.runwayAreaAt(ac.pos) !== undefined;
+    if (ac.expediteCrossing === 'cleared' && inside) ac.expediteCrossing = 'crossing';
+    else if (ac.expediteCrossing === 'crossing' && !inside) {
+      ac.expediteCrossing = undefined;
+      ac.expedite = false;
+    }
+  }
+  if (ac.following && ac.phase !== 'taxi' && ac.phase !== 'startup' && ac.phase !== 'pushback') ac.following = undefined;
 
   // Since when it stands lined up on the runway (for the "lined up, ready for departure" call).
   if (ac.phase === 'lineup' && ac.stoppedAt && ac.speed < 0.1) ac.linedUpAt ??= now;
@@ -2073,7 +2442,20 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
       call(sim, ac, 'taxi', `${stationName}, ${tel}, de-icing complete on ${ac.routeDestination.pad ?? 'the pad'}, ready for taxi`);
       return;
     }
-    if (ac.phase === 'holding' && ac.category === 'departure' && now - (ac.holdingSince ?? now) > 8 && ac.frequency !== sim.stationFor('tower')) {
+    // Listening on Ground after "monitor Ground": an arrival that is not called for a while asks for its taxi route.
+    if (ac.monitoring && ac.category === 'arrival' && ac.onGround && ac.phase === 'taxi' && !ac.route && ac.frequency === sim.stationFor('ground') && now - ac.monitoring.since > MONITOR_ARRIVAL_S) {
+      ac.monitoring = undefined;
+      sim.tower.callGround(ac);
+      return;
+    }
+    if (ac.phase === 'holding' && ac.category === 'departure' && now - (ac.holdingSince ?? now) > 8 && ac.frequency !== sim.stationFor('tower') && ac.handoffWhen?.when !== 'ready') {
+      prepareForDeparture(sim, ac);
+      if (!readyForDeparture(sim, ac)) {
+        const prep = ac.departurePrep!;
+        if (!prep.reported && prep.reason !== RUNUP_REASON) inform(sim, ac, `${tel}, holding point ${ac.stoppedAt?.holdingPoint ?? ''}, ${prep.reason}, we need ${moreMinutes(sim, ac)}`);
+        prep.reported = true;
+        return;
+      }
       call(sim, ac, 'handoff', `${tel}, holding point ${ac.stoppedAt?.holdingPoint ?? ''}, ready for departure`);
       return;
     }
@@ -2121,6 +2503,12 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
     return;
   }
 
+  // Landed, or about to: nobody needs the wind any more.
+  if (ac.request === 'wind' && (ac.phase !== 'approach' || sim.distanceToThresholdNm(ac) < 1)) {
+    ac.request = null;
+    return;
+  }
+
   // An arrival that landed without a stand (all were taken) gets one as soon as one is free.
   if (ac.category === 'arrival' && ac.onGround && !ac.assignedStand && (ac.request === 'vacated' || ac.request === 'taxiIn') && now >= (ac.standRetryAt ?? 0)) {
     ac.standRetryAt = now + 20;
@@ -2143,10 +2531,11 @@ export function updatePilot(sim: Simulation, ac: Aircraft): void {
       route: ac.startProblem?.stage === 'towRequested' ? `${stationName}, ${tel}, request tow back onto stand ${ac.startProblem.stand}` : `${stationName}, ${tel}, request further taxi instructions`,
       clearance: `${stationName}, ${tel}, request clearance to ${destinationName(ac.flightPlan.destination)}`,
       startup: `${stationName}, ${tel}, stand ${ac.stand ?? ''}, ready for start-up`,
-      frequency: `${stationName}, ${tel}, request frequency for pushback`,
+      frequency: ac.triedFrequency ? `${stationName}, ${tel}, no contact on ${ac.triedFrequency.said}, say again the frequency` : `${stationName}, ${tel}, request frequency for pushback`,
       tow: `${stationName}, ${tel}, stand ${ac.stand ?? ''}, request tow to stand ${ac.tow?.to ?? ''}`,
       departure: `${stationName}, ${tel}, ${hpWords(ac)}, ready for departure${vfrDepartureWords(sim, ac)}${backtrackWords(sim, ac, ac.stoppedAt?.holdingPoint ?? (ac.routeDestination?.kind === 'holdingPoint' ? ac.routeDestination.name : undefined))}`,
       landing: `${stationName}, ${tel}, ${milesFinal(Math.max(1, Math.round(sim.distanceToThresholdNm(ac))))} runway ${ac.runway ?? sim.runway}`,
+      wind: `${tel}, request wind`,
       vacated: `${stationName}, ${tel}, runway vacated, request taxi${ac.vfr ? ` to ${standPhrase(sim, ac.assignedStand)}` : ''}`,
       radar: `${stationName}, ${tel}, request frequency change`,
       checkIn: ac.radar ? checkInText(sim, ac) : `${stationName}, ${tel}`,
@@ -2285,7 +2674,7 @@ function deliveryCall(sim: Simulation, ac: Aircraft, stationName: string, tel: s
     call(sim, ac, 'startup', `${stationName}, ${tel}, stand ${ac.stand ?? ''}, ready for start-up${tsat}`);
     return;
   }
-  if (now - ac.lastCallAt > 20) call(sim, ac, 'frequency', `${stationName}, ${tel}, start-up approved, request frequency for pushback`);
+  if (now - ac.lastCallAt > 20 && now >= (ac.startupAt ?? 0) - 60) call(sim, ac, 'frequency', `${stationName}, ${tel}, start-up approved, request frequency for pushback`);
 }
 
 /**

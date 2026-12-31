@@ -1,6 +1,6 @@
 import type { StationType } from '../airport/types';
 import { destinationName, resolveDestination } from '../../data/destinations';
-import type { Altitude, Command, HoldShortTarget, TaxiDestination } from './commands';
+import type { Altitude, Command, HandoffWhen, HoldShortTarget, TaxiDestination } from './commands';
 import { pointWord, telephonyCallsign } from './speech';
 
 /** Word used for a station type in phraseology ("contact Tower"). */
@@ -41,15 +41,18 @@ export function formatCommand(c: Command): string {
     case 'pushback':
       return `${c.startup ? 'push and start approved' : 'pushback approved'}${c.facing ? `, facing ${c.facing}` : ''}`;
     case 'startup':
-      return 'start-up approved';
+      return c.at ? `start-up at ${c.at}` : 'start-up approved';
     case 'cancelPushback':
       return 'cancel pushback';
     case 'stopPushback':
       return 'stop pushback';
     case 'sequence':
       return `number ${c.number}${c.for ? ` for ${c.for}` : ''}`;
-    case 'expect':
-      return `expect ${c.what} in ${c.minutes} minute${c.minutes === 1 ? '' : 's'}`;
+    case 'expect': {
+      const minutes = `${c.minutes} minute${c.minutes === 1 ? '' : 's'}`;
+      const due = c.reason ? ` due ${c.reason}` : '';
+      return c.at ? `expect ${c.what} at ${c.at}${due}` : c.what === 'delay' ? `expect ${minutes} delay${due}` : `expect ${c.what} in ${minutes}${due}`;
+    }
     case 'taxi': {
       if (c.back) return `tow back${c.destination?.kind === 'stand' ? ` onto ${formatDestination(c.destination)}` : ''} approved`;
       const verb = c.tow ? 'tow approved' : 'taxi';
@@ -88,15 +91,27 @@ export function formatCommand(c: Command): string {
       return 'return to base';
     case 'reportPosition':
       return 'report position';
-    case 'handoff':
-      if (!c.station && !c.frequency) return 'frequency change approved';
-      return ['contact', c.station ? STATION_WORD[c.station] : '', c.frequency ?? ''].filter(Boolean).join(' ');
+    case 'handoff': {
+      const when = c.when ? `${HANDOFF_WHEN[c.when]}, ` : '';
+      if (!c.station && !c.frequency) return `${when}frequency change approved`;
+      return when + [c.mode === 'monitor' ? 'monitor' : c.mode === 'standbyFor' ? 'standby for' : 'contact', c.station ? STATION_WORD[c.station] : '', c.frequency ?? ''].filter(Boolean).join(' ');
+    }
     case 'standby':
       return 'standby';
     case 'roger':
       return 'roger';
     case 'expedite':
-      return 'expedite taxi';
+      return `expedite ${c.what ?? 'taxi'}`;
+    case 'taxiSlower':
+      return c.resume ? 'resume normal taxi speed' : 'taxi slower';
+    case 'reportReady':
+      return 'report when ready for departure';
+    case 'askReady':
+      return `are you ready for ${c.immediate ? 'immediate ' : ''}departure?`;
+    case 'reportVacated':
+      return 'report vacated';
+    case 'wind':
+      return formatWindReport(c);
     case 'sayAgain':
       return 'say again';
     case 'sayReason':
@@ -113,26 +128,35 @@ export function formatCommand(c: Command): string {
       return c.altimeter ? `altimeter ${c.altimeter}` : `QNH ${c.qnh}`;
     case 'readbackCorrect':
       return 'readback correct';
+    case 'readBackHoldShort':
+      return 'read back hold short instructions';
     case 'ctot':
       return `CTOT ${c.time}`;
-    case 'lineUp':
-      if (c.backtrack) return `backtrack${c.runway ? ` runway ${c.runway}` : ''}, line up and wait`;
-      return `line up and wait${c.runway ? ` runway ${c.runway}` : ''}`;
-    case 'takeoff':
-      return `${c.backtrack ? 'backtrack, ' : ''}${c.runway ? `runway ${c.runway}, ` : ''}cleared for ${c.immediate ? 'immediate ' : ''}take-off`;
+    case 'lineUp': {
+      const ready = c.beReady ? ', be ready for immediate departure' : '';
+      if (c.backtrack) return `backtrack${c.runway ? ` runway ${c.runway}` : ''}, line up and wait${ready}`;
+      return `line up and wait${c.runway ? ` runway ${c.runway}` : ''}${ready}`;
+    }
+    case 'takeoff': {
+      const rwy = c.runway ? `runway ${c.runway}, ` : '';
+      if (c.otherwise) return `${rwy}take off immediately or ${c.otherwise === 'vacate' ? 'vacate' : 'hold short of'} runway`;
+      return `${c.backtrack ? 'backtrack, ' : ''}${rwy}cleared for ${c.immediate ? 'immediate ' : ''}take-off${c.reportAirborne ? ', report airborne' : ''}`;
+    }
     case 'speed':
       if (c.final) return 'reduce to final approach speed';
       if (c.resume) return 'resume normal speed';
       return `maintain ${c.kt} knots${c.untilNm ? ` until ${c.untilNm} miles` : ''}`;
     case 'land':
+      if (c.after) return `${c.runway ? `runway ${c.runway}, ` : ''}land after ${landAfterWords(c.after)}`;
       return `${c.runway ? `runway ${c.runway}, ` : ''}cleared to land`;
     case 'continueApproach':
-      return c.lateLanding ? 'continue approach, expect late landing clearance' : 'continue approach';
+      return `continue approach${c.lateLanding ? ', expect late landing clearance' : ''}${c.goAround ? ', prepare for possible go-around' : ''}`;
     case 'goAround':
       return 'go around';
     case 'cancelTakeoff':
       return 'hold position, cancel take-off';
     case 'vacate':
+      if (!c.exit) return `take ${['first', 'second', 'third'][(c.nth ?? 1) - 1] ?? 'next'} ${c.side ?? 'convenient exit'}`;
       return `${c.backtrack ? 'backtrack, ' : ''}vacate via ${c.exit}`;
     case 'heading':
       if (c.present) return 'continue present heading';
@@ -184,7 +208,24 @@ export function formatCommand(c: Command): string {
       return formatTrafficInfo(c);
     case 'wakeCaution':
       return `caution wake turbulence${c.what ? `, ${c.what}` : ''}`;
+    case 'caution':
+      return `caution ${c.what}`;
   }
+}
+
+/** How the condition of a frequency change is said. */
+export const HANDOFF_WHEN: Record<HandoffWhen, string> = { vacated: 'when vacated', airborne: 'when airborne', ready: 'when ready' };
+
+/** "the A320", "Lufthansa 5AB" (the traffic of "land after ..."). */
+export function landAfterWords(t: { callsign?: string; type?: string }): string {
+  return t.callsign ? telephonyCallsign(t.callsign) : t.type ? `the ${t.type}` : 'the landing traffic';
+}
+
+/** "wind 250 degrees 12 knots gusting 22", "wind calm", "wind variable 3 knots". */
+export function formatWindReport(w: { dir?: number; kt?: number; gustKt?: number; calm?: boolean; variable?: boolean }): string {
+  if (w.calm || (w.dir === undefined && !w.variable)) return 'wind calm';
+  const dir = w.variable ? 'variable' : `${String(w.dir).padStart(3, '0')} degrees`;
+  return `wind ${dir}${w.kt !== undefined ? ` ${w.kt} knots` : ''}${w.gustKt !== undefined ? ` gusting ${w.gustKt}` : ''}`;
 }
 
 /** "one", "two" ... for small counts ("make two more circuits"), digits beyond nine. */

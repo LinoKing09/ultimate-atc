@@ -28,7 +28,16 @@ maintain | knots until | reduce to final approach speed | resume normal speed | 
 vacate via | backtrack vacate via
 wind | degrees | wind calm | wind variable | degrees | gusting
 contact ground | contact tower | contact radar | contact delivery | contact approach | contact departure | contact center
-monitor tower | monitor ground | frequency change approved | goodbye | good day
+monitor tower | monitor ground | standby for tower | standby for ground | frequency change approved | goodbye | good day
+when vacated contact ground | when vacated monitor ground | when airborne contact radar | when airborne contact departure | when ready contact tower | after departure contact
+report when ready | report ready | report when ready for departure | report ready for departure | are you ready for departure | are you ready for immediate departure | confirm ready for departure
+be ready for immediate departure | take off immediately or vacate runway | take off immediately or hold short of runway | report airborne
+prepare for possible go around | land after | land after the | expedite vacating | expedite crossing | report vacated | report runway vacated
+take first left | take first right | take second left | take second right | take next left | take next right | take first convenient exit
+taxi slower | slow down | resume normal taxi speed
+start up at | expect start up at | expect engine start at | start up at own discretion | minutes delay due | expect a delay of | due traffic | due flow control | due weather
+without delay | vacate runway without delay | clear the runway without delay | exit next left | exit next right | exit left when able | exit right when able | exit at
+caution jet blast | caution work in progress | caution birds | read back hold short instructions | confirm holding short of runway
 cleared to | departure | flight planned route | climb via sid to altitude | climb via sid | to altitude | climb | feet | thousand | hundred
 flight level | initial climb | squawk | ctot | slot time | edct | expect departure clearance time | readback correct | read back correct | negative | correction
 information | is current | qnh | altimeter | hectopascal | hectopascals
@@ -53,7 +62,7 @@ const UNITS = `
 zero one two three four five six seven eight nine niner ten eleven twelve thirteen fourteen fifteen sixteen seventeen
 eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand decimal point
 alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima mike november oscar papa quebec romeo sierra
-tango uniform victor whiskey xray yankee zulu left right centre center
+tango uniform victor whiskey xray yankee zulu left right centre center heavy super
 `;
 
 /** What the phrases of a session are made of (the names said on its radio). */

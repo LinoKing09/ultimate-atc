@@ -24,6 +24,7 @@ The whole player documentation is also available as a printable book: **[Handboo
 | Page | Contents |
 | ---- | -------- |
 | [Simulation model](simulation.md) | AI pilots, AI Ground and Tower, traffic, separation, weather and ATIS, special events - with the numbers the code uses |
+| [Realism](realism.md) | Real procedures of airliners and general aviation compared with the simulator, with the sources |
 | [Systems](systems.md) | The systems window: A-SMGCS, A-CDM, DCL, navigation aids |
 | [Tower operations](tower-operations.md) | Background: how a mixed-mode runway is run, separation minima, sources |
 

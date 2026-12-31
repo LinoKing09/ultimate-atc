@@ -20,10 +20,11 @@ import { defaultRunwayKey, runwayEndsOf, runwayWords } from './runways';
  *  |    |  |||  |              options (optional part, tokens separated by "."):
  *  |    |  |||  |                T2215 start at 22:15 local time, N night flying restrictions,
  *  |    |  |||  |                CF taxiway F closed (one C token per taxiway), I de-icing (winter),
- *  |    |  |||  |                F fog (low visibility procedures), D traffic by time of day, V VFR flights
+ *  |    |  |||  |                F fog (low visibility procedures), L low cloud (special VFR),
+ *  |    |  |||  |                D traffic by time of day, V VFR flights
  *  |    |  |||  events: letter + minute (M medical arrival, D medical departure,
  *  |    |  |||          R rejected take-off, W wind shift, S thunderstorm, T taxiway blocked,
- *  |    |  |||          B bird strike), X = none
+ *  |    |  |||          B bird strike, G go-around on the crew's decision), X = none
  *  |    |  ||flags: 1 = more heavies (35 %), 2 = random special events (rare), 3 = both, 0 = none
  *  |    |  |traffic mix: B balanced, D departure rush, A arrival rush
  *  |    |  density: L light, M medium, H heavy
@@ -38,7 +39,7 @@ import { defaultRunwayKey, runwayEndsOf, runwayWords } from './runways';
  */
 
 export type { TrafficMix } from './levels';
-export type ScenarioEventKind = 'medicalArrival' | 'medicalDeparture' | 'rejectedTakeoff' | 'windShift' | 'thunderstorm' | 'taxiwayBlocked' | 'birdStrike';
+export type ScenarioEventKind = 'medicalArrival' | 'medicalDeparture' | 'rejectedTakeoff' | 'windShift' | 'thunderstorm' | 'taxiwayBlocked' | 'birdStrike' | 'crewGoAround';
 
 export interface ScenarioEvent {
   kind: ScenarioEventKind;
@@ -129,7 +130,7 @@ function parseTraffic(part: string): Pick<Scenario, 'density' | 'mix' | 'heavyLe
   if (!n) return undefined;
   return { density: DENSITIES[Number(n[1]) - 1].value, mix: MIXES[Number(n[2]) - 1].value, heavyLevel: Number(n[3]), eventLevel: Number(n[4]) };
 }
-const EVENT_CODE: Record<ScenarioEventKind, string> = { medicalArrival: 'M', medicalDeparture: 'D', rejectedTakeoff: 'R', windShift: 'W', thunderstorm: 'S', taxiwayBlocked: 'T', birdStrike: 'B' };
+const EVENT_CODE: Record<ScenarioEventKind, string> = { medicalArrival: 'M', medicalDeparture: 'D', rejectedTakeoff: 'R', windShift: 'W', thunderstorm: 'S', taxiwayBlocked: 'T', birdStrike: 'B', crewGoAround: 'G' };
 
 /** Longest scenario time an event can be scheduled at (minutes). */
 export const MAX_EVENT_MINUTE = 180;
@@ -145,6 +146,7 @@ export const EVENT_LABEL: Record<ScenarioEventKind, string> = {
   thunderstorm: 'Thunderstorm (gusts, windshear, departures stopped)',
   taxiwayBlocked: 'Taxiway blocked (a stretch closed for 15-30 min)',
   birdStrike: 'Bird strike (runway inspection)',
+  crewGoAround: 'Go-around on the crew\'s decision (unstable, flap or gear indication)',
 };
 
 function invert<K extends string>(m: Record<K, string>): Record<string, K> {
@@ -210,7 +212,7 @@ export function parseScenarioCode(code: string): Scenario | { error: string } {
   if (!tr) return { error: `Invalid traffic part "${traffic}" (e.g. MB2, or four digits like 3302)` };
   const evs: ScenarioEvent[] = [];
   if (events !== 'X') {
-    const re = /([MDRWSTB])(\d{1,3})/gy;
+    const re = /([MDRWSTBG])(\d{1,3})/gy;
     let em: RegExpExecArray | null;
     let pos = 0;
     while ((em = re.exec(events))) {

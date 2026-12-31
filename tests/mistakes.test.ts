@@ -119,6 +119,94 @@ describe('crew mistakes on the ground', () => {
   });
 });
 
+describe('hold short of runway left out of the read-back', () => {
+  /** A departure at the taxi request, told to hold short of runway 25: the crew answers "roger" for it. */
+  function omitted() {
+    const s = untilTaxiRequest();
+    s.sim.forceCrewMistake = 'holdShort';
+    expect(s.sim.transmit(`${s.ac.callsign} taxi to holding point A, hold short of runway 25`).ok).toBe(true);
+    run(s.sim, 8);
+    expect(s.ac.holdShortOmitted).toMatchObject({ runway: '25' });
+    expect(lastSaid(s.sim, s.ac.callsign)).toMatch(/^Taxi to holding point A\b/);
+    expect(lastSaid(s.sim, s.ac.callsign)).not.toMatch(/hold(ing)? short/i);
+    return s;
+  }
+
+  it('asked for ("read back hold short instructions"): the crew says it and it counts as caught', () => {
+    const { sim, ac } = omitted();
+    expect(sim.transmit(`${ac.callsign} read back hold short instructions`).ok).toBe(true);
+    run(sim, 6);
+    expect(lastSaid(sim, ac.callsign)).toMatch(/^Hold short of runway 25\b/);
+    expect(ac.holdShortOmitted).toBeUndefined();
+    expect(sim.stats.readbackErrorsCaught).toBe(1);
+  });
+
+  it('"confirm holding short of runway 25" asks for it too, and so does the instruction given again', () => {
+    for (const words of ['confirm holding short of runway 25', 'hold short of runway 25']) {
+      const { sim, ac } = omitted();
+      sim.transmit(`${ac.callsign} ${words}`);
+      run(sim, 6);
+      expect(lastSaid(sim, ac.callsign)).toMatch(/hold(ing)? short of runway 25\b/i);
+      expect(sim.stats.readbackErrorsCaught).toBe(1);
+    }
+  });
+
+  it('not noticed: it counts as missed after 40 s, with a hint', () => {
+    const { sim, ac } = omitted();
+    run(sim, 45);
+    expect(sim.stats.readbackErrorsMissed).toBe(1);
+    expect(sim.messages.some((m) => m.from === 'SYSTEM' && /out of its read-back/.test(m.text))).toBe(true);
+    expect(ac.holdShortOmitted).toBeUndefined();
+  });
+});
+
+describe('a wrong frequency in the read-back', () => {
+  /** An EDDS Ground session: the first departure at the holding point is sent to Tower and reads back a wrong frequency. */
+  function wrong() {
+    const s = untilTaxiRequest();
+    s.sim.transmit(`${s.ac.callsign} taxi to holding point A`);
+    for (let t = 0; t < 900 && s.ac.phase !== 'holding'; t++) s.sim.tick(1);
+    run(s.sim, 5);
+    s.sim.forceCrewMistake = 'frequency';
+    expect(s.sim.transmit(`${s.ac.callsign} contact tower`).ok).toBe(true);
+    run(s.sim, 6);
+    const e = s.ac.frequencyError!;
+    expect(e.said).not.toBe(e.correct);
+    expect(lastSaid(s.sim, s.ac.callsign)).toMatch(new RegExp(`Tower ${e.said.replace('.', '\\.')}`));
+    expect(s.ac.frequency).toBe('GND');
+    return { ...s, e };
+  }
+
+  it('corrected at once ("negative, 118.805"): the crew goes to the right one, caught', () => {
+    const { sim, ac, e } = wrong();
+    expect(sim.transmit(`${ac.callsign} negative, ${e.correct}`).ok).toBe(true);
+    run(sim, 6);
+    expect(lastSaid(sim, ac.callsign)).toContain(e.correct);
+    expect(ac.frequency).toBe('TWR');
+    expect(sim.stats.readbackErrorsCaught).toBe(1);
+    expect(sim.stats.readbackErrorsMissed).toBe(0);
+  });
+
+  it('not corrected: nobody hears it for a minute, then it is back and asks for the frequency again', () => {
+    const { sim, ac, e } = wrong();
+    run(sim, 25);
+    // Away: your instructions do not reach it.
+    expect(sim.isOnMyFrequency(ac)).toBe(false);
+    run(sim, 90);
+    expect(sim.isOnMyFrequency(ac)).toBe(true);
+    expect(ac.request).toBe('frequency');
+    expect(sim.messages.some((m) => m.from === ac.callsign && m.text.includes(`no contact on ${e.said}, say again the frequency`))).toBe(true);
+    expect(sim.stats.readbackErrorsMissed).toBe(1);
+    // It calls again when it gets no answer - for the same frequency, not for the pushback.
+    run(sim, 90);
+    expect(lastSaid(sim, ac.callsign)).toMatch(/no contact on .*say again the frequency/);
+    sim.transmit(`${ac.callsign} contact tower ${e.correct}`);
+    run(sim, 6);
+    expect(ac.frequency).toBe('TWR');
+    expect(ac.triedFrequency).toBeUndefined();
+  });
+});
+
 describe('crew mistakes and the AI Ground', () => {
   it('a crew that took a wrong turn is taken on by the AI Ground when you switch Ground off', () => {
     const sim = new Simulation({ airport: EDDS, position: 'GND', positions: ['GND', 'TWR'], runway: '25', density: 'medium', seed: 3, events: false, crewMistakes: true });

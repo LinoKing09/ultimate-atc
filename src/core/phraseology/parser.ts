@@ -1,6 +1,6 @@
 import type { Compass, StationType } from '../airport/types';
 import { AIRLINES, VEHICLE_TELEPHONY } from '../../data/airlines';
-import type { Altitude, Command, HoldShortTarget, ParsedTransmission, TaxiDestination } from './commands';
+import type { Altitude, Command, HandoffWhen, HoldShortTarget, ParsedTransmission, TaxiDestination } from './commands';
 import { VECTORS } from './format';
 
 /**
@@ -133,6 +133,10 @@ const VOICE_FIXES: [string, string][] = [
   ['hold over the', 'hold over'],
   ['report establish', 'report established'],
   ['no speed restriction', 'no speed restrictions'],
+  ['monitor to our', 'monitor tower'],
+  ['go around possible', 'possible go around'],
+  ['wind shear', 'windshear'],
+  ['when check', 'wind check'],
 ];
 
 const VOICE_WORD_FIXES: Record<string, string> = {
@@ -175,7 +179,11 @@ const KEYWORDS = new Set([
   'along', 'cancel', 'number', 'expect', 'when', 'after', 'stop', 'able', 'advise', 'climb', 'squawk',
   'readback', 'ctot', 'slot', 'tow', 'proceed', 'return', 'wind', 'go', 'vacate', 'abort', 'reduce', 'increase', 'maintain', 'resume', 'speed', 'no',
   'backtrack', 'enter', 'information', 'qnh', 'altimeter', 'descend', 'heading', 'turn', 'fly', 'direct', 'identified', 'transition',
+  'report', 'once', 'prepare', 'land', 'take', 'takeoff', 'are',
 ]);
+
+/** Words of a number of exits: "first", "next", "second". */
+const NTH: Record<string, number> = { next: 1, first: 1, second: 2, third: 3 };
 
 /** Aircraft type words usable in conditional clearances ("behind the A320"). */
 const TYPE_WORD = /^(a\d{3}|a\d{2}n|b\d{3}|b\d{2}m|7\d7|e\d{3}|crj\d*|dh8d|q400|at\d\d|atr|airbus|boeing|embraer|bombardier|dash|citation|challenger|bizjet|jet|heavy|cessna|piper|diamond|cirrus|c172|p28a|da40|sr22)$/;
@@ -566,8 +574,14 @@ interface CallsignMatch {
   consumed: number;
 }
 
-/** Tries to read a callsign at token position `i`. */
+/** Tries to read a callsign at token position `i`, with the "heavy" or "super" that may follow it. */
 function matchCallsign(tokens: string[], i: number, callsigns: string[]): CallsignMatch | undefined {
+  const m = matchCallsignWords(tokens, i, callsigns);
+  const wake = m && tokens[i + m.consumed];
+  return m && (wake === 'heavy' || wake === 'super') ? { ...m, consumed: m.consumed + 1 } : m;
+}
+
+function matchCallsignWords(tokens: string[], i: number, callsigns: string[]): CallsignMatch | undefined {
   const t = tokens[i];
   if (!t) return undefined;
   const upper = callsigns.map((c) => c.toUpperCase());
@@ -668,6 +682,20 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
   const pendingHoldShort: HoldShortTarget[] = [];
   const pendingCross: string[] = [];
 
+  /** "due (to) traffic", "due flow control": the reason, up to the next instruction. */
+  const readReason = (): string | undefined => {
+    if (!c.accept('due', 'because')) return undefined;
+    c.accept('to', 'of');
+    const words: string[] = [];
+    while (!c.done() && !KEYWORDS.has(c.peek()!)) words.push(c.next()!);
+    return words.join(' ') || undefined;
+  };
+  /** "vacate", "clear the runway (25)" with "without delay", "immediately" right after it. */
+  const hasUrgency = (): boolean => {
+    let k = 1;
+    while (['the', 'of', 'runway'].includes(c.peek(k) ?? '') || /^\d{1,2}$/.test(c.peek(k) ?? '')) k++;
+    return ['immediately', 'expeditiously'].includes(c.peek(k) ?? '') || (c.peek(k) === 'without' && c.peek(k + 1) === 'delay');
+  };
   const readFacing = (): Compass | undefined => {
     // looks ahead a few tokens for "facing east" / "face west" / "tail north"
     for (let k = 0; k < 7; k++) {
@@ -1354,6 +1382,52 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
   let pendingEntry: string | undefined;
   /** "backtrack runway 24" / "enter runway 24 and backtrack": applies to the line-up / take-off / vacate of the transmission. */
   let backtrack = false;
+  /** "when vacated, ..." in front of a frequency change. */
+  let pendingWhen: HandoffWhen | undefined;
+  /** Surface wind said in the transmission. */
+  let wind: ParsedTransmission['wind'];
+
+  /** "250 degrees 8 knots (gusting 18)", FAA "250 at 8", "calm", "variable 3 knots" (after the word "wind"). */
+  const readWind = (): NonNullable<ParsedTransmission['wind']> => {
+    const out: NonNullable<ParsedTransmission['wind']> = {};
+    c.accept('is');
+    if (c.accept('calm')) return { calm: true };
+    if (c.accept('variable')) {
+      out.variable = true;
+      c.accept('at');
+      out.kt = readNumber(c);
+    } else {
+      // Typed "250 degrees" or spoken digit by digit ("2 5 0"): a direction has three digits.
+      let d = '';
+      while (/^\d+$/.test(c.peek() ?? '') && d.length < 3) d += c.next();
+      if (d) out.dir = Number(d);
+      c.accept('degrees', 'degree');
+      c.accept('at');
+      out.kt = readNumber(c);
+    }
+    c.accept('knots', 'knot');
+    if (c.accept('gusting', 'gusts', 'gust', 'maximum')) {
+      c.accept('to', 'up');
+      out.gustKt = readNumber(c);
+      c.accept('knots', 'knot');
+    }
+    // (Anything else of the wind: "variable between 220 and 280 degrees", "maximum 18 minimum 4".)
+    while (!c.done() && (/^\d+$/.test(c.peek()!) || ['degrees', 'degree', 'knots', 'knot', 'variable', 'between', 'maximum', 'minimum'].includes(c.peek()!) || (c.peek() === 'and' && /^\d+$/.test(c.peek(1) ?? '')))) c.next();
+    for (const k of ['dir', 'kt', 'gustKt'] as const) if (out[k] === undefined) delete out[k];
+    return out;
+  };
+
+  /** Skips the airline in front of an aircraft type ("follow the Lufthansa Airbus", "follow the company 737"). */
+  const skipOperator = (): boolean => {
+    for (let k = 1; k <= 3; k++) {
+      if (TYPE_WORD.test(c.peek(k) ?? '')) {
+        c.i += k;
+        return true;
+      }
+      if (KEYWORDS.has(c.peek(k) ?? 'to')) return false;
+    }
+    return false;
+  };
 
   while (!c.done()) {
     const w = c.peek()!;
@@ -1476,10 +1550,35 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
 
     // ---------- Tower
     // Wind information in a clearance ("wind 250 degrees 8 knots") is information only.
-    if (w === 'wind') {
-      c.next();
-      // ICAO "250 degrees 8 knots", FAA "250 at 8".
-      while (!c.done() && (/^\d+$/.test(c.peek()!) || ['degrees', 'degree', 'knots', 'knot', 'calm', 'variable', 'gusting', 'gusts', 'gust', 'maximum', 'at'].includes(c.peek()!))) c.next();
+    // On its own it is the answer to "wind check", or simply the current wind ("DLH5AB, wind 250 degrees 12 knots").
+    if (w === 'wind' || (w === 'surface' && c.peek(1) === 'wind')) {
+      c.i += w === 'surface' ? 2 : 1;
+      wind = readWind();
+      continue;
+    }
+    // "land after the A320" (United Kingdom): the crew keeps its own separation from the landing aircraft ahead.
+    if (w === 'land' && c.peek(1) === 'after') {
+      const save = c.i;
+      c.i += 2;
+      c.accept('the');
+      c.accept('landing', 'arriving', 'preceding');
+      const m = matchCallsign(c.t, c.i, ctx.callsigns);
+      const land: Extract<Command, { type: 'land' }> = { type: 'land', runway: pendingRunway, after: {} };
+      if (m && ctx.callsigns.includes(m.callsign)) {
+        c.i += m.consumed;
+        land.after = { callsign: m.callsign };
+      } else {
+        const words = readTypeWords();
+        if (words) land.after = { type: typeText(words) };
+        else if (!c.accept('traffic', 'aircraft')) {
+          c.i = save + 1;
+          result.unparsed.push('land after');
+          continue;
+        }
+      }
+      c.accept('ahead');
+      if (c.accept('runway')) land.runway = readRunway(c) ?? land.runway;
+      result.commands.push(land);
       continue;
     }
     // "runway 25, line up and wait", FAA "runway 27 at B1, line up and wait", "runway 27, taxi via B".
@@ -1492,7 +1591,7 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
         at = c.peek(1)!.toUpperCase();
         c.i += 2;
       }
-      if (r && ['cleared', 'line', 'taxi'].includes(c.peek() ?? '')) {
+      if (r && (['cleared', 'line', 'taxi', 'take', 'takeoff'].includes(c.peek() ?? '') || (c.peek() === 'land' && c.peek(1) === 'after'))) {
         pendingRunway = r;
         pendingEntry = at;
         continue;
@@ -1512,6 +1611,67 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       result.commands.push({ type: 'lineUp', runway });
       continue;
     }
+    // "..., be ready for immediate departure" (after a line-up clearance).
+    if (w === 'be' && (c.peek(1) === 'ready' || (c.peek(1) === 'prepared' && c.peek(2) === 'for' && ['immediate', 'departure'].includes(c.peek(3) ?? '')))) {
+      c.i += 2;
+      c.accept('for');
+      c.accept('an');
+      c.accept('immediate');
+      if (!c.accept('departure', 'takeoff') && c.peek() === 'take') c.i += 2;
+      const lu = [...result.commands].reverse().find((x) => x.type === 'lineUp');
+      if (lu && lu.type === 'lineUp') lu.beReady = true;
+      else result.commands.push({ type: 'askReady', immediate: true });
+      continue;
+    }
+    // "are you ready (for immediate departure)?", "confirm ready for departure", "ready for immediate departure?"
+    if ((w === 'are' && c.peek(1) === 'you' && c.peek(2) === 'ready') || (w === 'confirm' && c.peek(1) === 'ready') || (w === 'ready' && (c.peek(1) === 'for' || c.peek(1) === undefined))) {
+      c.i += w === 'are' ? 3 : w === 'confirm' ? 2 : 1;
+      c.accept('for');
+      c.accept('an');
+      const immediate = c.accept('immediate');
+      if (!c.accept('departure', 'takeoff') && c.peek() === 'take') c.i += 2;
+      result.commands.push({ type: 'askReady', ...(immediate ? { immediate: true } : {}) });
+      continue;
+    }
+    // "report (when) ready (for departure)", "advise when ready", "call me when ready".
+    if (['report', 'advise', 'call'].includes(w) && [1, 2, 3, 4].some((k) => c.peek(k) === 'ready' && c.t.slice(c.i + 1, c.i + k).every((x) => ['when', 'you', 'are', 'me', 'fully'].includes(x)))) {
+      while (c.next() !== 'ready');
+      c.accept('for');
+      c.accept('departure', 'takeoff');
+      result.commands.push({ type: 'reportReady' });
+      continue;
+    }
+    // "report airborne" (with a take-off clearance).
+    if (w === 'report' && c.peek(1) === 'airborne') {
+      c.i += 2;
+      const t = [...result.commands].reverse().find((x) => x.type === 'takeoff');
+      if (t && t.type === 'takeoff') t.reportAirborne = true;
+      else result.unparsed.push('report airborne');
+      continue;
+    }
+    // "report (runway) vacated", "report clear of the runway".
+    if (w === 'report' && (['vacated', 'vacating', 'clear'].includes(c.peek(1) ?? '') || (c.peek(1) === 'runway' && [2, 3, 4].some((k) => c.peek(k) === 'vacated')) || (c.peek(1) === 'when' && ['vacated', 'clear'].includes(c.peek(2) ?? '')))) {
+      c.next();
+      while (!c.done() && ['when', 'vacated', 'vacating', 'clear', 'of', 'the', 'runway'].includes(c.peek()!)) if (c.next() === 'runway') readRunway(c);
+      result.commands.push({ type: 'reportVacated' });
+      continue;
+    }
+    // "take off immediately or vacate runway", "take off immediately or hold short of runway 25".
+    if ((w === 'takeoff' || (w === 'take' && c.peek(1) === 'off')) && c.peek(w === 'takeoff' ? 1 : 2) === 'immediately') {
+      c.i += w === 'takeoff' ? 2 : 3;
+      const t: Extract<Command, { type: 'takeoff' }> = { type: 'takeoff', runway: pendingRunway, immediate: true };
+      if (c.accept('or')) {
+        if (c.accept('vacate')) t.otherwise = 'vacate';
+        else if (c.acceptSeq('hold', 'short')) {
+          t.otherwise = 'holdShort';
+          c.accept('of');
+        }
+        c.accept('the');
+        if (c.accept('runway')) t.runway = readRunway(c) ?? t.runway;
+      }
+      result.commands.push(t);
+      continue;
+    }
     if (w === 'cleared' && c.peek(1) === 'to' && c.peek(2) === 'land') {
       c.i += 3;
       let runway = pendingRunway;
@@ -1523,6 +1683,24 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       c.i += 2;
       result.commands.push({ type: 'continueApproach' });
       continue;
+    }
+    // "(..., ) prepare for (a) possible go around", "be prepared for a go around", "expect possible go around",
+    // "possible go around".
+    {
+      const save = c.i;
+      if (w === 'be' && c.peek(1) === 'prepared') c.i += 2;
+      else c.accept('prepare', 'expect');
+      const said = c.i > save;
+      c.accept('for');
+      c.accept('a', 'the');
+      const possible = c.accept('possible');
+      if ((said || possible) && (c.acceptSeq('go', 'around') || c.acceptSeq('missed', 'approach'))) {
+        const prev = result.commands.at(-1);
+        if (prev?.type === 'continueApproach') prev.goAround = true;
+        else result.commands.push({ type: 'continueApproach', goAround: true });
+        continue;
+      }
+      c.i = save;
     }
     // "expect late landing clearance" (also alone): continue the approach, the landing clearance follows late.
     if (w === 'expect' && c.peek(1) === 'late' && c.peek(2) === 'landing' && c.peek(3) === 'clearance') {
@@ -1566,8 +1744,74 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       c.i += 4;
       continue;
     }
+    // "take first left", "vacate next right", "take the second exit left", "vacate next convenient exit".
+    if (w === 'vacate' || w === 'take') {
+      const save = c.i;
+      c.next();
+      c.accept('the');
+      const nth = NTH[c.peek() ?? ''];
+      if (nth) {
+        c.next();
+        c.accept('convenient', 'available', 'possible');
+        c.accept('exit', 'taxiway', 'intersection');
+        c.accept('on');
+        c.accept('the', 'your');
+        const side = c.accept('left') ? 'left' : c.accept('right') ? 'right' : undefined;
+        result.commands.push({ type: 'vacate', exit: '', nth, ...(side ? { side } : {}) });
+        continue;
+      }
+      c.i = save;
+    }
+    // "clear the runway without delay", "vacate without delay", "vacate immediately".
+    if ((w === 'vacate' || (w === 'clear' && ['the', 'of', 'runway'].includes(c.peek(1) ?? ''))) && hasUrgency()) {
+      while (!c.done() && !['without', 'immediately', 'expeditiously'].includes(c.peek()!)) c.next();
+      if (c.next() === 'without') c.accept('delay');
+      result.commands.push({ type: 'expedite', what: 'vacating' });
+      continue;
+    }
+    // FAA: "exit next left", "exit left when able", "turn right next taxiway", "first available left turn", "exit (the)
+    // runway at A4", "exit left at A4".
+    {
+      const save = c.i;
+      const exit = c.accept('exit');
+      const turn = !exit && c.accept('turn');
+      if (exit) {
+        c.accept('the');
+        c.accept('runway');
+      }
+      const side = (): 'left' | 'right' | undefined => (c.accept('left') ? 'left' : c.accept('right') ? 'right' : undefined);
+      const nthWord = (): number | undefined => {
+        const at = c.i;
+        c.accept('at');
+        c.accept('the');
+        const n = NTH[c.peek() ?? ''];
+        if (n) {
+          c.next();
+          c.accept('available');
+        } else c.i = at;
+        return n;
+      };
+      let s = side();
+      let nth = nthWord();
+      s ??= side();
+      const able = c.acceptSeq('when', 'able');
+      if (exit && (c.accept('at', 'via', 'onto', 'on') || s) && ctx.taxiways.has((c.peek(c.peek() === 'taxiway' ? 1 : 0) ?? '').toUpperCase())) {
+        c.accept('taxiway');
+        result.commands.push({ type: 'vacate', exit: c.next()!.toUpperCase() });
+        continue;
+      }
+      if (s && (exit || (turn && (nth || able)) || (!turn && nth))) {
+        nth ??= 1;
+        c.accept('taxiway', 'exit', 'turn', 'intersection');
+        c.acceptSeq('when', 'able');
+        result.commands.push({ type: 'vacate', exit: '', side: s, nth });
+        continue;
+      }
+      c.i = save;
+    }
     if (w === 'vacate') {
       c.next();
+      const side = c.peek() === 'left' || c.peek() === 'right' ? (c.peek() as 'left' | 'right') : undefined;
       c.accept('left', 'right');
       c.accept('via');
       c.accept('taxiway');
@@ -1575,7 +1819,8 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       if (exit && ctx.taxiways.has(exit.toUpperCase())) {
         c.next();
         result.commands.push({ type: 'vacate', exit: exit.toUpperCase() });
-      } else result.unparsed.push('vacate');
+      } else if (side) result.commands.push({ type: 'vacate', exit: '', side, nth: 1 });
+      else result.unparsed.push('vacate');
       continue;
     }
 
@@ -1620,20 +1865,58 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       result.commands.push({ type: 'sequence', number: n, for: what });
       continue;
     }
-    if (w === 'expect' && SEQUENCE_FOR[c.peek(1) ?? '']) {
-      const what = SEQUENCE_FOR[c.peek(1)!];
+    // "expect 10 minutes delay due traffic", "expect a delay of 10 minutes".
+    if (w === 'expect') {
       const save = c.i;
-      c.i += 2;
+      c.next();
+      c.accept('a', 'an');
+      const first = c.accept('delay', 'delays');
+      c.accept('of');
+      c.accept('about', 'approximately');
+      const n = /^\d{1,3}$/.test(c.peek() ?? '') ? Number(c.next()) : NaN;
+      if (!Number.isNaN(n) && c.accept('minutes', 'minute', 'min') && (first || c.accept('delay', 'delays'))) {
+        const reason = readReason();
+        result.commands.push({ type: 'expect', what: 'delay', minutes: n, ...(reason ? { reason } : {}) });
+        continue;
+      }
+      c.i = save;
+    }
+    // "expect start-up at 1435", "expect engine start at 1435" (FAA), "expect pushback in 5 minutes".
+    if (w === 'expect' && (SEQUENCE_FOR[c.peek(1) ?? ''] || (['engine', 'engines'].includes(c.peek(1) ?? '') && c.peek(2) === 'start'))) {
+      const engine = SEQUENCE_FOR[c.peek(1)!] === undefined;
+      const what = engine ? 'start-up' : SEQUENCE_FOR[c.peek(1)!];
+      const save = c.i;
+      c.i += engine ? 3 : 2;
       c.accept('back', 'up', 'off', 'clearance');
+      if (c.accept('at', 'time')) {
+        c.accept('time');
+        const at = readCode(c);
+        if (at) {
+          const reason = readReason();
+          result.commands.push({ type: 'expect', what, minutes: 0, at, ...(reason ? { reason } : {}) });
+          continue;
+        }
+      }
       c.accept('in');
       c.accept('about', 'approximately');
       const n = /^\d+$/.test(c.peek() ?? '') ? Number(c.next()) : NaN;
       if (!Number.isNaN(n)) {
         c.accept('minutes', 'minute', 'min');
-        result.commands.push({ type: 'expect', what, minutes: n });
+        const reason = readReason();
+        result.commands.push({ type: 'expect', what, minutes: n, ...(reason ? { reason } : {}) });
       } else {
         c.i = save + 1;
       }
+      continue;
+    }
+    // "caution jet blast", "caution work in progress on taxiway N", "caution birds in the vicinity" (wake turbulence: above).
+    if (w === 'caution') {
+      c.next();
+      const words: string[] = [];
+      const stop = ['cleared', 'contact', 'taxi', 'line', 'hold', 'cross', 'push', 'pushback', 'squawk', 'continue', 'vacate', 'monitor', 'follow', 'give', 'behind', 'wind'];
+      while (!c.done() && !stop.includes(c.peek()!) && !(c.peek() === 'runway' && ['cleared', 'line'].includes(c.peek(2) ?? ''))) words.push(c.next()!);
+      if (words.length) result.commands.push({ type: 'caution', what: words.map((x) => (ctx.taxiways.has(x.toUpperCase()) ? x.toUpperCase() : x)).join(' ') });
+      else result.unparsed.push('caution');
       continue;
     }
 
@@ -1658,7 +1941,18 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       c.next();
       c.accept('up');
       c.accept('approved');
-      result.commands.push({ type: 'startup' });
+      // "start-up at 1435"; "start-up at own discretion", "start-up at your own discretion" is an approval.
+      const save = c.i;
+      let at: string | undefined;
+      if (c.accept('at')) {
+        c.accept('time');
+        at = readCode(c);
+        if (!at) {
+          c.accept('your');
+          if (!c.acceptSeq('own', 'discretion') && !c.acceptSeq('pilots', 'discretion')) c.i = save;
+        }
+      }
+      result.commands.push({ type: 'startup', ...(at ? { at } : {}) });
       continue;
     }
 
@@ -1734,6 +2028,12 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       c.accept('is');
       c.accept('approved');
       result.commands.push(back);
+      continue;
+    }
+    // "taxi slower" (ICAO), "slow down", "reduce taxi speed"; "resume normal taxi speed".
+    if ((w === 'taxi' && c.peek(1) === 'slower') || (w === 'slow' && c.peek(1) === 'down') || (w === 'reduce' && ['taxi', 'taxiing'].includes(c.peek(1) ?? '') && c.peek(2) === 'speed')) {
+      c.i += w === 'reduce' ? 3 : 2;
+      result.commands.push({ type: 'taxiSlower' });
       continue;
     }
     const tow = w === 'tow' && c.peek(1) === 'approved';
@@ -1843,11 +2143,12 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
         result.commands.push(follow ? { type: 'follow', callsign: m.callsign } : { type: 'giveWay', callsign: m.callsign });
         // skip trailing description ("from the left", "passing left to right")
         while (!c.done() && !KEYWORDS.has(c.peek()!)) c.next();
-      } else if (follow && (TYPE_WORD.test(c.peek() ?? '') || c.peek() === 'traffic')) {
-        // VFR: "number 2, follow the Cessna on downwind" - the traffic ahead in the circuit.
+      } else if (follow && (TYPE_WORD.test(c.peek() ?? '') || c.peek() === 'traffic' || skipOperator())) {
+        // VFR: "number 2, follow the Cessna on downwind" - the traffic ahead in the circuit. On the ground: "follow
+        // the A320 ahead", "follow the Lufthansa Airbus from your right".
         const word = c.next()!;
         const where: string[] = [];
-        while (!c.done() && !KEYWORDS.has(c.peek()!)) where.push(c.next()!);
+        while (!c.done() && (!KEYWORDS.has(c.peek()!) || (c.peek() === 'short' && c.peek(1) === 'final'))) where.push(c.next()!);
         result.commands.push({ type: 'follow', callsign: '', traffic: word === 'traffic' ? undefined : word, where: where.join(' ') || undefined });
       } else result.unparsed.push(follow ? 'follow' : 'give way');
       continue;
@@ -1866,8 +2167,37 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
     }
 
     // ---------- frequency change
-    if (w === 'contact' || w === 'monitor') {
+    // "when vacated / when airborne / when ready (for departure), contact ...": the change follows then.
+    if (w === 'when' || w === 'once' || w === 'after') {
+      const save = c.i;
       c.next();
+      c.accept('you');
+      c.accept('are', 'have');
+      let when: HandoffWhen | undefined;
+      if (c.accept('vacated', 'vacating', 'clear', 'landing')) {
+        when = 'vacated';
+        c.accept('of');
+        c.accept('the');
+        if (c.accept('runway')) readRunway(c);
+      } else if (c.accept('airborne', 'departure', 'takeoff') || c.acceptSeq('take', 'off')) when = 'airborne';
+      else if (c.accept('ready')) {
+        when = 'ready';
+        c.accept('for');
+        c.accept('departure');
+      }
+      const next = c.peek();
+      if (when && (next === 'contact' || next === 'monitor' || (next === 'standby' && c.peek(1) === 'for'))) {
+        pendingWhen = when;
+        continue;
+      }
+      // "when ready, pushback approved": nothing to wait for but the crew itself.
+      if (when === 'ready') continue;
+      c.i = save;
+    }
+    // "standby for Tower 118.805": the unit will call the crew ("standby for pushback" is a plain standby).
+    const standbyFor = w === 'standby' && c.peek(1) === 'for' && [2, 3, 4].some((k) => STATION_WORDS[c.peek(k) ?? ''] !== undefined);
+    if (w === 'contact' || w === 'monitor' || standbyFor) {
+      c.i += standbyFor ? 2 : 1;
       let station: StationType | undefined;
       // skip airport name ("stuttgart tower")
       for (let k = 0; k < 3; k++) {
@@ -1882,7 +2212,9 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       // FAA abbreviated frequency: "contact ground point niner" (123.9).
       if (c.peek() === 'point' && /^\d$/.test(c.peek(1) ?? '')) c.i += 2;
       const frequency = readFrequency(c);
-      result.commands.push({ type: 'handoff', station, frequency });
+      const mode = standbyFor ? 'standbyFor' : w === 'monitor' ? 'monitor' : undefined;
+      result.commands.push({ type: 'handoff', station, frequency, ...(mode ? { mode } : {}), ...(pendingWhen ? { when: pendingWhen } : {}) });
+      pendingWhen = undefined;
       continue;
     }
     if (w === 'frequency' && c.peek(1) === 'change') {
@@ -1915,10 +2247,22 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       result.commands.push({ type: 'standby' });
       continue;
     }
+    // "expedite taxi", "expedite crossing (runway 25)", "expedite vacating (the runway)".
+    // "..., without delay" after an instruction ("cross runway 25 without delay").
+    if (w === 'without' && c.peek(1) === 'delay') {
+      c.i += 2;
+      const last = result.commands.at(-1)?.type;
+      result.commands.push({ type: 'expedite', ...(last === 'cross' ? { what: 'crossing' as const } : last === 'vacate' ? { what: 'vacating' as const } : {}) });
+      continue;
+    }
     if (w === 'expedite') {
       c.next();
-      c.accept('taxi');
-      result.commands.push({ type: 'expedite' });
+      const what = c.accept('crossing') ? 'crossing' : c.accept('vacating') ? 'vacating' : undefined;
+      if (what) {
+        c.accept('the');
+        if (c.accept('runway')) readRunway(c);
+      } else c.accept('taxi', 'taxiing');
+      result.commands.push({ type: 'expedite', ...(what ? { what } : {}) });
       continue;
     }
     // "say reason [for (the) rejected take-off]", "report reason", "confirm reason", "reason for the rejected take-off"
@@ -2077,10 +2421,67 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
     }
     if (w === 'readback' || (w === 'read' && c.peek(1) === 'back')) {
       c.i += w === 'readback' ? 1 : 2;
+      // "read back hold short instructions", "read back the hold short of runway 25".
+      const save = c.i;
+      c.accept('the', 'your');
+      if (c.accept('hold', 'holding') && c.accept('short')) {
+        c.accept('of');
+        if (c.accept('runway')) readRunway(c);
+        c.accept('instructions', 'instruction');
+        result.commands.push({ type: 'readBackHoldShort' });
+        continue;
+      }
+      c.i = save;
       c.accept('correct', 'is');
       c.accept('correct');
       result.commands.push({ type: 'readbackCorrect' });
       continue;
+    }
+    // "confirm (you are) holding short of runway 25": asks for the hold short that was missing in the read-back.
+    if (w === 'confirm') {
+      const save = c.i;
+      c.next();
+      c.accept('you');
+      c.accept('are', 'will');
+      if (c.accept('hold', 'holding') && c.accept('short')) {
+        c.accept('of');
+        if (c.accept('runway')) readRunway(c);
+        result.commands.push({ type: 'readBackHoldShort' });
+        continue;
+      }
+      c.i = save;
+    }
+    // A correction of the initial climb in the read-back: "negative, climb via SID to altitude 5000 feet",
+    // "correction, altitude 5000 feet".
+    if ((w === 'climb' && c.peek(1) === 'via') || (w === 'altitude' && ['negative', 'correction'].includes(c.t[c.i - 1] ?? ''))) {
+      const save = c.i;
+      if (w === 'climb') {
+        c.i += 2;
+        c.accept('the');
+        c.accept('sid');
+      }
+      const altitude = readAltitude(c);
+      if (altitude) {
+        result.commands.push({ type: 'level', altitude, verb: 'climb' });
+        continue;
+      }
+      c.i = save;
+    }
+    // A correction of the frequency in the read-back: "negative, 118.805", "tower is on 118.805", "the frequency is 118.805".
+    {
+      const save = c.i;
+      const station = STATION_WORDS[c.peek() ?? ''];
+      if (station) c.next();
+      c.accept('is');
+      c.accept('on');
+      if (c.accept('frequency')) c.accept('is');
+      const f = c.peek() ?? '';
+      if (/^1[1-3]\d\.\d{1,3}$/.test(f)) {
+        c.next();
+        result.commands.push({ type: 'handoff', ...(station ? { station } : {}), frequency: f });
+        continue;
+      }
+      c.i = save;
     }
     if ((w === 'ctot' || w === 'slot') && c.peek(1) !== undefined) {
       c.next();
@@ -2110,6 +2511,12 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
       const t = [...result.commands].reverse().find((x) => x.type === 'takeoff');
       if (t && t.type === 'takeoff') t.immediate = true;
       else result.unparsed.push('no delay');
+      continue;
+    }
+    if (w === 'resume' && ['taxi', 'normal'].includes(c.peek(1) ?? '') && c.t.slice(c.i, c.i + 4).includes('taxi')) {
+      c.next();
+      while (!c.done() && ['normal', 'taxi', 'taxiing', 'speed'].includes(c.peek()!)) c.next();
+      result.commands.push({ type: 'taxiSlower', resume: true });
       continue;
     }
     // ---------- speed control on final
@@ -2147,6 +2554,11 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
     if (!FILLER.has(w)) result.unparsed.push(w);
   }
 
+  // The wind on its own answers "wind check"; with a clearance it is information only.
+  if (wind) {
+    if (!result.commands.length && !result.unparsed.length) result.commands.push({ type: 'wind', ...wind });
+    else result.wind = wind;
+  }
   // "roger" on its own acknowledges the pilot's call (otherwise it is a filler word).
   if (!result.commands.length && !result.unparsed.length && tokens.includes('roger')) result.commands.push({ type: 'roger' });
   for (const t of pendingHoldShort) result.commands.push({ type: 'holdShort', target: t });
@@ -2160,6 +2572,8 @@ export function parseTransmission(input: string, ctx: ParserContext): ParsedTran
     // On its own ("special VFR approved, runway 25 cleared for take-off"): first, so the take-off has it.
     result.commands = [...result.commands.filter((x) => x.type === 'specialVfr'), ...result.commands.filter((x) => x.type !== 'specialVfr')];
   }
+  // "Cross runway 25 without delay": the crossing is meant.
+  if (result.commands.some((x) => x.type === 'cross')) for (const x of result.commands) if (x.type === 'expedite' && !x.what) x.what = 'crossing';
   if (backtrack) {
     const targets = result.commands.filter((x) => x.type === 'lineUp' || x.type === 'takeoff' || x.type === 'vacate');
     // "backtrack runway 24" on its own: line up after the backtrack (and wait).

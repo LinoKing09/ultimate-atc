@@ -52,9 +52,9 @@ describe('delivery position', () => {
     sim.transmit('DLH5AB start-up approved');
     expect(runUntil(sim, () => /no clearance yet/.test(last(sim, 'DLH5AB')), 20)).toBe(true);
     sim.transmit(`DLH5AB cleared to ${ac.flightPlan.destination} via ${sid} departure, climb 5000 feet, squawk ${sq}`);
-    expect(runUntil(sim, () => /^Cleared to .*departure, flight planned route, climb via SID to altitude 5000 feet, squawk \d{4}/.test(last(sim, 'DLH5AB')), 20)).toBe(true);
+    expect(runUntil(sim, () => /^Cleared to .*departure, flight planned route, climb via SID to altitude \d000 feet, squawk \d{4}/.test(last(sim, 'DLH5AB')), 20)).toBe(true);
     expect(ac.cleared).toBe(true);
-    if (ac.readbackError) sim.transmit(`DLH5AB negative, squawk ${sq}`);
+    if (ac.readbackError) sim.transmit(`DLH5AB negative, ${ac.readbackError.kind === 'climb' ? 'climb via SID to altitude 5000 feet' : `squawk ${sq}`}`);
     else sim.transmit('DLH5AB readback correct');
     for (let t = 0; t < 10; t++) sim.tick(1);
     expect(ac.flightPlan.squawk).toBe(sq);
@@ -81,6 +81,27 @@ describe('delivery position', () => {
     if (ac.flightPlan.destination !== 'LIRF') expect(runUntil(sim, () => /confirm clearance limit, our destination is/i.test(last(sim, 'DLH5AB')), 20), last(sim, 'DLH5AB')).toBe(true);
   });
 
+  it('a wrong initial climb in the read-back is corrected ("negative, climb ...") or missed', () => {
+    const sim = delSim(['DEL', 'GND']);
+    sim.systems.dcl = false;
+    const ac = sim.traffic.spawnDeparture(60, { stand: '14', callsign: 'DLH5AB', type: 'A320' }) as Aircraft;
+    runUntil(sim, () => ac.request === 'clearance', 60);
+    // This crew slips, with the level.
+    const variation = sim.variation.bind(sim);
+    sim.variation = (key: string) => (/:slip(Up)?$/.test(key) ? 0 : variation(key));
+    const chance = sim.rng.chance.bind(sim.rng);
+    sim.rng.chance = (p: number) => p === 0.04 || chance(p);
+    sim.transmit(`DLH5AB cleared to ${ac.flightPlan.destination} via ${suggestedSid(sim, ac)} departure, climb 5000 feet, squawk 2312`);
+    expect(runUntil(sim, () => /^Cleared to/.test(last(sim, 'DLH5AB')), 30)).toBe(true);
+    expect(last(sim, 'DLH5AB')).toMatch(/climb via SID to altitude 6000 feet, squawk 2312/);
+    expect(ac.readbackError).toMatchObject({ kind: 'climb', correct: '5000 feet', said: '6000 feet' });
+    expect(sim.transmit('DLH5AB negative, climb via SID to altitude 5000 feet').ok).toBe(true);
+    expect(runUntil(sim, () => /climb 5000 feet/i.test(last(sim, 'DLH5AB')), 30), last(sim, 'DLH5AB')).toBe(true);
+    expect(ac.readbackError).toBeUndefined();
+    expect(sim.stats.readbackErrorsCaught).toBe(1);
+    expect(sim.stats.readbackErrorsMissed).toBe(0);
+  });
+
   it('catches or misses readback errors', () => {
     const sim = delSim(['DEL', 'GND']);
     sim.systems.dcl = false;
@@ -88,12 +109,12 @@ describe('delivery position', () => {
     runUntil(sim, () => ac.request === 'clearance', 60);
     sim.transmit(`DLH5AB cleared to ${ac.flightPlan.destination} via ${suggestedSid(sim, ac)} departure, climb 5000 feet, squawk 2312`);
     runUntil(sim, () => ac.cleared, 20);
-    ac.readbackError = { squawk: '2312', said: '2132' }; // force the error for the test
+    ac.readbackError = { kind: 'squawk', correct: '2312', said: '2132' }; // force the error for the test
     sim.transmit('DLH5AB readback correct');
     for (let t = 0; t < 10; t++) sim.tick(1);
     expect(sim.stats.readbackErrorsMissed).toBe(1);
     expect(ac.flightPlan.squawk).toBe('2132');
-    ac.readbackError = { squawk: '2312', said: '2132' };
+    ac.readbackError = { kind: 'squawk', correct: '2312', said: '2132' };
     sim.transmit('DLH5AB negative, squawk 2312');
     runUntil(sim, () => /^Squawk 2312/.test(last(sim, 'DLH5AB')), 20);
     expect(ac.readbackError).toBeUndefined();

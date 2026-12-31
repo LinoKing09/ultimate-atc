@@ -56,6 +56,7 @@ describe('tows', () => {
     for (let i = 0; i < 50 && !tow; i++) {
       arr.phase = 'arrived';
       arr.timerUntil = 0;
+      arr.turnaround = undefined; // (it stayed for its next flight instead: try again)
       sim.aircraft = sim.aircraft.filter((a) => a === arr);
       sim.tick(0.2);
       tow = sim.aircraft.find((a) => a.category === 'tow');

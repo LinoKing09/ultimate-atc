@@ -33,6 +33,9 @@ blocked transmitting calling last together callsign remain this stay me
 vfr control zone enter join downwind crosswind upwind circuit circuits hand traffic pattern closed straight orbit
 sixty extend touch go option leave leaving midfield overhead full above not class leg northbound southbound
 eastbound westbound passing reaching entering cessna piper diamond cirrus fbo general aviation
+heavy super ready be airborne vacated vacating prepare prepared possible first second third next slower slow once
+convenient check own discretion helicopter
+without caution jet blast work progress birds bird exit engine due flow weather instructions
 `;
 
 const PHONETIC = 'alpha bravo charlie delta echo foxtrot golf hotel india juliett juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray x-ray yankee zulu';
@@ -217,7 +220,8 @@ export function recognitionPhrases(ctx: VocabularyContext = {}): string[] {
     'cross runway', 'line up and wait', 'cleared for take-off', 'cleared to land', 'contact ground', 'contact tower',
     'contact radar', 'hold position', 'continue taxi', 'give way to', 'follow the follow-me', 'readback correct',
     'start-up approved', 'cleared to', 'squawk', 'information', 'QNH', 'vacate via', 'go around', 'stop immediately',
-    'expedite', 'standby', 'roger', 'say again', 'blocked', 'station calling', 'say reason', 'break break', 'behind', 'via', 'facing east',
+    'expedite', 'standby', 'monitor tower', 'when vacated contact ground', 'when airborne contact radar', 'are you ready for immediate departure',
+    'report when ready', 'expedite vacating', 'take first left', 'take first right', 'taxi slower', 'land after', 'prepare for possible go around', 'roger', 'say again', 'blocked', 'station calling', 'say reason', 'break break', 'behind', 'via', 'facing east',
     'facing west', 'facing north', 'facing south', 'request', 'tow approved', 'report position', 'turn around',
     ...PHONETIC.split(' '),
   ];

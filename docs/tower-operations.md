@@ -64,7 +64,8 @@ Since v0.7 you can staff Tower yourself; then the rules below are yours to apply
 
 | Rule | Implementation (see `src/core/tower.ts`, `src/core/traffic.ts`) |
 | ---- | ---------------------------------------------------------------- |
-| Departure wake separation | 120 s after a heavy became airborne, 180 s from an intersection |
+| Departure wake separation | 120 s after a heavy became airborne; after an A380 (category J) 120 s for a heavy, 180 s for the others; 60 s more from an intersection |
+| Crews not ready | A departure that says it is not ready yet (cabin, take-off data, engine run-up) is passed over until it calls |
 | Departure route separation | 60 s for different first SID fix, 120 s for the same fix |
 | Line up and wait | Allowed when the separation will be met within 45 s, behind a rolling departure, or behind a landing aircraft that is > 300 m past the entry |
 | Immediate departure | Take-off 3-8 s after lining up |

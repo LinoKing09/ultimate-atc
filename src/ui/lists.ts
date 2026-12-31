@@ -487,7 +487,8 @@ export function arrivalList(cb: ConstructorParameters<typeof TrafficList>[3]): T
       { key: 'rmk', label: 'RMK', cls: 'rmk', item: 'note', get: (a) => a.strip?.note ?? '' },
       { key: 'freq', label: 'FRQ', get: (a) => a.frequency },
     ],
-    (a) => a.category === 'arrival' && a.phase !== 'gone' && a.phase !== 'goAround',
+    // Parked for its next flight (turn-around): no longer an arrival - it comes back in the departure list.
+    (a) => a.category === 'arrival' && a.phase !== 'gone' && a.phase !== 'goAround' && !a.turnaround,
     cb,
     { right: '8px', top: '8px' },
   );

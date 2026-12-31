@@ -7,7 +7,8 @@ import { EDDN } from '../src/data/airports/eddn';
 describe('Nuremberg (EDDN)', () => {
   it('runs an hour of traffic on each runway (scripted Ground, AI Tower) without collisions', () => {
     for (const runway of ['28', '10']) {
-      const sim = new Simulation({ airport: EDDN, position: 'GND', runway, density: 'medium', seed: 1, events: false });
+      // (Seed 1 has two arrivals head-on at C / N2, which this simple script does not resolve: the ones behind them wait.)
+      const sim = new Simulation({ airport: EDDN, position: 'GND', runway, density: 'medium', seed: 2, events: false });
       for (let t = 0; t < 3600; t++) {
         sim.tick(1);
         for (const ac of sim.aircraft) {
